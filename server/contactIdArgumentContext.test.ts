@@ -30,4 +30,13 @@ describe("interpretação do argumento Contact ID", () => {
     expect(getContactIdArgumentContext({ eventCode: "708", qualifier: "E", value: "002" })).toMatchObject({ label: "PGM", description: "PGM acionado 2" });
     expect(getContactIdArgumentContext({ eventCode: "708", qualifier: "R", value: "002" }).description).toBe("PGM desacionado 2");
   });
+
+  it("identifica E147 e R147 como eventos da zona informada", () => {
+    expect(getContactIdArgumentContext({ eventCode: "147", qualifier: "E", value: "003" })).toMatchObject({
+      label: "Zona", value: "3", description: "Falha de supervisão de sensor na Zona 3",
+    });
+    expect(getContactIdArgumentContext({ eventCode: "147", qualifier: "R", value: "003" })).toMatchObject({
+      label: "Zona", value: "3", description: "Supervisão do sensor restaurada na Zona 3",
+    });
+  });
 });

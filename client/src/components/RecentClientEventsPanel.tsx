@@ -1,6 +1,7 @@
 import { AlertTriangle, Clock3, Loader2, RotateCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
+import { getContactIdArgumentContext } from "@shared/contactIdArgumentContext";
 
 type RecentClientEventsPanelProps = {
   incidentId: number;
@@ -42,6 +43,10 @@ export default function RecentClientEventsPanel({ incidentId, currentEventId }: 
       {events.map((event) => {
         const isCurrentEvent = event.id === (currentEventId ?? query.data?.incidentEventId);
         const receivedAtDateTime = event.receivedAt ? new Date(event.receivedAt).toISOString() : undefined;
+        const argumentContext = getContactIdArgumentContext({ eventCode: event.eventCode, qualifier: event.qualifier, value: event.zoneUser });
+        const zoneArgument = argumentContext.label === "Zona"
+          ? `Zona ${String(Number(event.zoneUser || 0)).padStart(3, "0")}`
+          : null;
         return <li key={event.id} className={`rounded-lg border p-3 ${isCurrentEvent ? "border-amber-400/45 bg-amber-400/5" : "border-border bg-black/10"}`}>
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="min-w-0">
@@ -51,7 +56,7 @@ export default function RecentClientEventsPanel({ incidentId, currentEventId }: 
               </div>
               <p className="mt-1 break-words text-sm font-semibold text-foreground">{event.description || "Evento sem descrição cadastrada"}</p>
               <p className="mt-1 text-xs text-muted-foreground">Conta <span className="font-mono text-foreground">{event.account}</span> · {event.brand}{event.systemModel ? ` ${event.systemModel}` : ""}</p>
-              {(event.partition || event.zoneUser) && <p className="mt-1 text-xs text-muted-foreground">{event.partition ? `Partição ${event.partition}` : ""}{event.partition && event.zoneUser ? " · " : ""}{event.zoneUser ? `Zona/usuário ${event.zoneUser}` : ""}</p>}
+              {(event.partition || event.zoneUser) && <p className="mt-1 text-xs text-muted-foreground">{event.partition ? `Partição ${event.partition}` : ""}{event.partition && event.zoneUser ? " · " : ""}{event.zoneUser ? (zoneArgument || `Zona/usuário ${event.zoneUser}`) : ""}</p>}
             </div>
             <time className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" dateTime={receivedAtDateTime}><Clock3 className="h-3.5 w-3.5" /> {formatReceivedAt(event.receivedAt)}</time>
           </div>

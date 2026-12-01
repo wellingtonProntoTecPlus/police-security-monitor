@@ -1,5 +1,5 @@
 export type ContactIdArgumentContext = {
-  label: "IP" | "Usuário" | "Zona isolada" | "PGM" | "Argumento";
+  label: "IP" | "Usuário" | "Zona" | "Zona isolada" | "PGM" | "Argumento";
   value: string;
   description?: string;
 };
@@ -66,6 +66,17 @@ export function getContactIdArgumentContext(input: ContactIdArgumentInput): Cont
       label: "Usuário",
       value: suffix,
       description: qualifier === "E" ? `Desarmado por aplicativo Usuário ${suffix}` : qualifier === "R" ? `Armado por aplicativo Usuário ${suffix}` : undefined,
+    };
+  }
+  if (eventCode === "147") {
+    return {
+      label: "Zona",
+      value: suffix,
+      description: qualifier === "E"
+        ? `Falha de supervisão de sensor na Zona ${suffix}`
+        : qualifier === "R"
+          ? `Supervisão do sensor restaurada na Zona ${suffix}`
+          : undefined,
     };
   }
   return { label: "Argumento", value: suffix };

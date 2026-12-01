@@ -53,6 +53,25 @@ describe("RecentClientEventsPanel", () => {
     expect(screen.queryByText("Restauração", { exact: true })).toBeNull();
   });
 
+  it("identifies E147 and R147 as the informed zone instead of a generic zone/user", () => {
+    queryMock.result = {
+      data: {
+        incidentEventId: 102,
+        events: [
+          { ...event, qualifier: "E", eventCode: "147", zoneUser: "003", description: "Falha de supervisão de sensor na Zona 3" },
+          { ...event, id: 103, qualifier: "R", eventCode: "147", zoneUser: "003", description: "Supervisão do sensor restaurada na Zona 3" },
+        ],
+      },
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    };
+    render(<RecentClientEventsPanel incidentId={77} />);
+    expect(screen.getAllByText(/Zona 003/)).toHaveLength(2);
+    expect(screen.queryByText(/Zona\/usuário 003/)).toBeNull();
+  });
+
   it("does not present a query error as an empty client history and supports retry", () => {
     const refetch = vi.fn();
     queryMock.result = { data: undefined, isLoading: false, isFetching: false, error: new Error("Falha de rede"), refetch };

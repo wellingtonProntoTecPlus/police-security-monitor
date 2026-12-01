@@ -20,4 +20,14 @@ describe("contexto do argumento Contact ID", () => {
   it("mantém argumento genérico quando não há regra específica", () => {
     expect(formatContactIdArgument({ eventCode: "130", qualifier: "E", value: "005" })).toBe("Argumento 5");
   });
+
+  it("identifica a zona nos eventos E147 e R147", () => {
+    expect(getContactIdArgumentContext({ eventCode: "147", qualifier: "E", value: "003" })).toMatchObject({
+      label: "Zona", value: "3", description: "Falha de supervisão de sensor na Zona 3",
+    });
+    expect(getContactIdArgumentContext({ eventCode: "147", qualifier: "R", value: "003" })).toMatchObject({
+      label: "Zona", value: "3", description: "Supervisão do sensor restaurada na Zona 3",
+    });
+    expect(formatContactIdArgument({ eventCode: "147", qualifier: "E", value: "003" })).toBe("Zona 3");
+  });
 });
