@@ -18,5 +18,7 @@ O campo final de um evento Contact ID não é, por definição, uma zona. O Poli
 | `R708` | PGM | PGM desacionado 2 |
 | `E407` | Usuário | Desarmado por aplicativo Usuário 2 |
 | `R407` | Usuário | Armado por aplicativo Usuário 2 |
+| `E147` | Zona | Falha de supervisão de sensor na Zona 2 |
+| `R147` | Zona | Supervisão do sensor restaurada na Zona 2 |
 
 > A classificação é compartilhada por fabricantes e não cria uma tabela de eventos paralela. Códigos e descrições continuam sendo resolvidos pela tabela Contact ID universal e pelo perfil específico do fabricante, enquanto o contexto impede que IP, usuário e PGM sejam mostrados indevidamente como zona.
