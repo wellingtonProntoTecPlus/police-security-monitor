@@ -312,6 +312,8 @@ export default function Dashboard() {
   const [operationalStatusSearch, setOperationalStatusSearch] = useState("");
   const [manualOccurrenceOpen, setManualOccurrenceOpen] = useState(false);
   const [manualAccount, setManualAccount] = useState("");
+  const [selectedManualSystemId, setSelectedManualSystemId] = useState<number | null>(null);
+  const [manualUnknownAccountConfirmed, setManualUnknownAccountConfirmed] = useState(false);
   const [manualDescription, setManualDescription] = useState("");
   const [manualPriority, setManualPriority] = useState<"critical" | "high" | "medium" | "low">("medium");
   const [bulkFinalizeOpen, setBulkFinalizeOpen] = useState(false);
@@ -723,20 +725,25 @@ export default function Dashboard() {
     return formatContactIdArgument({ eventCode: selectedEvent.eventCode, qualifier: selectedEvent.qualifier, value: selectedEvent.zoneUser });
   }, [selectedEvent?.eventCode, selectedEvent?.qualifier, selectedEvent?.zoneUser]);
 
-  const manualAccountMatch = useMemo(() => {
+  const manualSystemMatches = useMemo(() => {
     const normalize = (value?: string | null) => (value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const account = normalize(manualAccount);
-    if (!account) return { system: null, client: null };
-    const systems = systemData || [];
-    const system = systems.find((item: any) => normalize(item.account) === account)
-      || systems.find((item: any) => {
-        const systemAccount = normalize(item.account);
-        return account.length >= 4 && systemAccount.length >= 4 && account.slice(-4) === systemAccount.slice(-4);
-      })
-      || null;
+    const query = normalize(manualAccount);
+    if (!query) return [];
+    return (systemData || []).filter((system: any) => {
+      const client = (clientData || []).find((item: any) => item.id === system.clientId);
+      if (system.isActive === false || client?.isActive === false) return false;
+      const partner = (partnerCompanyData || []).find((item: any) => item.id === client?.partnerCompanyId);
+      const systemAccount = normalize(system.account);
+      const accountMatch = systemAccount === query || (query.length >= 4 && systemAccount.length >= 4 && query.slice(-4) === systemAccount.slice(-4));
+      return accountMatch || matchesOperationalStatusSearch({ ...system, clientName: client?.name, clientFantasyName: client?.fantasyName, partnerName: partner?.name }, manualAccount);
+    });
+  }, [manualAccount, systemData, clientData, partnerCompanyData]);
+  const manualAccountMatch = useMemo(() => {
+    const system = manualSystemMatches.length === 1 ? manualSystemMatches[0] : manualSystemMatches.find((item: any) => item.id === selectedManualSystemId) || null;
     const client = system ? (clientData || []).find((item: any) => item.id === system.clientId) || null : null;
     return { system, client };
-  }, [manualAccount, systemData, clientData]);
+  }, [manualSystemMatches, selectedManualSystemId, clientData]);
+  const canRegisterUnknownManualAccount = /^[A-Z0-9]{1,10}$/i.test(manualAccount.trim());
 
   const onlineSystems = useMemo(() => connectionSystems.filter((system: any) => system.connectionStatus === "online"), [connectionSystems]);
   const offlineSystems = useMemo(() => connectionSystems.filter((system: any) => system.connectionStatus === "offline"), [connectionSystems]);
@@ -1015,6 +1022,8 @@ export default function Dashboard() {
     // chegando ou sendo atualizados na VPS, esse acoplamento re-renderizava o subtree até
     // provocar React #185. O formulário abre isolado e recebe a Conta Contact ID como texto.
     setManualAccount("");
+    setSelectedManualSystemId(null);
+    setManualUnknownAccountConfirmed(false);
     setManualDescription("");
     setManualPriority("medium");
     setManualOccurrenceOpen(true);
@@ -1576,13 +1585,22 @@ export default function Dashboard() {
       toast.error("Informe a descrição da ocorrência manual.");
       return;
     }
+    if (manualSystemMatches.length > 1 && !manualAccountMatch.system) {
+      toast.error("Selecione explicitamente a central/parceira antes de criar a ocorrência.");
+      return;
+    }
+    if (manualAccount.trim() && manualSystemMatches.length === 0 && (!canRegisterUnknownManualAccount || !manualUnknownAccountConfirmed)) {
+      toast.error("Nenhuma central foi encontrada. Confirme o registro como conta avulsa ou pesquise por outro termo.");
+      return;
+    }
     const { system, client } = manualAccountMatch;
     const now = Date.now();
     try {
       const saved = await createManualEventMut.mutateAsync({
-        account: manualAccount || "0000",
+        account: system?.account || manualAccount || "0000",
         alarmSystemId: system?.id,
         clientId: client?.id,
+        forceUnlinked: Boolean(manualAccount.trim() && manualSystemMatches.length === 0 && manualUnknownAccountConfirmed),
         brand: system?.brand || "MANUAL",
         description: manualDescription.trim(),
         priority: manualPriority,
@@ -1612,6 +1630,8 @@ export default function Dashboard() {
       setQueues((previous) => [event, ...previous]);
       setManualOccurrenceOpen(false);
       setManualAccount("");
+      setSelectedManualSystemId(null);
+      setManualUnknownAccountConfirmed(false);
       setManualDescription("");
       setManualPriority("medium");
       startAlertSound();
@@ -2609,8 +2629,8 @@ export default function Dashboard() {
 
       {/* Ocorrência Manual */}
       {manualOccurrenceOpen && (
-        <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center" onClick={() => setManualOccurrenceOpen(false)}>
-          <div className="bg-card border border-border rounded-lg w-[480px] p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center p-3" onClick={() => setManualOccurrenceOpen(false)}>
+          <div className="bg-card border border-border rounded-lg w-full max-w-[480px] max-h-[90dvh] overflow-y-auto p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-bold text-lg text-foreground">Nova Ocorrência Manual</h3>
@@ -2620,28 +2640,41 @@ export default function Dashboard() {
             </div>
             <div className="space-y-3">
               <label className="block text-xs font-medium text-muted-foreground">
-                Conta Contact ID
+                Buscar central por conta, cliente ou parceira
                 <input
                   type="text"
                   value={manualAccount}
-                  onChange={(event) => setManualAccount(event.target.value.toUpperCase())}
+                  onChange={(event) => { setManualAccount(event.target.value); setSelectedManualSystemId(null); setManualUnknownAccountConfirmed(false); }}
                   className="mt-1 w-full h-9 rounded border border-border bg-background px-2 text-sm text-foreground"
-                  placeholder="Deixe em branco para a Conta do Sistema (0000)"
-                  maxLength={10}
+                  placeholder="Conta, cliente, fantasia ou parceira..."
+                  maxLength={120}
                 />
-                <span className="mt-1 block text-[11px] font-normal text-muted-foreground">Informe a conta do cliente; em branco, a ocorrência será registrada na Conta do Sistema 0000.</span>
+                <span className="mt-1 block text-[11px] font-normal text-muted-foreground">Pesquise por conta, cliente, fantasia ou parceira. Se a conta se repetir, selecione a central correta; em branco, use a Conta do Sistema 0000.</span>
               </label>
-              {manualAccount.trim() && (
-                manualAccountMatch.system ? (
-                  <div className="rounded-md border border-green-500/40 bg-green-500/10 px-3 py-2">
-                    <p className="text-sm font-semibold text-green-300">{manualAccountMatch.client?.fantasyName || manualAccountMatch.client?.name || "Cliente identificado"}</p>
-                    <p className="mt-0.5 text-xs text-green-100/80">Conta {manualAccountMatch.system.account} · {manualAccountMatch.system.brand} {manualAccountMatch.system.model || ""}</p>
-                  </div>
-                ) : (
-                  <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                    Conta não cadastrada: a ocorrência será vinculada à Conta do Sistema 0000.
-                  </div>
-                )
+              {manualAccount.trim() && manualSystemMatches.length > 0 && (
+                <div className="space-y-2" role="group" aria-label="Centrais encontradas">
+                  <p className="text-xs text-amber-200">{manualSystemMatches.length > 1 ? "Selecione uma central/parceira:" : "Central encontrada:"}</p>
+                  {manualSystemMatches.map((system: any) => {
+                    const client = (clientData || []).find((item: any) => item.id === system.clientId);
+                    const partner = (partnerCompanyData || []).find((item: any) => item.id === client?.partnerCompanyId);
+                    const selected = manualAccountMatch.system?.id === system.id;
+                    return (
+                      <button key={system.id} type="button" aria-pressed={selected} onClick={() => setSelectedManualSystemId(system.id)} className={`w-full rounded-md border px-3 py-2 text-left ${selected ? "border-green-400 bg-green-500/15" : "border-border bg-muted/20 hover:bg-muted/40"}`}>
+                        <p className="text-sm font-semibold text-foreground">{client?.fantasyName || client?.name || "Cliente não identificado"}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">Conta {system.account} · {system.brand} {system.model || ""} · Parceira: {system.partnerName || partner?.name || "Sem parceira vinculada"}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {manualAccount.trim() && manualSystemMatches.length === 0 && (
+                <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  <p>Nenhuma central corresponde a esta busca. Conta do Sistema 0000 só é usada quando o campo fica vazio.</p>
+                  {canRegisterUnknownManualAccount ? <label className="mt-2 flex cursor-pointer items-start gap-2 text-amber-100">
+                    <input type="checkbox" checked={manualUnknownAccountConfirmed} onChange={(event) => setManualUnknownAccountConfirmed(event.target.checked)} className="mt-0.5" />
+                    <span>Registrar como conta avulsa “{manualAccount.trim()}”, sem associar central, cliente ou parceira.</span>
+                  </label> : <p className="mt-2">Para conta avulsa, informe um identificador de até 10 letras ou números e confirme o registro.</p>}
+                </div>
               )}
               <label className="block text-xs font-medium text-muted-foreground">
                 Prioridade
@@ -2660,7 +2693,7 @@ export default function Dashboard() {
               />
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" className="h-9 rounded-md border border-border px-3 text-sm text-foreground hover:bg-muted" onClick={() => setManualOccurrenceOpen(false)}>Cancelar</button>
-                <button type="button" className="h-9 rounded-md bg-yellow-600 px-3 text-sm font-medium text-white hover:bg-yellow-700 disabled:cursor-not-allowed disabled:opacity-50" disabled={createManualEventMut.isPending} onClick={createManualOccurrence}>
+                <button type="button" className="h-9 rounded-md bg-yellow-600 px-3 text-sm font-medium text-white hover:bg-yellow-700 disabled:cursor-not-allowed disabled:opacity-50" disabled={createManualEventMut.isPending || (manualSystemMatches.length > 1 && !manualAccountMatch.system) || (manualAccount.trim().length > 0 && manualSystemMatches.length === 0 && (!canRegisterUnknownManualAccount || !manualUnknownAccountConfirmed))} onClick={createManualOccurrence}>
                   <Plus className="h-4 w-4 mr-1" /> {createManualEventMut.isPending ? "Criando..." : "Criar ocorrência"}
                 </button>
               </div>

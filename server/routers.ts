@@ -907,14 +907,31 @@ export const appRouter = router({
       account: z.string().min(1).max(10),
       alarmSystemId: z.number().optional(),
       clientId: z.number().optional(),
+      forceUnlinked: z.boolean().optional().default(false),
       brand: z.string().min(1).max(50),
       description: z.string().min(1).max(2000),
       priority: z.enum(["critical", "high", "medium", "low"]),
       receiverPort: z.number().optional(),
     })).mutation(async ({ input }) => {
-      const system = await db.getAlarmSystemByManualAccount(input.account);
+      if (input.forceUnlinked && input.alarmSystemId !== undefined) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Uma ocorrência avulsa não pode incluir uma central selecionada." });
+      }
+      if (input.forceUnlinked && !/^[A-Z0-9]{1,10}$/i.test(input.account.trim())) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Informe uma conta avulsa com até 10 letras ou números." });
+      }
+      const resolution = await db.resolveManualAlarmSystem(input.account, input.alarmSystemId);
+      if (resolution.status === "ambiguous") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Há mais de uma central ativa para esta conta. Selecione uma central antes de criar a ocorrência." });
+      }
+      if (input.forceUnlinked && resolution.status === "selected") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Esta conta possui uma central ativa. Atualize a busca e selecione a central antes de criar a ocorrência." });
+      }
+      const system = resolution.status === "selected" ? resolution.system : undefined;
+      if (input.alarmSystemId !== undefined && !system) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "A central selecionada não está ativa ou a conta informada não corresponde a ela." });
+      }
       const client = system ? await db.getClient(system.clientId) : undefined;
-      const resolvedAccount = system?.account || input.account;
+      const resolvedAccount = resolution.account;
       const saved = await db.createAlarmEventWithOpenIncident({
         event: {
           account: resolvedAccount,

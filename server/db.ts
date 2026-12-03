@@ -660,6 +660,47 @@ export async function getAlarmSystemByManualAccount(account: string) {
   return suffixMatches.length === 1 ? suffixMatches[0] : undefined;
 }
 
+export type ManualAlarmSystemResolution =
+  | { status: "selected"; system: typeof alarmSystems.$inferSelect; account: string }
+  | { status: "ambiguous"; account: string }
+  | { status: "not_found"; account: string };
+
+/** Resolve conta manual sem escolher arbitrariamente entre centrais/parceiras. */
+export async function resolveManualAlarmSystem(account: string, alarmSystemId?: number): Promise<ManualAlarmSystemResolution> {
+  const db = await getDb();
+  const normalizedAccount = normalizePanelIdentifier(account);
+  if (!db) return { status: "not_found", account: normalizedAccount };
+
+  if (alarmSystemId !== undefined) {
+    const rows = await db.select({ system: alarmSystems }).from(alarmSystems)
+      .innerJoin(clients, eq(alarmSystems.clientId, clients.id))
+      .where(and(eq(alarmSystems.id, alarmSystemId), eq(alarmSystems.isActive, true), eq(clients.isActive, true)))
+      .limit(1);
+    const system = rows[0]?.system;
+    if (!system) return { status: "not_found", account: normalizedAccount };
+    return normalizePanelIdentifier(system.account) === normalizedAccount
+      ? { status: "selected", system, account: normalizePanelIdentifier(system.account) }
+      : { status: "not_found", account: normalizedAccount };
+  }
+
+  const rows = await db.select({ system: alarmSystems }).from(alarmSystems)
+    .innerJoin(clients, eq(alarmSystems.clientId, clients.id))
+    .where(and(eq(alarmSystems.isActive, true), eq(clients.isActive, true)));
+  const systems = rows.map((row: { system: typeof alarmSystems.$inferSelect }) => row.system);
+  const exact = systems.filter((system) => normalizePanelIdentifier(system.account) === normalizedAccount);
+  if (exact.length > 1) return { status: "ambiguous", account: normalizedAccount };
+  if (exact.length === 1) return { status: "selected", system: exact[0], account: normalizePanelIdentifier(exact[0].account) };
+  if (normalizedAccount.length < 4) return { status: "not_found", account: normalizedAccount };
+  const suffixMatches = systems.filter((system) => {
+    const systemAccount = normalizePanelIdentifier(system.account);
+    return systemAccount.length >= 4 && systemAccount.slice(-4) === normalizedAccount.slice(-4);
+  });
+  if (suffixMatches.length > 1) return { status: "ambiguous", account: normalizedAccount };
+  return suffixMatches.length === 1
+    ? { status: "selected", system: suffixMatches[0], account: normalizePanelIdentifier(suffixMatches[0].account) }
+    : { status: "not_found", account: normalizedAccount };
+}
+
 export async function getAlarmSystemByReceivedAccount(account: string, brand?: string, receiverPort?: number) {
   const db = await getDb();
   if (!db || !receiverPort) return undefined;

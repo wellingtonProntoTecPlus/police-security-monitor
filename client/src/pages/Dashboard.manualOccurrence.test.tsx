@@ -244,8 +244,61 @@ describe("Dashboard — Ocorrência Manual", () => {
     await user.click(screen.getByRole("button", { name: /ocorrência manual/i }));
 
     expect(screen.getByRole("heading", { name: "Nova Ocorrência Manual" })).toBeTruthy();
-    expect(screen.getByPlaceholderText("Deixe em branco para a Conta do Sistema (0000)")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Conta, cliente, fantasia ou parceira...")).toBeTruthy();
     expect(screen.getByPlaceholderText("Descreva a ocorrência manual...")).toBeTruthy();
+  });
+
+  it("exige seleção explícita quando a conta corresponde a centrais distintas", async () => {
+    mockedClientData = [
+      { id: 5, name: "Cliente incorreto", fantasyName: "Cliente Oeste", partnerCompanyId: 8 },
+      { id: 4, name: "Cliente de Teste", fantasyName: "Cliente Leste", partnerCompanyId: 9 },
+    ];
+    mockedPartnerCompanyData = [{ id: 8, name: "Parceira Oeste" }, { id: 9, name: "Parceira Leste" }];
+    manualMutation.mutateAsync.mockResolvedValue({ id: 503, incidentId: 603, account: "0001", alarmSystemId: 6, clientId: 4, brand: "COMPATEC" });
+    const user = userEvent.setup();
+    render(<Dashboard />);
+
+    await user.click(screen.getByRole("button", { name: /ocorrência manual/i }));
+    await user.type(screen.getByPlaceholderText("Conta, cliente, fantasia ou parceira..."), "0001");
+    const results = screen.getByRole("group", { name: "Centrais encontradas" });
+    expect(within(results).getAllByRole("button")).toHaveLength(2);
+    expect(within(results).getByText(/Parceira Oeste/)).toBeTruthy();
+    expect(within(results).getByText(/Parceira Leste/)).toBeTruthy();
+
+    const createButton = screen.getByRole("button", { name: "Criar ocorrência" });
+    expect((createButton as HTMLButtonElement).disabled).toBe(true);
+    await user.click(within(results).getByRole("button", { name: /Cliente Leste/ }));
+    expect((createButton as HTMLButtonElement).disabled).toBe(false);
+    await user.type(screen.getByPlaceholderText("Descreva a ocorrência manual..."), "Verificação manual");
+    await user.click(createButton);
+
+    await waitFor(() => expect(manualMutation.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({
+      account: "0001", alarmSystemId: 6, clientId: 4,
+    })));
+  });
+
+  it("busca por nome da parceira e limpa a seleção quando o termo muda", async () => {
+    mockedClientData = [
+      { id: 5, name: "Cliente Oeste", fantasyName: "Cliente Oeste", partnerCompanyId: 9 },
+      { id: 4, name: "Cliente Leste", fantasyName: "Cliente Leste", partnerCompanyId: 9 },
+    ];
+    mockedPartnerCompanyData = [{ id: 9, name: "Proteção Leste" }];
+    const user = userEvent.setup();
+    render(<Dashboard />);
+
+    await user.click(screen.getByRole("button", { name: /ocorrência manual/i }));
+    const input = screen.getByPlaceholderText("Conta, cliente, fantasia ou parceira...");
+    await user.type(input, "0001");
+    const results = screen.getByRole("group", { name: "Centrais encontradas" });
+    expect(within(results).getAllByRole("button")).toHaveLength(2);
+    const result = within(results).getByRole("button", { name: /Cliente Leste/ });
+    await user.click(result);
+    await user.clear(input);
+    await user.type(input, "Proteção Leste");
+    const changedResults = screen.getByRole("group", { name: "Centrais encontradas" });
+    const changedButtons = within(changedResults).getAllByRole("button");
+    expect(changedButtons).toHaveLength(2);
+    expect(changedButtons.every((button) => button.getAttribute("aria-pressed") === "false")).toBe(true);
   });
 
   it("atualiza os indicadores imediatamente ao receber Keep Alive ou confirmação automática", async () => {
