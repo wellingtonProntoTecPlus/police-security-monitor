@@ -34,6 +34,7 @@ vi.mock("@/hooks/useSocket", () => ({
 vi.mock("wouter", () => ({
   Link: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a>,
   useLocation: () => ["/dashboard", mockState.setLocation],
+  useSearch: () => "",
 }));
 vi.mock("@/components/WorkspaceScreenMenu", () => ({ default: () => <button type="button">Outras telas</button> }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));

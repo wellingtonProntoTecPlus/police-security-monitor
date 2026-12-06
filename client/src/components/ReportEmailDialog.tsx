@@ -59,7 +59,7 @@ export default function ReportEmailDialog({ open, onOpenChange, kind, filters, r
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><Mail className="h-5 w-5" /> Enviar relatório por e-mail</DialogTitle>
         <DialogDescription>
-          O arquivo é gerado no servidor e anexado à mensagem. O destinatário recebe exatamente os filtros aplicados nesta aba.
+          O arquivo é gerado no servidor e anexado à mensagem. O destinatário recebe exatamente os filtros aplicados neste relatório.
         </DialogDescription>
       </DialogHeader>
 

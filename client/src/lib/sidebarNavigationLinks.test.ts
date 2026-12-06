@@ -8,7 +8,7 @@ const dashboardLayoutSource = readFileSync(
 
 describe("links da navegação lateral", () => {
   it("renderiza cada tela com Link real dentro do botão estilizado", () => {
-    expect(dashboardLayoutSource).toContain('import { Link, useLocation } from "wouter";');
+    expect(dashboardLayoutSource).toContain('import { Link, useLocation, useSearch } from "wouter";');
     expect(dashboardLayoutSource).toContain("<SidebarMenuButton");
     expect(dashboardLayoutSource).toContain("asChild");
     expect(dashboardLayoutSource).toContain('<Link href={item.path}>');

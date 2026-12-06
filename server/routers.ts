@@ -30,7 +30,8 @@ import { buildClientPartnerReportPdf, clientPartnerReportFileName, clientPartner
 import { buildArmDisarmTable, buildClientsTable, buildConnectionsTable, buildEventsTable, buildOccurrencesTable, buildPartnersTable, buildReportTable, buildSystemsTable, buildUsersTable, type ReportRequest } from "./reportsCenter";
 import { buildReportTablePdf, reportTableFileName } from "./reportTablePdf";
 import { buildReportCsv } from "@shared/reportCsv";
-import { isReportEmailConfigured, isValidReportEmail, reportEmailBody, reportEmailMissingConfigMessage, sendReportEmail } from "./reportEmail";
+import { friendlySmtpError, isValidReportEmail, reportEmailBody, reportEmailMissingConfigMessage, sendReportEmailWithConfig } from "./reportEmail";
+import { getEffectiveSmtpConfig, getSmtpAdminView, resetSmtpSettings, saveSmtpSettings, sendSmtpTestEmail } from "./smtpSettingsDb";
 
 // ============================================================
 // ADMIN PROCEDURE
@@ -669,10 +670,13 @@ export const appRouter = router({
   }),
 
   reportExport: router({
-    emailStatus: partnerDataProcedure.query(() => ({
-      configured: isReportEmailConfigured(),
-      message: isReportEmailConfigured() ? null : reportEmailMissingConfigMessage(),
-    })),
+    emailStatus: partnerDataProcedure.query(async () => {
+      const { config } = await getEffectiveSmtpConfig();
+      return {
+        configured: Boolean(config),
+        message: config ? null : reportEmailMissingConfigMessage(),
+      };
+    }),
     pdf: partnerDataProcedure.input(z.object({
       kind: reportKindSchema,
       filters: reportFiltersInput,
@@ -694,20 +698,63 @@ export const appRouter = router({
     })).mutation(async ({ input, ctx }) => {
       const to = input.to.trim();
       if (!isValidReportEmail(to)) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe um e-mail válido para o envio do relatório." });
-      if (!isReportEmailConfigured()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: reportEmailMissingConfigMessage() });
+      const { config } = await getEffectiveSmtpConfig();
+      if (!config) throw new TRPCError({ code: "PRECONDITION_FAILED", message: reportEmailMissingConfigMessage() });
       const artifact = await buildReportArtifact(ctx, input.kind, input.filters, input.format);
       const subject = input.subject?.trim() || `${artifact.title} — Police Central`;
       const text = [input.message?.trim(), reportEmailBody(artifact.title, artifact.rowCount)].filter(Boolean).join("\n\n");
       try {
-        const result = await sendReportEmail({
+        const result = await sendReportEmailWithConfig({
           to,
           subject,
           text,
           attachment: { filename: artifact.fileName, content: artifact.buffer, contentType: artifact.contentType },
-        });
+        }, config);
         return { messageId: result.messageId, fileName: artifact.fileName, to };
       } catch (error: any) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `Não foi possível enviar o e-mail: ${error?.message || "verifique o servidor SMTP"}` });
+        throw new TRPCError({ code: "BAD_REQUEST", message: friendlySmtpError(error) });
+      }
+    }),
+  }),
+
+  // ============================================================
+  // CONFIGURAÇÕES ADMINISTRATIVAS
+  // ============================================================
+  settings: router({
+    email: adminProcedure.query(() => getSmtpAdminView()),
+    saveEmail: adminProcedure.input(z.object({
+      host: z.string().min(1).max(255),
+      port: z.number().int().min(1).max(65535),
+      user: z.string().max(320).optional(),
+      password: z.string().max(500).optional(),
+      from: z.string().min(3).max(320),
+      secure: z.boolean().optional(),
+    })).mutation(async ({ input }) => {
+      try {
+        return await saveSmtpSettings(input);
+      } catch (error: any) {
+        const message = error?.code && !String(error.code).startsWith("ER_")
+          ? friendlySmtpError(error)
+          : error instanceof Error ? error.message : "Não foi possível salvar a configuração de e-mail.";
+        throw new TRPCError({ code: "BAD_REQUEST", message });
+      }
+    }),
+    resetEmail: adminProcedure.mutation(async () => {
+      try {
+        return await resetSmtpSettings();
+      } catch (error: any) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Não foi possível remover a configuração de e-mail." });
+      }
+    }),
+    testEmail: adminProcedure.input(z.object({ to: z.string().min(3).max(320) })).mutation(async ({ input }) => {
+      try {
+        const result = await sendSmtpTestEmail(input.to);
+        return { messageId: result.messageId, to: input.to.trim() };
+      } catch (error: any) {
+        const message = error?.code && !String(error.code).startsWith("ER_")
+          ? friendlySmtpError(error)
+          : error instanceof Error ? error.message : "Não foi possível enviar o e-mail de teste.";
+        throw new TRPCError({ code: "BAD_REQUEST", message });
       }
     }),
   }),

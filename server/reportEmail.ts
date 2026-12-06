@@ -3,10 +3,10 @@ import nodemailer from "nodemailer";
 /**
  * Envio de relatórios por e-mail.
  *
- * A central não guarda senha SMTP no banco: o servidor lê SMTP_HOST,
- * SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM e SMTP_SECURE do ambiente.
- * Sem essas variáveis a rota devolve uma mensagem clara para o operador,
- * em vez de falhar em silêncio.
+ * A configuração efetiva pode vir do banco (Configurações → E-mail) ou, como
+ * compatibilidade, das variáveis SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
+ * SMTP_FROM e SMTP_SECURE do ambiente. A senha salva no banco é criptografada
+ * e nunca é devolvida à interface.
  */
 
 export type ReportEmailConfig = {
@@ -46,7 +46,7 @@ export function isReportEmailConfigured(env: NodeJS.ProcessEnv = process.env) {
 }
 
 export function reportEmailMissingConfigMessage() {
-  return "O envio por e-mail ainda não está configurado no servidor. Defina SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS e SMTP_FROM no ambiente da VPS (ou em Configurações, quando disponível) e reinicie o serviço.";
+  return "O envio por e-mail ainda não está configurado. Peça a um administrador para preencher os dados do servidor SMTP em Configurações → E-mail.";
 }
 
 export type SendReportEmailInput = {
@@ -56,10 +56,8 @@ export type SendReportEmailInput = {
   attachment: ReportEmailAttachment;
 };
 
-export async function sendReportEmail(input: SendReportEmailInput, env: NodeJS.ProcessEnv = process.env) {
-  const config = readReportEmailConfig(env);
-  if (!config) throw new Error(reportEmailMissingConfigMessage());
-  const transporter = nodemailer.createTransport({
+function createSmtpTransport(config: ReportEmailConfig) {
+  return nodemailer.createTransport({
     host: config.host,
     port: config.port,
     secure: config.secure,
@@ -68,6 +66,27 @@ export async function sendReportEmail(input: SendReportEmailInput, env: NodeJS.P
     greetingTimeout: 15000,
     socketTimeout: 30000,
   });
+}
+
+/** Traduz erros do SMTP para uma orientação que o operador entende. */
+export function friendlySmtpError(error: unknown) {
+  const candidate = error as { code?: string; responseCode?: number; message?: string } | null;
+  const code = candidate?.code || "";
+  const message = candidate?.message || "";
+  const responseCode = candidate?.responseCode;
+  if (code === "EAUTH" || responseCode === 535 || /username and password not accepted|invalid login|authentication failed/i.test(message)) {
+    return "O servidor recusou o usuário ou a senha. No Gmail, use uma senha de app de 16 caracteres, não a senha normal da conta.";
+  }
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "O endereço do servidor SMTP não foi encontrado. Confira o campo Servidor.";
+  if (code === "ETIMEDOUT" || code === "ESOCKET" || code === "ECONNECTION" || code === "ECONNREFUSED") {
+    return "Não foi possível conectar ao servidor SMTP. Confira o servidor, a porta e a opção de conexão segura.";
+  }
+  if (code === "EENVELOPE") return "O destinatário foi recusado pelo servidor de e-mail. Confira o endereço informado.";
+  return "Não foi possível enviar o e-mail. Confira os dados do servidor SMTP em Configurações → E-mail.";
+}
+
+export async function sendReportEmailWithConfig(input: SendReportEmailInput, config: ReportEmailConfig) {
+  const transporter = createSmtpTransport(config);
   const info = await transporter.sendMail({
     from: config.from,
     to: input.to,
@@ -78,6 +97,32 @@ export async function sendReportEmail(input: SendReportEmailInput, env: NodeJS.P
       content: input.attachment.content,
       contentType: input.attachment.contentType,
     }],
+  });
+  return { messageId: info.messageId, accepted: info.accepted, rejected: info.rejected };
+}
+
+export async function sendReportEmail(input: SendReportEmailInput, env: NodeJS.ProcessEnv = process.env) {
+  const config = readReportEmailConfig(env);
+  if (!config) throw new Error(reportEmailMissingConfigMessage());
+  return sendReportEmailWithConfig(input, config);
+}
+
+/** Envia uma mensagem curta para o administrador validar a configuração. */
+export async function sendReportTestEmail(to: string, config: ReportEmailConfig) {
+  const transporter = createSmtpTransport(config);
+  await transporter.verify();
+  const info = await transporter.sendMail({
+    from: config.from,
+    to,
+    subject: "Teste de envio — Police Central",
+    text: [
+      "Este é um teste de envio da Police Central.",
+      "",
+      `Servidor: ${config.host}:${config.port}`,
+      `Remetente: ${config.from}`,
+      "",
+      "Se você recebeu esta mensagem, a configuração de e-mail está funcionando.",
+    ].join("\n"),
   });
   return { messageId: info.messageId, accepted: info.accepted, rejected: info.rejected };
 }

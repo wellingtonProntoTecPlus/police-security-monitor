@@ -12,6 +12,8 @@ pnpm install --frozen-lockfile
 mysql police_monitor < deploy/upgrade_vps.sql
 # Colunas de situação do monitoramento usadas pelo relatório de clientes por parceira.
 mysql police_monitor < deploy/upgrade_client_monitoring_status.sql
+# Tabela chave-valor das configurações administrativas (SMTP, por exemplo).
+mysql police_monitor < deploy/upgrade_smtp_settings.sql
 pnpm build
 pm2 restart police-central
 bash deploy/install_keepalive_disconnect_cron.sh

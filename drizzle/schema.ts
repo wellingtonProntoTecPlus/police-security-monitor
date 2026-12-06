@@ -915,3 +915,16 @@ export const finalizations = mysqlTable("finalizations", {
 });
 export type Finalization = typeof finalizations.$inferSelect;
 export type InsertFinalization = typeof finalizations.$inferInsert;
+
+// ============================================================
+// CONFIGURAÇÕES DO SISTEMA (chave-valor)
+// ============================================================
+// Usada pelas configurações editáveis em Configurações. Segredos, como a
+// senha SMTP, são gravados criptografados e nunca devolvidos à interface.
+export const systemSettings = mysqlTable("system_settings", {
+  settingKey: varchar("setting_key", { length: 100 }).primaryKey(),
+  settingValue: text("setting_value"),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+export type SystemSetting = typeof systemSettings.$inferSelect;
+export type InsertSystemSetting = typeof systemSettings.$inferInsert;

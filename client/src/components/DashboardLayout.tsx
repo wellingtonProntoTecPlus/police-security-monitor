@@ -16,15 +16,18 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
-import { AlertTriangle, LayoutDashboard, LogOut, PanelLeft, Users, Building2, Shield, Camera, Settings, Radio, KeyRound, UserRound, X, CalendarClock, Bell, ExternalLink } from "lucide-react";
+import { Activity, AlertTriangle, Bell, BellRing, Building2, CalendarClock, Camera, ChevronDown, ExternalLink, FileText, History, KeyRound, LayoutDashboard, LogOut, PanelLeft, Radio, Settings, Shield, ShieldCheck, UserRound, Users, Wifi, WifiOff, X } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
 import WorkspaceScreenMenu from "./WorkspaceScreenMenu";
@@ -32,6 +35,7 @@ import OperatorHandoffMessageDialog from "./OperatorHandoffMessageDialog";
 import { useSocket } from "@/hooks/useSocket";
 import OperatorScheduleDecisionDialog from "./OperatorScheduleDecisionDialog";
 import { getOperatorFacingIncidentNotes } from "@/lib/operatorFacingIncidentNotes";
+import { REPORT_SECTIONS, type ReportSection } from "@/lib/reportSections";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
@@ -54,10 +58,32 @@ const ROLE_MENU_ITEMS: Record<string, string[]> = {
   partner: ["/clients", "/reports"],
 };
 
+const REPORT_SECTION_ICONS: Record<ReportSection, typeof FileText> = {
+  partners: Building2,
+  clients: Users,
+  events: Activity,
+  occurrences: FileText,
+  armed: ShieldCheck,
+  disarmed: ShieldCheck,
+  online: Wifi,
+  offline: WifiOff,
+  users: Users,
+  systems: Radio,
+  schedule: BellRing,
+  audit: History,
+};
+
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
 const DEFAULT_WIDTH = 200;
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 360;
+
+/** Mantém a barra aberta ao navegar; sem cookie, preserva o padrão recolhido. */
+function sidebarDefaultOpen() {
+  if (typeof document === "undefined") return false;
+  const cookie = document.cookie.split("; ").find((row) => row.startsWith("sidebar_state="));
+  return cookie ? cookie.split("=")[1] === "true" : false;
+}
 
 export default function DashboardLayout({
   children,
@@ -117,7 +143,7 @@ export default function DashboardLayout({
 
   return (
     <SidebarProvider
-      defaultOpen={false}
+      defaultOpen={sidebarDefaultOpen()}
       style={
         {
           "--sidebar-width": `${sidebarWidth}px`,
@@ -146,8 +172,15 @@ function DashboardLayoutContent({
   const queryClient = useQueryClient();
   const [failedQueryCount, setFailedQueryCount] = useState(0);
   const [location, setLocation] = useLocation();
-  const { state, toggleSidebar } = useSidebar();
+  const search = useSearch();
+  const { state, toggleSidebar, setOpen, setOpenMobile } = useSidebar();
   const isCollapsed = state === "collapsed";
+  const reportsActive = location === "/reports";
+  const currentReportSection = new URLSearchParams(search).get("tab") || "partners";
+  const [reportsOpen, setReportsOpen] = useState(reportsActive);
+  useEffect(() => {
+    if (reportsActive) setReportsOpen(true);
+  }, [reportsActive]);
   const [isResizing, setIsResizing] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [messageDialogOpen, setMessageDialogOpen] = useState(false);
@@ -396,6 +429,67 @@ function DashboardLayoutContent({
             <SidebarMenu className="px-2 py-1">
               {visibleMenuItems.map(item => {
                 const isActive = location === item.path;
+                if (item.path === "/reports") {
+                  return (
+                    <SidebarMenuItem key={item.path}>
+                      <SidebarMenuButton
+                        isActive={isActive}
+                        tooltip={item.label}
+                        className="h-10 transition-all font-normal"
+                        aria-expanded={reportsOpen}
+                        onClick={() => {
+                          if (isCollapsed) {
+                            setOpen(true);
+                            setReportsOpen(true);
+                            if (!isActive) setLocation("/reports?tab=partners");
+                            return;
+                          }
+                          if (!isActive) {
+                            setReportsOpen(true);
+                            setLocation("/reports?tab=partners");
+                            return;
+                          }
+                          setReportsOpen((open) => !open);
+                        }}
+                      >
+                        <item.icon className={`h-4 w-4 ${isActive ? "text-primary" : ""}`} />
+                        <span>{item.label}</span>
+                        <ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 transition-transform ${reportsOpen ? "rotate-180" : ""} ${isCollapsed ? "hidden" : ""}`} aria-hidden="true" />
+                      </SidebarMenuButton>
+                      {reportsOpen ? <SidebarMenuSub>
+                        {REPORT_SECTIONS.filter((section) => section.group === "reports").map((section) => {
+                          const SectionIcon = REPORT_SECTION_ICONS[section.value];
+                          const sectionActive = isActive && currentReportSection === section.value;
+                          return (
+                            <SidebarMenuSubItem key={section.value}>
+                              <SidebarMenuSubButton asChild size="sm" isActive={sectionActive}>
+                                <Link href={`/reports?tab=${section.value}`} onClick={() => { if (isMobile) setOpenMobile(false); }}>
+                                  <SectionIcon className="h-3.5 w-3.5" />
+                                  <span>{section.menuLabel || section.label}</span>
+                                </Link>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          );
+                        })}
+                        <li className="my-1 border-t border-sidebar-border" aria-hidden="true" />
+                        {REPORT_SECTIONS.filter((section) => section.group === "auxiliary").map((section) => {
+                          const SectionIcon = REPORT_SECTION_ICONS[section.value];
+                          const sectionActive = isActive && currentReportSection === section.value;
+                          return (
+                            <SidebarMenuSubItem key={section.value}>
+                              <SidebarMenuSubButton asChild size="sm" isActive={sectionActive}>
+                                <Link href={`/reports?tab=${section.value}`} onClick={() => { if (isMobile) setOpenMobile(false); }}>
+                                  <SectionIcon className="h-3.5 w-3.5" />
+                                  <span>{section.menuLabel || section.label}</span>
+                                </Link>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          );
+                        })}
+                      </SidebarMenuSub> : null}
+                    </SidebarMenuItem>
+                  );
+                }
                 return (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton
