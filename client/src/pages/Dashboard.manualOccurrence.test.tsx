@@ -928,7 +928,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     const source = readFileSync(resolve(process.cwd(), "client/src/pages/Dashboard.tsx"), "utf8");
 
     expect(source).toContain("Comando remoto Vetti VSec · simulações e controle físico de bancada");
-    expect(source).toContain("Simulados: Arme, Zona e PGM. Físicos controlados: consulta 0x14 e Desarme 0x43");
+    expect(source).toContain("Simulados: Arme, Zona e PGM. Físicos controlados: consulta de status e Desarme");
     expect(source).not.toContain('"Vetti VSec" : "Compatec"} · modo de simulação');
   });
 
