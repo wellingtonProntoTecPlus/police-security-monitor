@@ -9,8 +9,10 @@ import { getSystemHomologation } from "@shared/systemHomologation";
 import {
   COMPLETENESS_LABEL,
   COMMUNICATION_TYPE_LABEL,
+  MONITORING_STATUS_LABEL,
   evaluatePartnerCompleteness,
   formatClientDocument,
+  resolveEffectiveMonitoringStatus,
   type ClientCompletenessFilter,
 } from "@shared/clientPartnerReport";
 import {
@@ -29,6 +31,7 @@ export type ReportScope = { partnerCompanyId?: number | null };
 export type PartnersTableOptions = ReportScope & {
   completeness?: ClientCompletenessFilter;
   includeInactive?: boolean;
+  monitoringStatus?: "all" | "active" | "blocked" | "suspended";
 };
 
 export type ClientsTableOptions = ReportScope & {
@@ -67,6 +70,7 @@ export type UsersTableOptions = ReportScope & {
   brand?: string | null;
   clientId?: number | null;
   includeInactive?: boolean;
+  monitoringStatus?: "all" | "active" | "blocked" | "suspended";
 };
 
 export type SystemsTableOptions = ReportScope & {
@@ -134,6 +138,7 @@ function clientDisplayName(fantasyName?: string | null, name?: string | null) {
 export async function buildPartnersTable(opts: PartnersTableOptions = {}): Promise<ReportTable> {
   const database = await getDb();
   if (!database) return table("partners", "Relatório de Parceiras", [], []);
+  const statusFilter = opts.monitoringStatus ?? "all";
 
   const conditions = [];
   if (opts.partnerCompanyId) conditions.push(eq(partnerCompanies.id, opts.partnerCompanyId));
@@ -151,7 +156,10 @@ export async function buildPartnersTable(opts: PartnersTableOptions = {}): Promi
     if (opts.completeness === "complete" && !completeness.complete) continue;
     if (opts.completeness === "incomplete" && completeness.complete) continue;
     const partnerReport = reportByPartner.get(partner.id);
-    const partnerClients = partnerReport?.clients ?? [];
+    const partnerClients = (partnerReport?.clients ?? []).filter((client) =>
+      statusFilter === "all" || resolveEffectiveMonitoringStatus(client.monitoringStatus, client.monitoringStatusUntil) === statusFilter
+    );
+    if (statusFilter !== "all" && partnerClients.length === 0) continue;
     const completeClients = partnerClients.filter((client) => client.completeness.complete).length;
     rows.push({
       partnerName: partner.name,
@@ -160,13 +168,14 @@ export async function buildPartnersTable(opts: PartnersTableOptions = {}): Promi
       clients: partnerClients.length,
       completeClients,
       incompleteClients: partnerClients.length - completeClients,
-      systems: partnerReport?.totals.systems ?? 0,
+      systems: partnerClients.reduce((total, client) => total + client.systems.length, 0),
       registration: completeness.complete ? "Completo" : "Incompleto",
       missing: completeness.complete ? "-" : completeness.missing.join(", "),
     });
   }
 
   return table("partners", "Relatório de Parceiras", [
+    `Situação: ${STATUS_FILTER_LABEL[statusFilter]}`,
     `Cadastro: ${COMPLETENESS_LABEL[opts.completeness ?? "all"]}`,
     opts.includeInactive ? "Parceiras inativas incluídas" : "Somente parceiras ativas",
   ], rows, [
@@ -370,6 +379,10 @@ export async function buildUsersTable(opts: UsersTableOptions = {}): Promise<Rep
   if (opts.clientId) conditions.push(eq(clients.id, opts.clientId));
   if (opts.account?.trim()) conditions.push(like(alarmSystems.account, `%${opts.account.trim()}%`));
   if (opts.brand?.trim()) conditions.push(eq(alarmSystems.brand, opts.brand.trim() as any));
+  if (opts.monitoringStatus === "blocked") conditions.push(eq(clients.monitoringStatus, "blocked"));
+  if (opts.monitoringStatus === "suspended") {
+    conditions.push(sql`${clients.monitoringStatus} = 'suspended' AND (${clients.monitoringStatusUntil} IS NULL OR ${clients.monitoringStatusUntil} > NOW())`);
+  }
 
   const rows = await database.select({
     userName: alarmUsers.name,
@@ -382,6 +395,8 @@ export async function buildUsersTable(opts: UsersTableOptions = {}): Promise<Rep
     clientName: clients.name,
     fantasyName: clients.fantasyName,
     partnerName: partnerCompanies.name,
+    monitoringStatus: clients.monitoringStatus,
+    monitoringStatusUntil: clients.monitoringStatusUntil,
   }).from(alarmUsers)
     .innerJoin(alarmSystems, eq(alarmUsers.alarmSystemId, alarmSystems.id))
     .innerJoin(clients, eq(alarmSystems.clientId, clients.id))
@@ -390,20 +405,28 @@ export async function buildUsersTable(opts: UsersTableOptions = {}): Promise<Rep
     .orderBy(partnerCompanies.name, clients.name, alarmSystems.account, alarmUsers.userNumber)
     .limit(5000);
 
-  const tableRows: ReportRow[] = rows.map((row: any) => ({
-    partnerName: row.partnerName || "-",
-    clientName: clientDisplayName(row.fantasyName, row.clientName),
-    account: row.account || "-",
-    brand: row.brand || "-",
-    userName: row.userName || "-",
-    userNumber: row.userNumber ?? "-",
-    apartmentNumber: row.apartmentNumber || "-",
-    phone: row.phone || "-",
-    active: row.active ? "Sim" : "Não",
-  }));
+  const statusFilter = opts.monitoringStatus ?? "all";
+  const tableRows: ReportRow[] = [];
+  for (const row of rows as any[]) {
+    const effectiveStatus = resolveEffectiveMonitoringStatus(row.monitoringStatus, row.monitoringStatusUntil);
+    if (statusFilter !== "all" && effectiveStatus !== statusFilter) continue;
+    tableRows.push({
+      partnerName: row.partnerName || "-",
+      clientName: clientDisplayName(row.fantasyName, row.clientName),
+      account: row.account || "-",
+      brand: row.brand || "-",
+      userName: row.userName || "-",
+      userNumber: row.userNumber ?? "-",
+      apartmentNumber: row.apartmentNumber || "-",
+      phone: row.phone || "-",
+      monitoringStatus: MONITORING_STATUS_LABEL[effectiveStatus] ?? effectiveStatus,
+      active: row.active ? "Sim" : "Não",
+    });
+  }
   return table("users", "Relatório de Usuários das Centrais", [
     opts.account ? `Conta: ${opts.account}` : null,
     opts.brand ? `Marca: ${opts.brand}` : null,
+    `Situação: ${STATUS_FILTER_LABEL[statusFilter]}`,
     opts.includeInactive ? "Usuários inativos incluídos" : "Somente usuários ativos",
   ], tableRows, [{ label: "Usuários", value: String(tableRows.length) }]);
 }

@@ -32,6 +32,7 @@ type FilterState = {
   operatorName: string;
   includeInactive: boolean;
   remoteCommandOnly: boolean;
+  monitoringStatus: "all" | "active" | "blocked" | "suspended";
 };
 
 const EMPTY_FILTERS: FilterState = {
@@ -45,6 +46,7 @@ const EMPTY_FILTERS: FilterState = {
   operatorName: "all",
   includeInactive: false,
   remoteCommandOnly: false,
+  monitoringStatus: "all",
 };
 
 const EVENT_FILTERS = [
@@ -53,9 +55,13 @@ const EVENT_FILTERS = [
   { value: "disarm", label: "Desarme" },
   { value: "alarm", label: "Alarmes" },
   { value: "failure", label: "Falhas" },
+];
+
+const MONITORING_STATUS_FILTERS = [
+  { value: "all", label: "Todas as situações" },
   { value: "suspended", label: "Suspensos" },
   { value: "blocked", label: "Bloqueados" },
-];
+] as const;
 
 const OCCURRENCE_FILTERS = [
   { value: "all", label: "Todas as situações" },
@@ -105,6 +111,7 @@ function toServerFilters(kind: ReportKind, filters: FilterState) {
   };
   if (kind === "events") base.eventGroup = filters.statusGroup;
   if (kind === "occurrences") base.statusGroup = filters.statusGroup;
+  if (kind === "partners" || kind === "users") base.monitoringStatus = filters.monitoringStatus;
   return base;
 }
 
@@ -116,7 +123,7 @@ function statusClass(value: string) {
 }
 
 function isBadgeColumn(key: string) {
-  return ["registration", "connectionStatus", "status", "homologation", "active", "remoteCommand"].includes(key);
+  return ["registration", "connectionStatus", "status", "homologation", "active", "remoteCommand", "monitoringStatus"].includes(key);
 }
 
 function ReportTableBlock({ report, isLoading, error, onRetry }: { report?: ReportTable; isLoading: boolean; error: unknown; onRetry: () => void }) {
@@ -217,6 +224,7 @@ function ReportFilters({
   const showDates = kind === "events" || kind === "occurrences";
   const showBrand = kind === "clients" || kind === "online" || kind === "offline" || kind === "systems";
   const showStatus = kind === "events" || kind === "occurrences";
+  const showMonitoringStatus = kind === "partners" || kind === "users";
 
   return <Card>
     <CardContent className="space-y-4 pt-5">
@@ -253,6 +261,14 @@ function ReportFilters({
           <Select value={filters.completeness} onValueChange={(value) => patch({ completeness: value as FilterState["completeness"] })}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>{COMPLETENESS_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </div> : null}
+
+        {showMonitoringStatus ? <div className="space-y-1.5">
+          <Label>{kind === "partners" ? "Situação dos clientes" : "Situação do cliente"}</Label>
+          <Select value={filters.monitoringStatus} onValueChange={(value) => patch({ monitoringStatus: value as FilterState["monitoringStatus"] })}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>{MONITORING_STATUS_FILTERS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
           </Select>
         </div> : null}
 

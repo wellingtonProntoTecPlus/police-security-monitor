@@ -28,11 +28,22 @@ describe("Central de relatórios com menu lateral expansível", () => {
     expect(pageSource).toContain("kind !== \"partners\"");
   });
 
-  it("oferece os filtros de evento (arme, desarme, alarmes, falhas, suspensos e bloqueados)", () => {
-    for (const value of ["arm", "disarm", "alarm", "failure", "suspended", "blocked"]) {
-      expect(pageSource).toContain(`{ value: "${value}",`);
+  it("limita o filtro de eventos a arme, desarme, alarmes e falhas", () => {
+    const eventFilters = pageSource.slice(pageSource.indexOf("const EVENT_FILTERS"), pageSource.indexOf("const MONITORING_STATUS_FILTERS"));
+    for (const value of ["arm", "disarm", "alarm", "failure"]) {
+      expect(eventFilters).toContain(`{ value: "${value}",`);
     }
-    expect(pageSource).toContain("EVENT_FILTERS");
+    expect(eventFilters).not.toContain("suspended");
+    expect(eventFilters).not.toContain("blocked");
+    expect(pageSource).toContain("MONITORING_STATUS_FILTERS");
+    expect(pageSource).toContain('{ value: "suspended", label: "Suspensos" }');
+    expect(pageSource).toContain('{ value: "blocked", label: "Bloqueados" }');
+  });
+
+  it("aplica suspensos e bloqueados somente às parceiras e aos usuários", () => {
+    expect(pageSource).toContain('kind === "partners" || kind === "users"');
+    expect(pageSource).toContain("base.monitoringStatus = filters.monitoringStatus");
+    expect(pageSource).toContain('kind === "partners" ? "Situação dos clientes" : "Situação do cliente"');
   });
 
   it("oferece os filtros de ocorrências (finalizadas, pendentes, observação) com calendário e operador", () => {

@@ -143,6 +143,7 @@ export const REPORT_COLUMNS: Record<ReportKind, ReportColumn[]> = {
     { key: "userNumber", label: "Nº", width: 5, align: "right" },
     { key: "apartmentNumber", label: "Apto.", width: 8 },
     { key: "phone", label: "Telefone", width: 12 },
+    { key: "monitoringStatus", label: "Situação", width: 10 },
     { key: "active", label: "Ativo", width: 7 },
   ],
   systems: [
@@ -190,7 +191,7 @@ export const EVENT_CATEGORY_LABEL: Record<string, string> = {
 export const REPORT_STATUS_FILTER: Record<ReportKind, string[]> = {
   partners: ["all", "complete", "incomplete"],
   clients: ["all", "complete", "incomplete"],
-  events: ["all", "arm", "disarm", "alarm", "failure", "suspended", "blocked"],
+  events: ["all", "arm", "disarm", "alarm", "failure"],
   occurrences: ["all", "finalized", "pending", "observing"],
   armed: [],
   disarmed: [],
