@@ -9,6 +9,8 @@ cd "$(dirname "$0")/.."
 
 git pull --ff-only origin main
 mysql police_monitor < deploy/upgrade_vps.sql
+# Colunas de situação do monitoramento usadas pelo relatório de clientes por parceira.
+mysql police_monitor < deploy/upgrade_client_monitoring_status.sql
 pnpm build
 pm2 restart police-central
 bash deploy/install_keepalive_disconnect_cron.sh

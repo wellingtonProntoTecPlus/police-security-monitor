@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Activity, CalendarDays, Download, FileText, Radio, Search } from "lucide-react";
+import { Activity, Building2, CalendarDays, Download, FileText, Radio, Search } from "lucide-react";
 import { buildOccurrenceReportCsv, formatReportDate, formatReportDuration, summarizeReportObservations } from "./reportExport";
 
 type ReportMode = "occurrences" | "events" | "connections" | "schedule" | "audit";
@@ -205,7 +205,10 @@ export default function Reports() {
           <h1 className="text-2xl font-bold flex items-center gap-2"><FileText className="w-6 h-6" /> Relatórios Operacionais</h1>
           <p className="text-sm text-muted-foreground mt-1">Consulte ocorrências, eventos recebidos, status das centrais e alertas de descumprimento de agenda.</p>
         </div>
-        <Badge variant="outline">{currentRows.length} registros</Badge>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" asChild><a href="/reports/clients"><Building2 className="mr-1.5 h-4 w-4" /> Clientes por parceira</a></Button>
+          <Badge variant="outline">{currentRows.length} registros</Badge>
+        </div>
       </div>
 
       <Card>

@@ -24,6 +24,9 @@ import { COMPATEC_RECONCILIATION_OUTCOMES } from "../shared/compatecCommandRecon
 import { COMPATEC_ARM_AUTHORIZATION_BASES, areCompatecArmScheduleBasesAllowed, getCompatecArmAuditReason, getCompatecDisarmAuditReason, isCurrentCompatecStateEventSource } from "@shared/compatecArmAuthorization";
 import { COMPATEC_MANUAL_OBSERVED_STATES, COMPATEC_MANUAL_VERIFICATION_SOURCES } from "@shared/compatecArmAuthorization";
 import { evaluateAlarmSchedule } from "./alarmSchedulePolicy";
+import { buildClientPartnerReport } from "./clientPartnerReport";
+import { loadClientPartnerReportRaw } from "./clientPartnerReportDb";
+import { buildClientPartnerReportPdf, clientPartnerReportFileName } from "./clientPartnerReportPdf";
 
 // ============================================================
 // ADMIN PROCEDURE
@@ -168,6 +171,32 @@ async function assertIncidentPartnerScope(ctx: any, incidentId: number) {
     await assertPartnerSystemScope(ctx, incident.alarmSystemId);
   }
   return incident;
+}
+
+// ============================================================
+// RELATÓRIO DE CLIENTES POR PARCEIRA
+// ============================================================
+const clientReportInput = z.object({
+  partnerCompanyId: z.number().optional(),
+  monitoringStatus: z.enum(["all", "active", "blocked", "suspended"]).optional(),
+  includeInactiveClients: z.boolean().optional(),
+  includePasswords: z.boolean().optional(),
+}).optional();
+
+// Senha, contra-senha e coação só entram no relatório para quem já administra
+// o cadastro; o operador emite o mesmo relatório sem os segredos.
+const CLIENT_REPORT_PASSWORD_ROLES = ["admin", "supervisor", "partner"];
+
+async function buildClientReportForRequest(ctx: any, input: z.infer<typeof clientReportInput>) {
+  const partnerCompanyId = ctx.user.role === "partner" ? ctx.user.partnerId ?? undefined : input?.partnerCompanyId;
+  const includePasswords = input?.includePasswords === true && CLIENT_REPORT_PASSWORD_ROLES.includes(ctx.user.role);
+  const raw = await loadClientPartnerReportRaw({ partnerCompanyId, includePasswords });
+  return buildClientPartnerReport(raw, {
+    partnerCompanyId,
+    monitoringStatus: input?.monitoringStatus ?? "all",
+    includeInactiveClients: input?.includeInactiveClients === true,
+    includePasswords,
+  });
 }
 
 // ============================================================
@@ -502,6 +531,26 @@ export const appRouter = router({
       return db.updateClient(id, data, { confirmPartnerDocumentReuse });
     }),
     delete: adminProcedure.input(z.object({ id: z.number() })).mutation(({ input }) => db.deleteClient(input.id)),
+  }),
+
+  // ============================================================
+  // RELATÓRIO DE CLIENTES POR PARCEIRA
+  // ============================================================
+  clientReport: router({
+    data: partnerDataProcedure.input(clientReportInput).query(({ input, ctx }) => buildClientReportForRequest(ctx, input)),
+    pdf: partnerDataProcedure.input(clientReportInput).mutation(async ({ input, ctx }) => {
+      const report = await buildClientReportForRequest(ctx, input);
+      const managingCompanies = await db.listManagingCompanies();
+      const buffer = buildClientPartnerReportPdf(report, {
+        managingCompanyName: managingCompanies[0]?.name || "Central de Monitoramento",
+        generatedAt: new Date(report.generatedAt),
+      });
+      return {
+        fileName: clientPartnerReportFileName(report, "pdf"),
+        base64: buffer.toString("base64"),
+        totals: report.totals,
+      };
+    }),
   }),
 
   // ============================================================
