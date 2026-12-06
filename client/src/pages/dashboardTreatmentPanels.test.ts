@@ -34,7 +34,9 @@ describe("painéis operacionais do tratamento", () => {
     expect(procedurePanelSource).toContain("Providências operacionais");
     expect(procedurePanelSource).toContain("Orientações cadastradas para este cliente");
     expect(dashboardSource).toContain("Registros deste atendimento — não são o protocolo");
-    expect(dashboardSource).toContain('lg:grid-cols-[0.82fr_1.18fr]');
+    expect(dashboardSource).toContain("pc-grid");
+    expect(dashboardSource).toContain("pc-main-col");
+    expect(dashboardSource).toContain("pc-side-col");
     expect(dashboardSource).toContain("Zonas e setores");
   });
 

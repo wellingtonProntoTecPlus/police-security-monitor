@@ -11,8 +11,9 @@ describe("Desarme Compatec no atendimento", () => {
     expect(dashboardSource).toContain('selectedSystem?.brand === "COMPATEC" && selectedSystem.isActive !== false');
     expect(dashboardSource).toContain('selectedCompatecAction === "arm"');
     expect(dashboardSource).toContain('selectedCompatecAction === "disarm"');
-    expect(dashboardSource).toContain(': "DESARME"');
-    expect(dashboardSource).toContain(': "ARMAR"');
+    expect(dashboardSource).toContain('aria-label="Desarme físico da central Compatec"');
+    expect(dashboardSource).toContain('"DESARMAR"');
+    expect(dashboardSource).toContain('"ARMAR"');
   });
 
   it("confirma a ação antes de enviar e registra o operador sem exigir campos técnicos", () => {

@@ -1,17 +1,28 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { Shield, LogIn } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  FileText,
+  Headset,
+  LockKeyhole,
+  LogIn,
+  Mail,
+  Radio,
+  Shield,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { startLogin } from "@/const";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [, navigate] = useLocation();
   const isShiftChange = new URLSearchParams(window.location.search).get("turno") === "1";
   const wasSessionReplaced = new URLSearchParams(window.location.search).get("motivo") === "sessao-substituida";
@@ -36,52 +47,164 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center space-y-4">
-          <div className="flex justify-center">
-            <div className="bg-primary/10 p-4 rounded-full">
-              <Shield className="h-10 w-10 text-primary" />
+    <div className="pc-login">
+      <aside className="pc-login-brand" aria-label="Police Central — segurança e monitoramento">
+        <div className="pc-login-brand-top">
+          <div className="pc-login-mark" aria-hidden="true">
+            <Shield className="h-6 w-6 text-blue-200" />
+          </div>
+          <div>
+            <div className="pc-login-name">POLICE CENTRAL</div>
+            <div className="pc-login-sub">SECURITY &amp; MONITORING</div>
+          </div>
+        </div>
+
+        <div className="pc-login-copy">
+          <p className="pc-login-eyebrow">Central de alarmes e monitoramento</p>
+          <h1>
+            Operação segura,
+            <br />
+            <span>decisão rápida.</span>
+          </h1>
+          <p>
+            Toda a operação em uma única tela: ocorrências, centrais, clientes, contatos e histórico.
+            Informação clara para o operador agir no momento certo.
+          </p>
+          <ul className="pc-login-features">
+            <li>
+              <Radio className="h-4 w-4" aria-hidden="true" />
+              Ocorrências em tempo real, com prioridade e status visíveis
+            </li>
+            <li>
+              <Users className="h-4 w-4" aria-hidden="true" />
+              Clientes, contatos e usuários de alarme no mesmo contexto
+            </li>
+            <li>
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              Registro e auditoria de cada providência do atendimento
+            </li>
+          </ul>
+        </div>
+
+        <div className="pc-login-brand-footer">
+          <span>
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Acesso restrito e auditado
+          </span>
+          <span>© 2026 Police Central</span>
+        </div>
+      </aside>
+
+      <main className="pc-login-main">
+        <div className="pc-login-card">
+          <div className="pc-login-mobile-brand">
+            <div className="pc-login-mark" aria-hidden="true">
+              <Shield className="h-5 w-5 text-blue-700" />
+            </div>
+            <div>
+              <div className="pc-login-name">POLICE CENTRAL</div>
+              <div className="pc-login-sub">SECURITY &amp; MONITORING</div>
             </div>
           </div>
-          <CardTitle className="text-2xl font-bold">POLICE CENTRAL</CardTitle>
-          <p className="text-sm text-muted-foreground">{isShiftChange ? "Troca de turno: aguardando o próximo operador." : "Sistema de Monitoramento de Alarmes"}</p>
-        </CardHeader>
-        <CardContent>
-          {wasSessionReplaced && <div role="alert" className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">
-            Sua sessão foi encerrada porque este usuário entrou no sistema em outro computador. Entre novamente aqui somente se quiser transferir o acesso para esta máquina.
-            <Button type="button" variant="outline" className="mt-3 w-full" onClick={startLogin}>Entrar com conta corporativa</Button>
-          </div>}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">E-mail</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="operador@empresa.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-              />
+
+          <p className="pc-login-eyebrow">{isShiftChange ? "Troca de turno" : "Acesso restrito"}</p>
+          <h2>{isShiftChange ? "Próximo operador" : "Entrar na central"}</h2>
+          <p>
+            {isShiftChange
+              ? "O turno anterior foi encerrado. Use suas credenciais para assumir a operação."
+              : "Use suas credenciais de operador para acessar o ambiente de monitoramento."}
+          </p>
+
+          {wasSessionReplaced && (
+            <div className="pc-login-warning" role="alert">
+              Sua sessão foi encerrada porque este usuário entrou no sistema em outro computador. Entre novamente
+              aqui somente se quiser transferir o acesso para esta máquina.
+              <button type="button" className="pc-btn pc-btn-secondary mt-2 w-full" onClick={startLogin}>
+                Entrar com conta corporativa
+              </button>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Senha</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-              />
+          )}
+
+          <form className="pc-login-form" onSubmit={handleSubmit}>
+            <div className="pc-login-field">
+              <label htmlFor="email">E-mail</label>
+              <div className="pc-login-input-wrap">
+                <Mail aria-hidden="true" />
+                <input
+                  id="email"
+                  className="pc-login-input"
+                  type="email"
+                  placeholder="operador@empresa.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  autoFocus
+                />
+              </div>
             </div>
-            <Button type="submit" className="w-full" disabled={loginMut.isPending}>
-              <LogIn className="w-4 h-4 mr-2" />
-              {loginMut.isPending ? "Entrando..." : "Entrar"}
-            </Button>
+
+            <div className="pc-login-field">
+              <label htmlFor="password">Senha</label>
+              <div className="pc-login-input-wrap">
+                <LockKeyhole aria-hidden="true" />
+                <input
+                  id="password"
+                  className="pc-login-input"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className="pc-login-eye"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" className="pc-login-submit" disabled={loginMut.isPending}>
+              {loginMut.isPending ? (
+                <>
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  Entrando...
+                </>
+              ) : (
+                <>
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  Entrar na central
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </>
+              )}
+            </button>
           </form>
-        </CardContent>
-      </Card>
+
+          <div className="pc-login-security">
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              Este ambiente é monitorado. Acesso, alterações e comandos ficam registrados na auditoria para
+              segurança da operação e dos clientes.
+            </span>
+          </div>
+
+          <div className="pc-login-support">
+            Precisa de ajuda para acessar?{" "}
+            <a href="mailto:wscdemonitoramento@gmail.com">
+              <Headset className="mr-1 inline h-3 w-3" aria-hidden="true" />
+              Falar com o suporte
+            </a>
+          </div>
+
+          <div className="pc-login-footer">
+            <span>POLICE CENTRAL · Security &amp; Monitoring</span>
+            <span>Ambiente protegido</span>
+          </div>
+        </div>
+      </main>
     </div>
   );
 }

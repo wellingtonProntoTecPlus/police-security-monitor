@@ -8,6 +8,7 @@ import App from "./App";
 import { startLogin } from "./const";
 import { shouldRetryQuery, toTrpcApiResponse } from "./lib/trpcRateLimit";
 import "./index.css";
+import "./styles/police-central.css";
 
 const API_REQUEST_TIMEOUT_MS = 8_000;
 

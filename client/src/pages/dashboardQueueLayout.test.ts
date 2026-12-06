@@ -4,30 +4,33 @@ import { describe, expect, it } from "vitest";
 const source = readFileSync(new URL("./Dashboard.tsx", import.meta.url), "utf8");
 
 describe("layout operacional da fila de ocorrências", () => {
-  it("mantém Aguardando aberta, em ordem recente, e recolhe as demais filas em ícones", () => {
-    expect(source).toContain("visibleWaitingEvents");
-    expect(source).toContain("right.queuedAt - left.queuedAt");
-    expect(source).toContain("AGUARDANDO ({visibleWaitingEvents.length})");
-    expect(source).toContain("Mais recentes no topo");
-    expect(source).toContain('>FILAS<');
-    expect(source).toContain("expandedQueue");
-    expect(source).toContain("CarFront");
+  it("mostra a fila em abas e mantém Aguardando como situação inicial", () => {
+    expect(source).toContain("Fila de ocorrências");
+    expect(source).toContain('const [queueTab, setQueueTab] = useState<QueueStatus>("waiting")');
+    expect(source).toContain("pc-queue-tabs");
+    expect(source).toContain("Aguardando");
+    expect(source).toContain("Atendimento");
+    expect(source).toContain("Observação");
+    expect(source).toContain("Tático");
+    expect(source).toContain("Manutenção");
+    expect(source).toContain("filteredGrouped[tab.key].length");
   });
 
-  it("agrupa eventos da mesma conta e permite expandir ou recolher os demais eventos", () => {
-    expect(source).toContain("waitingGroups");
-    expect(source).toContain("collapsedWaitingAccounts");
-    expect(source).toContain("toggleWaitingAccount");
-    expect(source).toContain("const [mostRecent, ...otherEvents] = events");
-    expect(source).toContain("const visibleGroupEvents = isCollapsed ? [mostRecent] : events");
-    expect(source).toContain("visibleGroupEvents.map");
+  it("agrupa eventos da mesma conta na fila Aguardando", () => {
+    expect(source).toContain("filteredWaitingGroups");
+    expect(source).toContain("Array.from(new Set(filteredGrouped.waiting.map((event) => event.account)))");
+    expect(source).toContain("pc-queue-group");
+    expect(source).toContain("pc-queue-group-head");
+    expect(source).toContain("group.events.map");
   });
 
-  it("usa toda a largura disponível para cabeçalho e cards da fila Aguardando sem impor largura mínima", () => {
-    expect(source).toContain("flex h-full min-w-0 flex-1 flex-col border-r border-border bg-card");
-    expect(source).toContain("w-full min-w-0 rounded-lg border border-border/60");
-    expect(source).toContain("grid-cols-[minmax(0,1fr)_auto]");
-    expect(source).toContain("xl:grid-cols-2");
+  it("usa o painel claro com cartões de evento legíveis e sem largura mínima fixa", () => {
+    expect(source).toContain("pc-queue");
+    expect(source).toContain("pc-queue-list");
+    expect(source).toContain("pc-event-card");
+    expect(source).toContain("pc-event-client");
+    expect(source).toContain("pc-event-footer");
+    expect(source).toContain("pc-queue-summary");
   });
 
   it("mantém o popup de comandos dentro da altura útil em telas menores", () => {
@@ -43,18 +46,18 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("Usuários programados no painel");
   });
 
-  it("abre o tratamento no espaço central das filas e mantém os logs fixos à direita", () => {
-    expect(source).toContain("Tratamento de ocorrência");
+  it("abre o tratamento no espaço central e mantém o histórico na coluna lateral", () => {
+    expect(source).toContain("Atendimento de ocorrência");
     expect(source).toContain('data-testid="active-occurrence-inline"');
-    expect(source).toContain("{selectedEvent ? occurrenceTreatmentPanel : <div className=");
-    expect(source).toContain('<aside aria-label="Logs da Ocorrência"');
+    expect(source).toContain("pc-workspace");
+    expect(source).toContain("pc-workspace-body");
+    expect(source).toContain('aria-label="Área central de atendimento"');
+    expect(source).toContain('role="complementary" aria-label="Logs da Ocorrência"');
+    expect(source).toContain("pc-grid");
+    expect(source).toContain("pc-main-col");
+    expect(source).toContain("pc-side-col");
     expect(source).not.toContain('fixed inset-0 z-[70] flex items-end justify-center bg-black/65');
     expect(source).toContain("Registro do atendimento, contatos realizados e providências");
-    expect(source).toContain("{selectedEvent ? occurrenceTreatmentPanel");
-    expect(source).toContain('<div className="flex min-h-0 flex-1 overflow-hidden max-lg:flex-col">');
-    expect(source).toContain('aria-label="Área central de atendimento" className="flex h-full min-h-0 min-w-0 flex-1 overflow-hidden max-lg:h-auto"');
-    expect(source).toContain("max-lg:h-[min(34dvh,280px)]");
-    expect(source).toMatch(/<div className="flex min-h-0 flex-1 overflow-hidden max-lg:flex-col">[\s\S]*?<main aria-label="Área central de atendimento"[\s\S]*?<aside aria-label="Logs da Ocorrência"/);
   });
 
   it("não permite que o popup periódico de pendentes cubra o rascunho do atendimento", () => {
