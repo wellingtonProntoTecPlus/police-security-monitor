@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { decryptSmtpPassword, encryptSmtpPassword } from "./smtpPasswordEncryption";
 import { friendlySmtpError } from "./reportEmail";
 import {
@@ -101,5 +103,11 @@ describe("configuração SMTP salva no sistema", () => {
     expect(friendlySmtpError({ code: "ENOTFOUND" })).toContain("não foi encontrado");
     expect(friendlySmtpError({ code: "ETIMEDOUT" })).toContain("Não foi possível conectar");
     expect(friendlySmtpError({ code: "EENVELOPE" })).toContain("destinatário");
+  });
+
+  it("prepara a tabela system_settings mesmo se o passo manual do deploy faltar", () => {
+    const source = fs.readFileSync(path.resolve(process.cwd(), "server/smtpSettingsDb.ts"), "utf8");
+    expect(source).toContain("CREATE TABLE IF NOT EXISTS system_settings");
+    expect(source).toContain("await ensureSystemSettingsTable();");
   });
 });

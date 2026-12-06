@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { systemSettings } from "../drizzle/schema";
 import { getDb } from "./db";
 import { isValidReportEmail, readReportEmailConfig, reportEmailMissingConfigMessage, sendReportTestEmail } from "./reportEmail";
@@ -13,6 +13,33 @@ import {
   type StoredSmtpSettings,
 } from "./smtpSettings";
 
+/**
+ * A tabela nasceu junto com a tela de Configurações. O deploy já executa o SQL,
+ * mas esta criação idempotente evita que uma VPS atualizada sem o passo do banco
+ * fique com a tela de e-mail quebrada.
+ */
+const CREATE_SYSTEM_SETTINGS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS system_settings (
+  setting_key VARCHAR(100) NOT NULL,
+  setting_value TEXT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (setting_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`;
+
+let systemSettingsTableReady: Promise<void> | null = null;
+
+async function ensureSystemSettingsTable() {
+  if (!systemSettingsTableReady) {
+    systemSettingsTableReady = (async () => {
+      const db = await requireDb();
+      await db.execute(sql.raw(CREATE_SYSTEM_SETTINGS_TABLE_SQL));
+    })().catch((error) => {
+      systemSettingsTableReady = null;
+      throw error;
+    });
+  }
+  return systemSettingsTableReady;
+}
+
 async function requireDb() {
   const db = await getDb();
   if (!db) throw new Error("Não foi possível acessar as configurações de e-mail. Tente novamente.");
@@ -20,6 +47,7 @@ async function requireDb() {
 }
 
 export async function readStoredSmtpSettings(): Promise<StoredSmtpSettings> {
+  await ensureSystemSettingsTable();
   const db = await requireDb();
   const rows = await db.select({
     settingKey: systemSettings.settingKey,

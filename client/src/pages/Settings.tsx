@@ -43,6 +43,14 @@ function sourceClass(source?: "database" | "environment" | "none") {
   return "border-red-500/40 bg-red-500/10 text-red-300";
 }
 
+const TECHNICAL_EMAIL_ERROR = /Failed query|SQLSTATE|ER_[A-Z_]+|system_settings|Unknown column|doesn't exist|Duplicate entry/i;
+
+function friendlyEmailError(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : "";
+  if (TECHNICAL_EMAIL_ERROR.test(message)) return fallback;
+  return message || fallback;
+}
+
 export default function Settings() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
@@ -74,18 +82,18 @@ export default function Settings() {
       await utils.settings.email.invalidate();
       toast.success("Configuração de e-mail salva.");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyEmailError(error, "Não foi possível salvar a configuração de e-mail. Verifique os dados e tente novamente.")),
   });
   const testMutation = trpc.settings.testEmail.useMutation({
     onSuccess: (result) => toast.success(`E-mail de teste enviado para ${result.to}.`),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyEmailError(error, "Não foi possível enviar o e-mail de teste. Verifique a configuração e tente novamente.")),
   });
   const resetMutation = trpc.settings.resetEmail.useMutation({
     onSuccess: async () => {
       await utils.settings.email.invalidate();
       toast.success("Configuração salva removida. O sistema volta a usar a configuração do servidor, se existir.");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyEmailError(error, "Não foi possível remover a configuração de e-mail. Tente novamente.")),
   });
 
   function patch(values: Partial<EmailForm>) {

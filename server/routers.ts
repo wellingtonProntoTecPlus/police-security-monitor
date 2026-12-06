@@ -38,6 +38,16 @@ import { getEffectiveSmtpConfig, getSmtpAdminView, resetSmtpSettings, saveSmtpSe
 // ============================================================
 const adminProcedure = coreAdminProcedure;
 
+const TECHNICAL_SETTINGS_ERROR = /Failed query|SQLSTATE|ER_[A-Z_]+|system_settings|Unknown column|doesn't exist|Duplicate entry/i;
+
+/** Não devolve SQL, credenciais ou detalhes de infraestrutura para a tela. */
+function settingsErrorMessage(error: any, fallback: string) {
+  const message = error instanceof Error ? error.message : "";
+  if (error?.code === "ER_NO_SUCH_TABLE" || TECHNICAL_SETTINGS_ERROR.test(message)) return fallback;
+  if (error?.code && !String(error.code).startsWith("ER_")) return friendlySmtpError(error);
+  return message || fallback;
+}
+
 const supervisorProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (!ctx.user || !["admin", "supervisor"].includes(ctx.user.role)) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Acesso permitido apenas para Administrador ou Supervisor" });
@@ -733,9 +743,7 @@ export const appRouter = router({
       try {
         return await saveSmtpSettings(input);
       } catch (error: any) {
-        const message = error?.code && !String(error.code).startsWith("ER_")
-          ? friendlySmtpError(error)
-          : error instanceof Error ? error.message : "Não foi possível salvar a configuração de e-mail.";
+        const message = settingsErrorMessage(error, "Não foi possível salvar a configuração de e-mail. Verifique os dados e tente novamente.");
         throw new TRPCError({ code: "BAD_REQUEST", message });
       }
     }),
@@ -743,7 +751,7 @@ export const appRouter = router({
       try {
         return await resetSmtpSettings();
       } catch (error: any) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Não foi possível remover a configuração de e-mail." });
+        throw new TRPCError({ code: "BAD_REQUEST", message: settingsErrorMessage(error, "Não foi possível remover a configuração de e-mail. Tente novamente.") });
       }
     }),
     testEmail: adminProcedure.input(z.object({ to: z.string().min(3).max(320) })).mutation(async ({ input }) => {
@@ -751,9 +759,7 @@ export const appRouter = router({
         const result = await sendSmtpTestEmail(input.to);
         return { messageId: result.messageId, to: input.to.trim() };
       } catch (error: any) {
-        const message = error?.code && !String(error.code).startsWith("ER_")
-          ? friendlySmtpError(error)
-          : error instanceof Error ? error.message : "Não foi possível enviar o e-mail de teste.";
+        const message = settingsErrorMessage(error, "Não foi possível enviar o e-mail de teste. Verifique a configuração e tente novamente.");
         throw new TRPCError({ code: "BAD_REQUEST", message });
       }
     }),

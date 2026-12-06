@@ -39,6 +39,13 @@ describe("configuração de e-mail dentro de Configurações", () => {
     expect(routerSource).toContain("resetEmail: adminProcedure.mutation");
   });
 
+  it("não mostra SQL técnico quando o armazenamento ou o envio falham", () => {
+    expect(settingsSource).toContain("friendlyEmailError(error");
+    expect(settingsSource).toContain("Não foi possível salvar a configuração de e-mail");
+    expect(routerSource).toContain("TECHNICAL_SETTINGS_ERROR");
+    expect(routerSource).toContain("settingsErrorMessage(error");
+  });
+
   it("mantém o menu de Relatórios expansível na lateral", () => {
     expect(layoutSource).toContain("const [reportsOpen, setReportsOpen] = useState(reportsActive)");
     expect(layoutSource).toContain("setReportsOpen((open) => !open)");
