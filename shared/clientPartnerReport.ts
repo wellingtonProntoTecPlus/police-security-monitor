@@ -3,11 +3,20 @@
 
 export type ClientMonitoringStatus = "active" | "blocked" | "suspended";
 export type ClientPartnerReportStatusFilter = "all" | ClientMonitoringStatus;
+export type ClientCompletenessFilter = "all" | "complete" | "incomplete";
+
+export type ReportCompleteness = {
+  complete: boolean;
+  missing: string[];
+};
 
 export type ClientPartnerReportFilters = {
   partnerCompanyId?: number | null;
   partnerName?: string | null;
   monitoringStatus: ClientPartnerReportStatusFilter;
+  completeness: ClientCompletenessFilter;
+  account?: string | null;
+  brand?: string | null;
   includeInactiveClients: boolean;
   includePasswords: boolean;
 };
@@ -104,6 +113,7 @@ export type ClientPartnerReportClient = {
   monitoringStatusReason: string | null;
   monitoringStatusUntil: string | null;
   createdAt: string | null;
+  completeness: ReportCompleteness;
   systems: ClientPartnerReportSystem[];
   inactiveSystemsCount: number;
   procedures: ClientPartnerReportProcedure[];
@@ -160,6 +170,12 @@ export const MONITORING_STATUS_LABEL: Record<string, string> = {
   active: "Ativo",
   blocked: "Bloqueado",
   suspended: "Suspenso",
+};
+
+export const COMPLETENESS_LABEL: Record<string, string> = {
+  all: "Todos os cadastros",
+  complete: "Somente completos",
+  incomplete: "Somente incompletos",
 };
 
 export const ZONE_TYPE_LABEL: Record<string, string> = {
@@ -232,4 +248,58 @@ export function buildClientAddressLine(client: Pick<ClientPartnerReportClient, "
     client.zipCode ? `CEP ${formatClientZipCode(client.zipCode)}` : null,
   ].filter((part) => Boolean(part && String(part).trim()));
   return parts.length ? parts.join(" · ") : "-";
+}
+
+/**
+ * Critério de cadastro completo usado nos relatórios: identificação, contato,
+ * endereço e a programação mínima da central (contato, zona e usuário).
+ * A lista de pendências é exibida na tela e no PDF para o operador corrigir.
+ */
+export function evaluateClientCompleteness(client: {
+  document?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
+  email?: string | null;
+  address?: string | null;
+  number?: string | null;
+  neighborhood?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zipCode?: string | null;
+  systems: Array<{ contacts: unknown[]; zones: unknown[]; users: unknown[] }>;
+}): ReportCompleteness {
+  const missing: string[] = [];
+  const filled = (value?: string | null) => Boolean(value && String(value).trim());
+  if (!filled(client.document)) missing.push("CPF/CNPJ");
+  if (!filled(client.phone) && !filled(client.whatsapp)) missing.push("Telefone/WhatsApp");
+  if (!filled(client.email)) missing.push("E-mail");
+  if (!filled(client.address) || !filled(client.number) || !filled(client.neighborhood)) missing.push("Endereço");
+  if (!filled(client.city) || !filled(client.state)) missing.push("Cidade/UF");
+  if (!filled(client.zipCode)) missing.push("CEP");
+  if (!client.systems.length) missing.push("Central");
+  if (!client.systems.some((system) => system.contacts.length > 0)) missing.push("Contatos");
+  if (!client.systems.some((system) => system.zones.length > 0)) missing.push("Zonas/Setores");
+  if (!client.systems.some((system) => system.users.length > 0)) missing.push("Usuários");
+  return { complete: missing.length === 0, missing };
+}
+
+/** Cadastro mínimo da empresa parceira para emissão de relatórios. */
+export function evaluatePartnerCompleteness(partner: {
+  cnpj?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zipCode?: string | null;
+}): ReportCompleteness {
+  const missing: string[] = [];
+  const filled = (value?: string | null) => Boolean(value && String(value).trim());
+  if (!filled(partner.cnpj)) missing.push("CNPJ");
+  if (!filled(partner.phone)) missing.push("Telefone");
+  if (!filled(partner.email)) missing.push("E-mail");
+  if (!filled(partner.address)) missing.push("Endereço");
+  if (!filled(partner.city) || !filled(partner.state)) missing.push("Cidade/UF");
+  if (!filled(partner.zipCode)) missing.push("CEP");
+  return { complete: missing.length === 0, missing };
 }

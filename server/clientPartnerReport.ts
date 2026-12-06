@@ -1,7 +1,9 @@
 import {
+  evaluateClientCompleteness,
   resolveEffectiveMonitoringStatus,
   type ClientPartnerReport,
   type ClientPartnerReportClient,
+  type ClientCompletenessFilter,
   type ClientPartnerReportContact,
   type ClientPartnerReportFilters,
   type ClientPartnerReportPartner,
@@ -145,6 +147,9 @@ export type ClientPartnerReportRaw = {
 export type ClientPartnerReportBuildOptions = {
   partnerCompanyId?: number | null;
   monitoringStatus?: ClientPartnerReportStatusFilter;
+  completeness?: ClientCompletenessFilter;
+  account?: string | null;
+  brand?: string | null;
   includeInactiveClients?: boolean;
   includePasswords?: boolean;
   generatedAt?: Date;
@@ -193,6 +198,9 @@ export function buildClientPartnerReport(
   const now = options.now ?? new Date();
   const generatedAt = options.generatedAt ?? now;
   const statusFilter: ClientPartnerReportStatusFilter = options.monitoringStatus ?? "all";
+  const completenessFilter: ClientCompletenessFilter = options.completeness ?? "all";
+  const accountFilter = options.account?.trim() || null;
+  const brandFilter = options.brand?.trim().toUpperCase() || null;
   const includeInactiveClients = options.includeInactiveClients === true;
   const includePasswords = options.includePasswords === true;
   const partnerFilter = options.partnerCompanyId ?? null;
@@ -314,12 +322,6 @@ export function buildClientPartnerReport(
             coercionPassword: maskSecret(user.coercionPassword, includePasswords),
           }));
 
-        partnerTotals.systems += 1;
-        if (system.isOnline) partnerTotals.onlineSystems += 1;
-        partnerTotals.contacts += contacts.length;
-        partnerTotals.zones += zones.length;
-        partnerTotals.users += users.length;
-
         return {
           id: system.id,
           account: system.account,
@@ -358,6 +360,24 @@ export function buildClientPartnerReport(
           isActive: procedure.isActive,
         }));
 
+      const completeness = evaluateClientCompleteness({ ...client, systems });
+      if (completenessFilter === "complete" && !completeness.complete) continue;
+      if (completenessFilter === "incomplete" && completeness.complete) continue;
+
+      const visibleSystems = systems.filter((system) =>
+        (!accountFilter || system.account.includes(accountFilter))
+        && (!brandFilter || String(system.brand || "").toUpperCase() === brandFilter),
+      );
+      if ((accountFilter || brandFilter) && visibleSystems.length === 0) continue;
+
+      for (const system of visibleSystems) {
+        partnerTotals.systems += 1;
+        if (system.isOnline) partnerTotals.onlineSystems += 1;
+        partnerTotals.contacts += system.contacts.length;
+        partnerTotals.zones += system.zones.length;
+        partnerTotals.users += system.users.length;
+      }
+
       partnerTotals.clients += 1;
       if (client.isActive) partnerTotals.activeClients += 1;
       partnerTotals.procedures += procedures.length;
@@ -385,7 +405,8 @@ export function buildClientPartnerReport(
         monitoringStatusReason: client.monitoringStatusReason,
         monitoringStatusUntil: toIso(client.monitoringStatusUntil),
         createdAt: toIso(client.createdAt),
-        systems,
+        completeness,
+        systems: visibleSystems,
         inactiveSystemsCount,
         procedures,
       });
@@ -408,13 +429,32 @@ export function buildClientPartnerReport(
   }
 
   const selectedPartner = partnerFilter ? raw.partners.find((partner) => partner.id === partnerFilter) : undefined;
+  // Quando um filtro restringe os clientes, não faz sentido listar parceiras
+  // com "Nenhum cliente encontrado": elas só poluem o relatório. A exceção é
+  // uma parceira escolhida explicitamente, que deve aparecer mesmo vazia para
+  // o operador confirmar que o filtro não encontrou clientes nela.
+  const narrowed = statusFilter !== "all" || completenessFilter !== "all" || Boolean(accountFilter) || Boolean(brandFilter);
+  const visiblePartners = narrowed && !partnerFilter
+    ? partners.filter((partner) => partner.clients.length > 0)
+    : partners;
+  const visibleTotals = visiblePartners === partners
+    ? totals
+    : (() => {
+      const recalculated = emptyTotals();
+      recalculated.partners = visiblePartners.length;
+      for (const partner of visiblePartners) sumTotals(recalculated, partner.totals);
+      return recalculated;
+    })();
   const filters: ClientPartnerReportFilters = {
     partnerCompanyId: partnerFilter,
     partnerName: selectedPartner?.name ?? null,
     monitoringStatus: statusFilter,
+    completeness: completenessFilter,
+    account: accountFilter,
+    brand: brandFilter,
     includeInactiveClients,
     includePasswords,
   };
 
-  return { generatedAt: generatedAt.toISOString(), filters, partners, totals };
+  return { generatedAt: generatedAt.toISOString(), filters, partners: visiblePartners, totals: visibleTotals };
 }

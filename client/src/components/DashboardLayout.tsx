@@ -21,7 +21,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
-import { AlertTriangle, LayoutDashboard, LogOut, PanelLeft, Users, Building2, Shield, Camera, Settings, Radio, KeyRound, UserRound, X, CalendarClock, Bell, ExternalLink, FileText } from "lucide-react";
+import { AlertTriangle, LayoutDashboard, LogOut, PanelLeft, Users, Building2, Shield, Camera, Settings, Radio, KeyRound, UserRound, X, CalendarClock, Bell, ExternalLink } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -40,7 +40,6 @@ const menuItems = [
   { icon: Users, label: "Clientes", path: "/clients" },
   { icon: Shield, label: "Sistemas de Alarme", path: "/alarm-systems" },
   { icon: Radio, label: "Relatórios", path: "/reports" },
-  { icon: FileText, label: "Clientes por Parceira", path: "/reports/clients" },
   { icon: CalendarClock, label: "Escalas e Presença", path: "/operator-shifts" },
   { icon: Shield, label: "Contact ID", path: "/contact-id" },
   { icon: LayoutDashboard, label: "Finalizações", path: "/finalizations" },
@@ -52,7 +51,7 @@ const ROLE_MENU_ITEMS: Record<string, string[]> = {
   admin: menuItems.map((item) => item.path),
   supervisor: ["/dashboard", "/partners", "/clients", "/reports", "/reports/clients", "/operator-shifts", "/contact-id", "/finalizations"],
   operator: ["/dashboard", "/clients", "/finalizations"],
-  partner: ["/clients", "/reports/clients"],
+  partner: ["/clients", "/reports"],
 };
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";

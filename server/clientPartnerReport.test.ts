@@ -72,6 +72,23 @@ describe("relatório de clientes por parceira", () => {
     expect(report.partners[0].clients[0].monitoringStatus).toBe("active");
   });
 
+  it("classifica e filtra cadastros completos e incompletos", () => {
+    const all = buildClientPartnerReport(createClientPartnerReportFixture(), { now: NOW, includeInactiveClients: true });
+    const clients = all.partners.flatMap((partner) => partner.clients);
+    const condominio = clients.find((client) => client.name === "Condomínio Jardim das Flores");
+    expect(condominio?.completeness.complete).toBe(false);
+    expect(condominio?.completeness.missing).toContain("E-mail");
+    expect(clients.find((client) => client.name === "Mais Baterias Comércio LTDA")?.completeness.complete).toBe(true);
+
+    const complete = buildClientPartnerReport(createClientPartnerReportFixture(), { now: NOW, includeInactiveClients: true, completeness: "complete" });
+    expect(complete.partners.flatMap((partner) => partner.clients.map((client) => client.name))).not.toContain("Condomínio Jardim das Flores");
+    expect(complete.filters.completeness).toBe("complete");
+
+    const incomplete = buildClientPartnerReport(createClientPartnerReportFixture(), { now: NOW, includeInactiveClients: true, completeness: "incomplete" });
+    expect(incomplete.partners.flatMap((partner) => partner.clients.map((client) => client.name))).toContain("Condomínio Jardim das Flores");
+    expect(incomplete.totals.clients).toBeLessThan(all.totals.clients);
+  });
+
   it("soma os totais por parceira e o total geral", () => {
     const report = buildClientPartnerReport(createClientPartnerReportFixture(), { now: NOW, includeInactiveClients: true });
     const police = report.partners[1];

@@ -1,6 +1,7 @@
 import { PdfDocument, measureText, type PdfFontName } from "./pdf/pdfDocument";
 import {
   CLIENT_TYPE_LABEL,
+  COMPLETENESS_LABEL,
   COMMUNICATION_TYPE_LABEL,
   MONITORING_STATUS_LABEL,
   PROCEDURE_TYPE_LABEL,
@@ -48,6 +49,10 @@ export type ClientPartnerReportPdfOptions = {
   managingCompanyName?: string;
   generatedAt?: Date;
 };
+
+function plural(count: number, singular: string, pluralForm: string) {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
 
 function formatDateTime(value?: string | Date | null) {
   if (!value) return "-";
@@ -103,7 +108,7 @@ class ReportLayout {
     this.generatedAt = options.generatedAt ?? new Date(report.generatedAt);
     this.managingCompanyName = options.managingCompanyName || "Central de Monitoramento";
     this.doc = new PdfDocument({
-      title: "Relatório de Clientes por Parceira",
+      title: clientPartnerReportTitle(report),
       marginTop: 34,
       marginBottom: 52,
       marginLeft: 36,
@@ -123,7 +128,7 @@ class ReportLayout {
   private drawHeader(doc: PdfDocument) {
     const top = doc.pageHeight;
     doc.text(this.managingCompanyName.toUpperCase(), 36, top - 24, { font: "bold", size: 7, color: COLORS.blue });
-    doc.text("Relatório de Clientes por Parceira", 36, top - 36, { font: "bold", size: 11.5, color: COLORS.navy });
+    doc.text(clientPartnerReportTitle(this.report), 36, top - 36, { font: "bold", size: 11.5, color: COLORS.navy });
     doc.textRight(`Emitido em ${formatDateTime(this.generatedAt)}`, doc.pageWidth - 36, top - 26, { size: 7, color: COLORS.muted });
     doc.textRight("Painéis · cadastro · contatos · zonas · usuários · providências", doc.pageWidth - 36, top - 36, { size: 6.5, color: COLORS.muted });
     doc.line(36, top - 44, doc.pageWidth - 36, top - 44, { color: COLORS.border, width: 0.8 });
@@ -143,7 +148,7 @@ class ReportLayout {
   private drawCover() {
     const doc = this.doc;
     doc.y -= 12;
-    doc.text("Relatório de Clientes por Parceira", 36, doc.y - 14, { font: "bold", size: 20, color: COLORS.navy });
+    doc.text(clientPartnerReportTitle(this.report), 36, doc.y - 14, { font: "bold", size: 20, color: COLORS.navy });
     doc.y -= 26;
     doc.paragraph(
       "Visão completa da carteira por empresa parceira: identificação do cliente, dados do painel, contatos com providências, zonas/setores e usuários programados na central.",
@@ -175,14 +180,18 @@ class ReportLayout {
 
     const filters = this.report.filters;
     const statusLabel = REPORT_STATUS_FILTER_OPTIONS.find((option) => option.value === filters.monitoringStatus)?.label ?? "Todas as situações";
+    const completenessLabel = COMPLETENESS_LABEL[filters.completeness] ?? COMPLETENESS_LABEL.all;
     const filterParts = [
       `Parceira: ${filters.partnerName || "Todas as parceiras"}`,
       `Situação: ${statusLabel}`,
+      `Cadastro: ${completenessLabel}`,
+      filters.account ? `Conta: ${filters.account}` : null,
+      filters.brand ? `Marca: ${filters.brand}` : null,
       filters.includeInactiveClients ? "Clientes inativos incluídos" : "Somente clientes ativos",
       filters.includePasswords ? "Senhas exibidas" : "Senhas ocultas",
-      `${this.report.totals.onlineSystems} de ${this.report.totals.systems} centrais on-line`,
-      `${this.report.totals.procedures} providências cadastradas`,
-    ];
+      `${plural(this.report.totals.onlineSystems, "central on-line", "centrais on-line")} de ${plural(this.report.totals.systems, "central", "centrais")}`,
+      plural(this.report.totals.procedures, "providência cadastrada", "providências cadastradas"),
+    ].filter((part): part is string => Boolean(part));
     doc.text(filterParts.join("   ·   "), 36, doc.y - 8, { size: 6.8, color: COLORS.muted });
     doc.y -= 18;
     doc.line(36, doc.y, doc.pageWidth - 36, doc.y, { color: COLORS.border, width: 0.8 });
@@ -269,6 +278,10 @@ class ReportLayout {
       ["Cliente desde", formatDate(client.createdAt)],
     ], 3);
     this.fullWidthField("Endereço", buildClientAddressLine(client));
+    this.fullWidthField(
+      "Situação do cadastro",
+      client.completeness.complete ? "Completo" : `Incompleto — falta: ${client.completeness.missing.join(", ")}`,
+    );
     if (client.monitoringStatus !== "active" && (client.monitoringStatusReason || client.monitoringStatusUntil)) {
       this.fullWidthField(
         "Motivo / prazo da suspensão",
@@ -583,7 +596,7 @@ class ReportLayout {
     const top = doc.y;
     doc.rect(36, top - 18, doc.contentWidth, 18, { fill: COLORS.navy });
     const totals = this.report.totals;
-    doc.text(`TOTAL GERAL  ·  ${totals.partners} parceiras  ·  ${totals.clients} clientes  ·  ${totals.systems} centrais (${totals.onlineSystems} on-line)  ·  ${totals.contacts} contatos  ·  ${totals.zones} zonas  ·  ${totals.users} usuários  ·  ${totals.procedures} providências`, 40, top - 12, { font: "bold", size: 7, color: COLORS.white });
+    doc.text(`TOTAL GERAL  ·  ${plural(totals.partners, "parceira", "parceiras")}  ·  ${plural(totals.clients, "cliente", "clientes")}  ·  ${plural(totals.systems, "central", "centrais")} (${totals.onlineSystems} on-line)  ·  ${plural(totals.contacts, "contato", "contatos")}  ·  ${plural(totals.zones, "zona", "zonas")}  ·  ${plural(totals.users, "usuário", "usuários")}  ·  ${plural(totals.procedures, "providência", "providências")}`, 40, top - 12, { font: "bold", size: 7, color: COLORS.white });
     doc.y = top - 26;
   }
 }
@@ -592,10 +605,16 @@ export function buildClientPartnerReportPdf(report: ClientPartnerReport, options
   return new ReportLayout(report, options).render();
 }
 
+export function clientPartnerReportTitle(report: Pick<ClientPartnerReport, "filters">) {
+  return report.filters.partnerName
+    ? `Relatório de Clientes — ${report.filters.partnerName}`
+    : "Relatório de Clientes — Todas as Parceiras";
+}
+
 export function clientPartnerReportFileName(report: ClientPartnerReport, extension: "pdf" | "csv") {
   const date = new Date(report.generatedAt).toISOString().slice(0, 10);
   const partnerSlug = report.filters.partnerName
     ? `-${report.filters.partnerName.normalize("NFD").replace(/[\u0300-\u036F]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`
     : "";
-  return `relatorio-clientes-por-parceira${partnerSlug}-${date}.${extension}`;
+  return `relatorio-clientes${partnerSlug}-${date}.${extension}`;
 }

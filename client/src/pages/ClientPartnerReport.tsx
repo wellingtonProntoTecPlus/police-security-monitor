@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData } from "@tanstack/react-query";
-import { Link } from "wouter";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import DashboardLayout from "@/components/DashboardLayout";
+import ReportEmailDialog from "@/components/ReportEmailDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
-  ArrowLeft, Building2, ChevronDown, ChevronRight, Download, FileDown, FileText, Loader2, MapPin, Printer, RefreshCw, Search, ShieldCheck, Users,
+  Building2, ChevronDown, ChevronRight, Download, FileDown, FileText, Loader2, Mail, MapPin, Printer, RefreshCw, Search, ShieldCheck, Users,
 } from "lucide-react";
 import {
   CLIENT_TYPE_LABEL,
+  COMPLETENESS_LABEL,
   COMMUNICATION_TYPE_LABEL,
   MONITORING_STATUS_LABEL,
   PROCEDURE_TYPE_LABEL,
@@ -25,6 +27,7 @@ import {
   formatClientDocument,
   type ClientPartnerReport,
   type ClientPartnerReportClient,
+  type ClientCompletenessFilter,
   type ClientPartnerReportStatusFilter,
   type ClientPartnerReportSystem,
 } from "@shared/clientPartnerReport";
@@ -33,6 +36,9 @@ import { buildClientPartnerReportCsv, clientPartnerReportCsvFileName } from "./c
 type ReportFilters = {
   partnerCompanyId?: number;
   monitoringStatus: ClientPartnerReportStatusFilter;
+  completeness: ClientCompletenessFilter;
+  account?: string;
+  brand?: string;
   includeInactiveClients: boolean;
   includePasswords: boolean;
 };
@@ -198,6 +204,9 @@ function ClientBlock({ client, includePasswords, open, onToggle }: { client: Cli
       <Badge variant="outline" className={client.isActive ? (STATUS_STYLE[client.monitoringStatus] ?? "") : "border-muted-foreground/30 text-muted-foreground"}>
         {client.isActive ? MONITORING_STATUS_LABEL[client.monitoringStatus] : "Cadastro inativo"}
       </Badge>
+      <Badge variant="outline" className={client.completeness.complete ? "border-emerald-500/40 text-emerald-400" : "border-amber-500/40 text-amber-400"}>
+        {client.completeness.complete ? "Cadastro completo" : "Cadastro incompleto"}
+      </Badge>
     </button>
 
     {open ? <div className="space-y-4 border-t border-border bg-background/40 p-3">
@@ -217,6 +226,9 @@ function ClientBlock({ client, includePasswords, open, onToggle }: { client: Cli
         <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
         <span>{buildClientAddressLine(client)}</span>
       </div>
+      {!client.completeness.complete ? <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-300">
+        <span className="font-semibold">Pendências do cadastro:</span> {client.completeness.missing.join(", ")}.
+      </p> : null}
       {client.monitoringStatus !== "active" && (client.monitoringStatusReason || client.monitoringStatusUntil) ? <p className="text-xs text-amber-400">
         Motivo/prazo: {[client.monitoringStatusReason, client.monitoringStatusUntil ? `até ${formatDateTime(client.monitoringStatusUntil)}` : null].filter(Boolean).join(" · ")}
       </p> : null}
@@ -251,7 +263,7 @@ function SummaryCard({ label, value, hint }: { label: string; value: number | st
   </div>;
 }
 
-export default function ClientPartnerReport() {
+export function ClientPartnerReportView({ embedded = false }: { embedded?: boolean }) {
   const { data: user } = trpc.auth.me.useQuery();
   const { data: partners = [] } = trpc.partnerCompany.list.useQuery(undefined);
   const canSeePasswords = PASSWORD_ROLES.includes(user?.role || "");
@@ -259,9 +271,13 @@ export default function ClientPartnerReport() {
 
   const [partnerFilter, setPartnerFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<ClientPartnerReportStatusFilter>("all");
+  const [completenessFilter, setCompletenessFilter] = useState<ClientCompletenessFilter>("all");
+  const [accountFilter, setAccountFilter] = useState("");
+  const [brandFilter, setBrandFilter] = useState("all");
   const [includeInactiveClients, setIncludeInactiveClients] = useState(false);
   const [includePasswords, setIncludePasswords] = useState(false);
-  const [applied, setApplied] = useState<ReportFilters>({ monitoringStatus: "all", includeInactiveClients: false, includePasswords: false });
+  const [applied, setApplied] = useState<ReportFilters>({ monitoringStatus: "all", completeness: "all", includeInactiveClients: false, includePasswords: false });
+  const [emailOpen, setEmailOpen] = useState(false);
 
   const { data: report, isLoading, isFetching, error, refetch } = trpc.clientReport.data.useQuery(applied, { placeholderData: keepPreviousData });
   const pdfMutation = trpc.clientReport.pdf.useMutation();
@@ -280,6 +296,9 @@ export default function ClientPartnerReport() {
     setApplied({
       partnerCompanyId: partnerFilter === "all" ? undefined : Number(partnerFilter),
       monitoringStatus: statusFilter,
+      completeness: completenessFilter,
+      account: accountFilter.trim() || undefined,
+      brand: brandFilter === "all" ? undefined : brandFilter,
       includeInactiveClients,
       includePasswords: canSeePasswords && includePasswords,
     });
@@ -288,9 +307,12 @@ export default function ClientPartnerReport() {
   function clearFilters() {
     setPartnerFilter("all");
     setStatusFilter("all");
+    setCompletenessFilter("all");
+    setAccountFilter("");
+    setBrandFilter("all");
     setIncludeInactiveClients(false);
     setIncludePasswords(false);
-    setApplied({ monitoringStatus: "all", includeInactiveClients: false, includePasswords: false });
+    setApplied({ monitoringStatus: "all", completeness: "all", includeInactiveClients: false, includePasswords: false });
   }
 
   function toggleClient(id: number) {
@@ -341,19 +363,20 @@ export default function ClientPartnerReport() {
   }, [pdfMutation.data]);
 
   const statusLabel = REPORT_STATUS_FILTER_OPTIONS.find((option) => option.value === applied.monitoringStatus)?.label ?? "Todas as situações";
-  const appliedPartnerName = applied.partnerCompanyId ? partners.find((partner: any) => partner.id === applied.partnerCompanyId)?.name : null;
 
-  return <DashboardLayout>
-    <div className="h-full space-y-4 overflow-auto p-4 md:p-6">
+  const appliedPartnerName = applied.partnerCompanyId ? partners.find((partner: any) => partner.id === applied.partnerCompanyId)?.name : null;
+  const reportPartnerName = report?.filters.partnerName || appliedPartnerName;
+  const reportTitle = `Relatório de Clientes — ${reportPartnerName || "Todas as Parceiras"}`;
+
+  const content = <div className={embedded ? "space-y-4" : "h-full space-y-4 overflow-auto p-4 md:p-6"}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold"><Building2 className="h-6 w-6" /> Clientes por Parceira</h1>
+          <h2 className="flex items-center gap-2 text-xl font-bold"><Building2 className="h-5 w-5" /> {reportTitle}</h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Relatório completo da carteira por empresa parceira: dados do painel, cadastro do cliente, contatos com providências, zonas/setores e usuários programados.
-            Exporte em CSV para planilha ou PDF para imprimir.
+            Exporte em CSV para planilha, PDF para imprimir ou envie por e-mail.
           </p>
         </div>
-        <Button variant="outline" size="sm" asChild><Link href="/reports"><ArrowLeft className="mr-1.5 h-4 w-4" /> Relatórios operacionais</Link></Button>
       </div>
 
       <Card>
@@ -374,6 +397,29 @@ export default function ClientPartnerReport() {
               <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as ClientPartnerReportStatusFilter)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{REPORT_STATUS_FILTER_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Cadastro</Label>
+              <Select value={completenessFilter} onValueChange={(value) => setCompletenessFilter(value as ClientCompletenessFilter)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {Object.entries(COMPLETENESS_LABEL).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Conta</Label>
+              <Input placeholder="Nº da conta" value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Marca</Label>
+              <Select value={brandFilter} onValueChange={setBrandFilter}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas as marcas</SelectItem>
+                  {["JFL", "INTELBRAS", "VETTI", "COMPATEC", "RADIOENGE", "VIAWEB"].map((brand) => <SelectItem key={brand} value={brand}>{brand}</SelectItem>)}
+                </SelectContent>
               </Select>
             </div>
             <div className="flex flex-col justify-end gap-2">
@@ -403,9 +449,10 @@ export default function ClientPartnerReport() {
               {pdfMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
               {pdfMutation.isPending ? "Gerando PDF…" : "Exportar PDF"}
             </Button>
+            <Button variant="outline" onClick={() => setEmailOpen(true)} disabled={!report || !report.totals.clients}><Mail className="mr-2 h-4 w-4" /> Enviar por e-mail</Button>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Filtros aplicados: {appliedPartnerName || "todas as parceiras"} · {statusLabel} · {applied.includeInactiveClients ? "clientes inativos incluídos" : "somente clientes ativos"} · {applied.includePasswords ? "senhas exibidas" : "senhas ocultas"}.
+            Filtros aplicados: {reportPartnerName || "todas as parceiras"} · {statusLabel} · {COMPLETENESS_LABEL[applied.completeness]} · {applied.includeInactiveClients ? "clientes inativos incluídos" : "somente clientes ativos"} · {applied.includePasswords ? "senhas exibidas" : "senhas ocultas"}.
             {applied.includePasswords ? " O arquivo com senhas deve ser guardado com acesso restrito." : ""}
           </p>
         </CardContent>
@@ -511,6 +558,19 @@ export default function ClientPartnerReport() {
         <p className="text-sm font-medium">Nenhum cliente no relatório</p>
         <p className="max-w-md text-xs text-muted-foreground">Ajuste a parceira, a situação do monitoramento ou marque "Clientes inativos" para ampliar o resultado.</p>
       </CardContent></Card> : null}
-    </div>
-  </DashboardLayout>;
+      <ReportEmailDialog
+        open={emailOpen}
+        onOpenChange={setEmailOpen}
+        kind="clients"
+        filters={applied}
+        reportTitle={reportTitle}
+        disabled={!report || !report.totals.clients}
+      />
+    </div>;
+
+  return embedded ? content : <DashboardLayout>{content}</DashboardLayout>;
+}
+
+export default function ClientPartnerReport() {
+  return <ClientPartnerReportView />;
 }

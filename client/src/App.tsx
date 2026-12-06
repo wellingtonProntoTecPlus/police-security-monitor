@@ -18,7 +18,6 @@ const Settings = lazy(() => import("@/pages/Settings"));
 const ManagingCompany = lazy(() => import("@/pages/ManagingCompany"));
 const ContactId = lazy(() => import("@/pages/ContactId"));
 const Reports = lazy(() => import("@/pages/Reports"));
-const ClientPartnerReport = lazy(() => import("@/pages/ClientPartnerReport"));
 const Finalizations = lazy(() => import("@/pages/Finalizations"));
 const UsersPage = lazy(() => import("@/pages/Users"));
 const OperatorShifts = lazy(() => import("@/pages/OperatorShifts"));
@@ -62,7 +61,7 @@ function Router() {
         <Route path="/managing-company" component={ManagingCompany} />
         <Route path="/contact-id" component={ContactId} />
         <Route path="/reports" component={Reports} />
-        <Route path="/reports/clients" component={ClientPartnerReport} />
+        <Route path="/reports/clients"><Redirect to="/reports?tab=clients" /></Route>
         <Route path="/finalizations" component={Finalizations} />
         <Route path="/users" component={UsersPage} />
         <Route path="/operator-shifts" component={OperatorShifts} />

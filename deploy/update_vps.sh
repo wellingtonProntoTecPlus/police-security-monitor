@@ -8,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 git pull --ff-only origin main
+pnpm install --frozen-lockfile
 mysql police_monitor < deploy/upgrade_vps.sql
 # Colunas de situação do monitoramento usadas pelo relatório de clientes por parceira.
 mysql police_monitor < deploy/upgrade_client_monitoring_status.sql

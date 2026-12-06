@@ -11,11 +11,13 @@ describe("telas abertas em nova aba", () => {
     ]);
   });
 
-  it("mantém parceiro somente na carteira Clientes até a fase de relatórios", () => {
-    expect(getWorkspaceScreensForRole("partner").map((screen) => screen.path)).toEqual(["/clients"]);
+  it("mantém o parceiro na própria carteira de Clientes e nos Relatórios", () => {
+    expect(getWorkspaceScreensForRole("partner").map((screen) => screen.path)).toEqual(["/clients", "/reports"]);
     expect(isPartnerWorkspacePath("/clients")).toBe(true);
     expect(isPartnerWorkspacePath("/clients/42")).toBe(true);
-    expect(isPartnerWorkspacePath("/reports")).toBe(false);
+    expect(isPartnerWorkspacePath("/reports")).toBe(true);
+    expect(isPartnerWorkspacePath("/reports/clients")).toBe(true);
+    expect(isPartnerWorkspacePath("/reports/qualquer-outra-coisa")).toBe(false);
     expect(isPartnerWorkspacePath("/dashboard")).toBe(false);
     expect(isPartnerWorkspacePath("/client")).toBe(false);
   });

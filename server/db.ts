@@ -3557,6 +3557,8 @@ export async function listOperationalEventReportWithDb(db: any, opts?: {
       clientName: clients.name,
       fantasyName: clients.fantasyName,
       partnerCompanyId: clients.partnerCompanyId,
+      monitoringStatus: clients.monitoringStatus,
+      monitoringStatusUntil: clients.monitoringStatusUntil,
     }).from(alarmEvents)
       .leftJoin(alarmSystems, eq(alarmEvents.alarmSystemId, alarmSystems.id))
       .leftJoin(clients, eq(alarmSystems.clientId, clients.id));
@@ -3574,6 +3576,8 @@ export async function listOperationalEventReportWithDb(db: any, opts?: {
         clientId: joined.clientId ?? null,
         clientName: joined.fantasyName || joined.clientName || (event.account === "0000" ? "Conta do Sistema" : null),
         partnerCompanyId: joined.partnerCompanyId ?? null,
+        monitoringStatus: joined.monitoringStatus ?? null,
+        monitoringStatusUntil: joined.monitoringStatusUntil ?? null,
       };
       if (!needsCategoryFilter || matchesOperationalEventGroup(enriched, category, opts?.eventGroup)) {
         matched.push(enriched);
@@ -3586,7 +3590,7 @@ export async function listOperationalEventReportWithDb(db: any, opts?: {
   return needsCategoryFilter ? matched.slice(offset, offset + limit) : matched;
 }
 
-export async function listOperationalConnectionReport(opts?: { clientId?: number; partnerCompanyId?: number; status?: "online" | "offline" }) {
+export async function listOperationalConnectionReport(opts?: { clientId?: number; partnerCompanyId?: number; status?: "online" | "offline"; account?: string; brand?: string }) {
   const systems = await listSystemsConnectionStatus();
   const db = await getDb();
   if (!db) return [];
@@ -3599,7 +3603,9 @@ export async function listOperationalConnectionReport(opts?: { clientId?: number
   }).filter((system: any) =>
     (!opts?.clientId || system.clientId === opts.clientId)
     && (!opts?.partnerCompanyId || system.partnerCompanyId === opts.partnerCompanyId)
-    && (!opts?.status || system.connectionStatus === opts.status),
+    && (!opts?.status || system.connectionStatus === opts.status)
+    && (!opts?.account?.trim() || String(system.account || "").includes(opts.account.trim()))
+    && (!opts?.brand?.trim() || String(system.brand || "").toUpperCase() === opts.brand.trim().toUpperCase()),
   );
 }
 
@@ -5222,7 +5228,7 @@ export async function getLatestArmDisarmStatusForSystem(alarmSystemId: number) {
   return rows.find((event) => isArmDisarmStatusEvent(event));
 }
 
-export async function getArmDisarmStatus() {
+export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; account?: string }) {
   const db = await getDb();
   if (!db) return { armed: [], disarmed: [] };
   
@@ -5237,11 +5243,17 @@ export async function getArmDisarmStatus() {
     model: alarmSystems.model,
     clientName: clients.name,
     clientFantasyName: clients.fantasyName,
+    partnerCompanyId: clients.partnerCompanyId,
     partnerName: partnerCompanies.name,
   }).from(alarmSystems)
     .innerJoin(clients, eq(alarmSystems.clientId, clients.id))
     .leftJoin(partnerCompanies, eq(clients.partnerCompanyId, partnerCompanies.id))
-    .where(and(eq(alarmSystems.isActive, true), eq(clients.isActive, true)));
+    .where(and(
+      eq(alarmSystems.isActive, true),
+      eq(clients.isActive, true),
+      opts?.partnerCompanyId ? eq(clients.partnerCompanyId, opts.partnerCompanyId) : undefined,
+      opts?.account?.trim() ? like(alarmSystems.account, `%${opts.account.trim()}%`) : undefined,
+    ));
   const activeSystemIds = systems.map((system: any) => system.id);
   if (activeSystemIds.length === 0) return { armed: [], disarmed: [] };
   
@@ -5296,6 +5308,7 @@ export async function getArmDisarmStatus() {
       lastEvent: status.receivedAt,
       clientName,
       clientFantasyName,
+      partnerCompanyId: systemInfo?.partnerCompanyId || null,
       partnerName: systemInfo?.partnerName || null,
       clientId,
       systemId,

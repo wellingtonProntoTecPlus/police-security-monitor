@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { getSystemHomologation, isRemoteCommandHomologated } from "./systemHomologation";
+
+describe("homologação de sistemas de alarme", () => {
+  it("marca a Compatec como comando remoto homologado", () => {
+    const homologation = getSystemHomologation("COMPATEC", "MicroBus");
+    expect(homologation.level).toBe("remote_command");
+    expect(homologation.label).toBe("Comando remoto homologado");
+    expect(homologation.remoteCommand).toBe(true);
+  });
+
+  it("reconhece a Intelbras AMT-8000 com variações de grafia", () => {
+    for (const model of ["AMT-8000", "amt 8000", "AMT8000", "AMT_8000"]) {
+      expect(isRemoteCommandHomologated("Intelbras", model)).toBe(true);
+    }
+    expect(getSystemHomologation("INTELBRAS", "AMT-2010").label).toBe("Recepção homologada");
+  });
+
+  it("classifica as demais marcas conhecidas como recepção homologada", () => {
+    for (const brand of ["JFL", "VETTI", "RADIOENGE", "VIAWEB", "intelbras"]) {
+      const homologation = getSystemHomologation(brand, null);
+      expect(homologation.level).toBe("reception");
+      expect(homologation.remoteCommand).toBe(false);
+      expect(homologation.label).toBe("Recepção homologada");
+    }
+  });
+
+  it("marca como não homologada uma marca sem cadastro de homologação", () => {
+    const homologation = getSystemHomologation("Outra Marca", "X-100");
+    expect(homologation.level).toBe("reception");
+    expect(homologation.label).toBe("Não homologada");
+    expect(homologation.remoteCommand).toBe(false);
+  });
+});

@@ -26,7 +26,11 @@ import { COMPATEC_MANUAL_OBSERVED_STATES, COMPATEC_MANUAL_VERIFICATION_SOURCES }
 import { evaluateAlarmSchedule } from "./alarmSchedulePolicy";
 import { buildClientPartnerReport } from "./clientPartnerReport";
 import { loadClientPartnerReportRaw } from "./clientPartnerReportDb";
-import { buildClientPartnerReportPdf, clientPartnerReportFileName } from "./clientPartnerReportPdf";
+import { buildClientPartnerReportPdf, clientPartnerReportFileName, clientPartnerReportTitle } from "./clientPartnerReportPdf";
+import { buildArmDisarmTable, buildClientsTable, buildConnectionsTable, buildEventsTable, buildOccurrencesTable, buildPartnersTable, buildReportTable, buildSystemsTable, buildUsersTable, type ReportRequest } from "./reportsCenter";
+import { buildReportTablePdf, reportTableFileName } from "./reportTablePdf";
+import { buildReportCsv } from "@shared/reportCsv";
+import { isReportEmailConfigured, isValidReportEmail, reportEmailBody, reportEmailMissingConfigMessage, sendReportEmail } from "./reportEmail";
 
 // ============================================================
 // ADMIN PROCEDURE
@@ -179,6 +183,9 @@ async function assertIncidentPartnerScope(ctx: any, incidentId: number) {
 const clientReportInput = z.object({
   partnerCompanyId: z.number().optional(),
   monitoringStatus: z.enum(["all", "active", "blocked", "suspended"]).optional(),
+  completeness: z.enum(["all", "complete", "incomplete"]).optional(),
+  account: z.string().optional(),
+  brand: z.string().optional(),
   includeInactiveClients: z.boolean().optional(),
   includePasswords: z.boolean().optional(),
 }).optional();
@@ -194,9 +201,89 @@ async function buildClientReportForRequest(ctx: any, input: z.infer<typeof clien
   return buildClientPartnerReport(raw, {
     partnerCompanyId,
     monitoringStatus: input?.monitoringStatus ?? "all",
+    completeness: input?.completeness ?? "all",
+    account: input?.account ?? null,
+    brand: input?.brand ?? null,
     includeInactiveClients: input?.includeInactiveClients === true,
     includePasswords,
   });
+}
+
+// ============================================================
+// ÁREA DE RELATÓRIOS — FILTROS COMUNS, PDF E E-MAIL
+// ============================================================
+const reportKindSchema = z.enum(["partners", "clients", "events", "occurrences", "armed", "disarmed", "online", "offline", "users", "systems"]);
+
+const reportFiltersInput = z.object({
+  partnerCompanyId: z.number().optional(),
+  completeness: z.enum(["all", "complete", "incomplete"]).optional(),
+  monitoringStatus: z.enum(["all", "active", "blocked", "suspended"]).optional(),
+  account: z.string().optional(),
+  brand: z.string().optional(),
+  eventGroup: z.enum(["all", "alarm", "arm", "disarm", "test", "system", "failure", "suspended", "blocked"]).optional(),
+  statusGroup: z.enum(["all", "finalized", "pending", "observing"]).optional(),
+  clientId: z.number().optional(),
+  dateFrom: z.string().optional(),
+  dateTo: z.string().optional(),
+  operatorName: z.string().optional(),
+  includeInactive: z.boolean().optional(),
+  includeInactiveClients: z.boolean().optional(),
+  remoteCommandOnly: z.boolean().optional(),
+}).optional();
+
+/** Parceiro só enxerga a própria carteira, mesmo que tente trocar o filtro. */
+function scopeReportFilters(ctx: any, filters?: z.infer<typeof reportFiltersInput>) {
+  const scoped = { ...(filters || {}) };
+  if (ctx.user.role === "partner") scoped.partnerCompanyId = ctx.user.partnerId;
+  return scoped;
+}
+
+async function buildReportArtifact(
+  ctx: any,
+  kind: z.infer<typeof reportKindSchema>,
+  filters: z.infer<typeof reportFiltersInput>,
+  format: "pdf" | "csv",
+) {
+  const scoped = scopeReportFilters(ctx, filters);
+  if (kind === "clients" && format === "pdf") {
+    const report = await buildClientReportForRequest(ctx, {
+      partnerCompanyId: scoped.partnerCompanyId,
+      completeness: scoped.completeness,
+      account: scoped.account,
+      brand: scoped.brand,
+      monitoringStatus: scoped.monitoringStatus,
+      includeInactiveClients: scoped.includeInactiveClients,
+    });
+    const managingCompanies = await db.listManagingCompanies();
+    const buffer = buildClientPartnerReportPdf(report, {
+      managingCompanyName: managingCompanies[0]?.name || "Central de Monitoramento",
+      generatedAt: new Date(report.generatedAt),
+    });
+    return {
+      buffer,
+      fileName: clientPartnerReportFileName(report, "pdf"),
+      title: clientPartnerReportTitle(report),
+      rowCount: report.totals.clients,
+      contentType: "application/pdf",
+    };
+  }
+
+  const table = await buildReportTable({ kind, filters: scoped } as ReportRequest);
+  if (format === "pdf") {
+    const managingCompanies = await db.listManagingCompanies();
+    const buffer = buildReportTablePdf(table, {
+      managingCompanyName: managingCompanies[0]?.name || "Central de Monitoramento",
+      generatedAt: new Date(table.generatedAt),
+    });
+    return { buffer, fileName: reportTableFileName(table, "pdf"), title: table.title, rowCount: table.rows.length, contentType: "application/pdf" };
+  }
+  return {
+    buffer: Buffer.from(buildReportCsv(table), "utf8"),
+    fileName: reportTableFileName(table, "csv"),
+    title: table.title,
+    rowCount: table.rows.length,
+    contentType: "text/csv; charset=utf-8",
+  };
 }
 
 // ============================================================
@@ -550,6 +637,78 @@ export const appRouter = router({
         base64: buffer.toString("base64"),
         totals: report.totals,
       };
+    }),
+  }),
+
+  // ============================================================
+  // CENTRAL DE RELATÓRIOS (ABAS)
+  // ============================================================
+  reportsCenter: router({
+    partners: partnerDataProcedure.input(reportFiltersInput).query(({ input, ctx }) =>
+      buildPartnersTable(scopeReportFilters(ctx, input))),
+    clients: partnerDataProcedure.input(reportFiltersInput).query(({ input, ctx }) =>
+      buildClientsTable(scopeReportFilters(ctx, input))),
+    events: partnerDataProcedure.input(reportFiltersInput).query(({ input, ctx }) =>
+      buildEventsTable(scopeReportFilters(ctx, input))),
+    occurrences: partnerDataProcedure.input(reportFiltersInput).query(({ input, ctx }) =>
+      buildOccurrencesTable(scopeReportFilters(ctx, input))),
+    armDisarm: partnerDataProcedure.input(z.object({
+      state: z.enum(["armed", "disarmed"]),
+      filters: reportFiltersInput,
+    })).query(({ input, ctx }) =>
+      buildArmDisarmTable(input.state, scopeReportFilters(ctx, input.filters))),
+    connections: partnerDataProcedure.input(z.object({
+      status: z.enum(["online", "offline"]),
+      filters: reportFiltersInput,
+    })).query(({ input, ctx }) =>
+      buildConnectionsTable(input.status, scopeReportFilters(ctx, input.filters))),
+    users: partnerDataProcedure.input(reportFiltersInput).query(({ input, ctx }) =>
+      buildUsersTable(scopeReportFilters(ctx, input))),
+    systems: partnerDataProcedure.input(reportFiltersInput).query(({ input, ctx }) =>
+      buildSystemsTable(scopeReportFilters(ctx, input))),
+  }),
+
+  reportExport: router({
+    emailStatus: partnerDataProcedure.query(() => ({
+      configured: isReportEmailConfigured(),
+      message: isReportEmailConfigured() ? null : reportEmailMissingConfigMessage(),
+    })),
+    pdf: partnerDataProcedure.input(z.object({
+      kind: reportKindSchema,
+      filters: reportFiltersInput,
+    })).mutation(async ({ input, ctx }) => {
+      const artifact = await buildReportArtifact(ctx, input.kind, input.filters, "pdf");
+      return {
+        fileName: artifact.fileName,
+        base64: artifact.buffer.toString("base64"),
+        rowCount: artifact.rowCount,
+      };
+    }),
+    email: partnerDataProcedure.input(z.object({
+      kind: reportKindSchema,
+      filters: reportFiltersInput,
+      format: z.enum(["pdf", "csv"]).default("pdf"),
+      to: z.string().min(3).max(320),
+      subject: z.string().max(200).optional(),
+      message: z.string().max(2000).optional(),
+    })).mutation(async ({ input, ctx }) => {
+      const to = input.to.trim();
+      if (!isValidReportEmail(to)) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe um e-mail válido para o envio do relatório." });
+      if (!isReportEmailConfigured()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: reportEmailMissingConfigMessage() });
+      const artifact = await buildReportArtifact(ctx, input.kind, input.filters, input.format);
+      const subject = input.subject?.trim() || `${artifact.title} — Police Central`;
+      const text = [input.message?.trim(), reportEmailBody(artifact.title, artifact.rowCount)].filter(Boolean).join("\n\n");
+      try {
+        const result = await sendReportEmail({
+          to,
+          subject,
+          text,
+          attachment: { filename: artifact.fileName, content: artifact.buffer, contentType: artifact.contentType },
+        });
+        return { messageId: result.messageId, fileName: artifact.fileName, to };
+      } catch (error: any) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Não foi possível enviar o e-mail: ${error?.message || "verifique o servidor SMTP"}` });
+      }
     }),
   }),
 
@@ -936,7 +1095,7 @@ export const appRouter = router({
     report: operatorProcedure.input(z.object({
       limit: z.number().optional(), offset: z.number().optional(), account: z.string().optional(), clientId: z.number().optional(),
       partnerCompanyId: z.number().optional(), dateFrom: z.string().optional(), dateTo: z.string().optional(),
-      eventGroup: z.enum(["all", "alarm", "arm", "disarm", "test", "system"]).optional(),
+      eventGroup: z.enum(["all", "alarm", "arm", "disarm", "test", "system", "failure", "suspended", "blocked"]).optional(),
     }).optional()).query(({ input, ctx }) => {
       if (ctx.user.role === "partner") {
         if (!ctx.user.partnerId) throw new TRPCError({ code: "FORBIDDEN", message: "Usuário Parceiro sem empresa vinculada" });
@@ -944,7 +1103,7 @@ export const appRouter = router({
       }
       return db.listOperationalEventReport(input || {});
     }),
-    connectionReport: operatorProcedure.input(z.object({ clientId: z.number().optional(), partnerCompanyId: z.number().optional(), status: z.enum(["online", "offline"]).optional() }).optional()).query(({ input, ctx }) => {
+    connectionReport: operatorProcedure.input(z.object({ clientId: z.number().optional(), partnerCompanyId: z.number().optional(), status: z.enum(["online", "offline"]).optional(), account: z.string().optional(), brand: z.string().optional() }).optional()).query(({ input, ctx }) => {
       if (ctx.user.role === "partner") {
         if (!ctx.user.partnerId) throw new TRPCError({ code: "FORBIDDEN", message: "Usuário Parceiro sem empresa vinculada" });
         return db.listOperationalConnectionReport({ ...(input || {}), partnerCompanyId: ctx.user.partnerId });

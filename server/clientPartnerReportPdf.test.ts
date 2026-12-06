@@ -27,7 +27,8 @@ describe("PDF do relatório de clientes por parceira", () => {
     expect(text.startsWith("%PDF-1.4")).toBe(true);
     expect(text.trimEnd().endsWith("%%EOF")).toBe(true);
     expect(pageCount(buffer)).toBeGreaterThanOrEqual(2);
-    expect(text).toContain("Relatório de Clientes por Parceira");
+    expect(text).toContain("Relatório de Clientes");
+    expect(text).toContain("Police Electronics LTDA");
     expect(text).toContain("Mais Baterias Comércio LTDA");
     expect(text).toContain("CONTA 0337");
     expect(text).toContain("Porta principal");
@@ -74,12 +75,12 @@ describe("PDF do relatório de clientes por parceira", () => {
     expect(pages).toBeGreaterThan(5);
     expect(text).toContain(`Página 1 de ${pages}`);
     expect(text).toContain(`Página ${pages} de ${pages}`);
-    expect((text.match(/Relatório de Clientes por Parceira/g) || []).length).toBeGreaterThanOrEqual(pages);
+    expect((text.match(/Relatório de Clientes/g) || []).length).toBeGreaterThanOrEqual(pages);
   });
 
   it("gera nome de arquivo estável com parceira e data", () => {
     const report = buildClientPartnerReport(createClientPartnerReportFixture(), { now: NOW, partnerCompanyId: 1 });
-    expect(clientPartnerReportFileName(report, "pdf")).toBe("relatorio-clientes-por-parceira-police-electronics-ltda-2026-12-06.pdf");
-    expect(clientPartnerReportFileName(report, "csv")).toBe("relatorio-clientes-por-parceira-police-electronics-ltda-2026-12-06.csv");
+    expect(clientPartnerReportFileName(report, "pdf")).toBe("relatorio-clientes-police-electronics-ltda-2026-12-06.pdf");
+    expect(clientPartnerReportFileName(report, "csv")).toBe("relatorio-clientes-police-electronics-ltda-2026-12-06.csv");
   });
 });
