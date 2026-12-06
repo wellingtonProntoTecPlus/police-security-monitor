@@ -195,7 +195,7 @@ describe("autorização dos comandos MicroBus de bancada", () => {
     expect(windows.match(/isolationLevel: "read committed"/g)).toHaveLength(2);
   });
 
-  it("mantém confirmação, motivo e payload auditável sem campo de solicitante ou protocolo na tela", () => {
+  it("mantém confirmação, motivo e payload auditável sem expor protocolo nos avisos ao operador", () => {
     expect(dashboardSource).toContain("<CompatecZoneConfigurationPanel");
     expect(dashboardSource).not.toContain("compatecZonePhysicalMut.mutate");
     expect(zonePanelSource).toContain("window.confirm(confirmation)");
@@ -208,9 +208,11 @@ describe("autorização dos comandos MicroBus de bancada", () => {
     expect(zonePanelSource).not.toContain("Solicitado por");
     expect(zonePanelSource).toContain("Descrição / motivo: ${normalizedReason}");
     expect(zonePanelSource).not.toMatch(/buildCompatecZoneConfigurationFrames|\bAK[124]\b|\bKA1\b|quadros físicos/i);
-    expect(dashboardSource).toContain('toast.success("Alteração dos setores recebida. Confira o estado final no painel."');
-    expect(dashboardSource).toContain('toast.info(`${ev.actionLabel || "Comando Compatec"}: resposta ${responseCode} recebida. ${caution}`');
-    expect(dashboardSource).toContain("A resposta não confirma o estado final; confira o evento/status real do painel.");
+    expect(dashboardSource).toContain("Alteração dos setores enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel.");
+    expect(dashboardSource).toContain("Arme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final.");
+    expect(dashboardSource).toContain("Inibição de setor enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel.");
+    expect(dashboardSource).not.toContain("resposta MB=KA4 recebida");
+    expect(dashboardSource).not.toContain("A resposta não confirma o estado final; confira o evento/status real do painel.");
     expect(dashboardSource).toContain("disabled>Arme por partição indisponível até homologação Compatec</Button>");
   });
 

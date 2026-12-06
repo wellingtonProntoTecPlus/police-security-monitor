@@ -1765,7 +1765,7 @@ export const appRouter = router({
       reason: z.string().trim().min(5, "Informe o motivo operacional").max(2000),
     })).mutation(async ({ input, ctx }) => {
       await assertPartnerSystemScope(ctx, input.alarmSystemId);
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Comando físico de setor individual desativado. Use Configuração de setores no painel da ocorrência: permite várias alterações com AK2→AK1 e exige ocorrência/lease ativo." });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Comando físico de setor individual desativado. Use a Configuração de setores no painel da ocorrência para alterar vários setores com segurança." });
     }),
   }),
   alarmPgm: router({

@@ -316,11 +316,11 @@ describe("Dashboard — Ocorrência Manual", () => {
     });
   });
 
-  it("apresenta KA1 como informação de recebimento de zona, sem confirmar bypass nem atualizar estado armado", async () => {
+  it("informa a inibição de setor enviada em linguagem operacional, sem confirmar o estado final", async () => {
     mockedRealtimeEvents = [{ kind: "remote_command_ack", alarmSystemId: 6, commandId: 88, commandType: "isolate_zone", actionLabel: "Inibição de Zona", timestamp: "2026-11-12T19:00:00Z" }];
     render(<Dashboard />);
-    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(
-      "Inibição de Zona: resposta MB=KA1 recebida. Isso indica recebimento, não confirma o estado final do bypass.",
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      "Inibição de setor enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel.",
       { duration: 12_000 },
     ));
     expect(invalidateArmDisarmStatus).not.toHaveBeenCalled();
@@ -328,11 +328,11 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(screen.getAllByText("Disparo de alarme")).toHaveLength(1);
   });
 
-  it("apresenta KA1 de configuração multi-setorial como recebimento, sem confirmar estado final", async () => {
+  it("informa a configuração de setores enviada em linguagem operacional, sem confirmar o estado final", async () => {
     mockedRealtimeEvents = [{ kind: "remote_command_ack", alarmSystemId: 6, incidentId: 91, commandId: 89, commandType: "configure_zones", actionLabel: "Configuração de setores via PoliceCentral", responsePayload: "MB=KA1", timestamp: "2026-11-17T14:00:00Z" }];
     render(<Dashboard />);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
-      "Alteração dos setores recebida. Confira o estado final no painel.",
+      "Alteração dos setores enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel.",
       { duration: 12_000 },
     ));
     expect(invalidateArmDisarmStatus).not.toHaveBeenCalled();
@@ -375,11 +375,11 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(screen.queryByText("Falha de Keep Alive")).toBeNull();
   });
 
-  it("apresenta KA4 como resposta ao quadro, sem confirmar o Arme nem invalidar status final", async () => {
+  it("informa o Arme enviado em linguagem operacional, sem confirmar o estado final nem invalidar status", async () => {
     mockedRealtimeEvents = [{ kind: "remote_command_ack", alarmSystemId: 6, commandId: 90, commandType: "arm", actionLabel: "Arme Compatec", responsePayload: "MB=KA4", timestamp: "2026-11-12T19:00:00Z" }];
     render(<Dashboard />);
-    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(
-      "Arme Compatec: resposta MB=KA4 recebida. A resposta não confirma o estado final; confira o evento/status real do painel.",
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      "Arme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final.",
       { duration: 12_000 },
     ));
     expect(invalidateArmDisarmStatus).not.toHaveBeenCalled();

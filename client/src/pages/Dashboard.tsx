@@ -793,20 +793,22 @@ export default function Dashboard() {
         } else if (ev.kind === "remote_command_confirmation") {
           void utils.incident.openQueue.invalidate();
           void utils.dashboard.armDisarmStatus.invalidate();
-          toast.success(`${ev.actionLabel || "Comando remoto"} confirmado pela central.`);
+          toast.success("Comando executado com sucesso. A central confirmou a execução.");
         } else if (ev.kind === "remote_command_ack") {
           if (ev.alarmSystemId) void utils.remoteCommand.list.invalidate({ alarmSystemId: ev.alarmSystemId, limit: 8 });
           if (ev.incidentId) void utils.incident.openQueue.invalidate();
-          const isArmDisarmAck = ev.commandType === "arm" || ev.commandType === "disarm";
-          const responseCode = ev.responsePayload?.match(/^MB=KA[14]/)?.[0] || (isArmDisarmAck ? "MB=KA4" : "MB=KA1");
-          const caution = isArmDisarmAck
-            ? "A resposta não confirma o estado final; confira o evento/status real do painel."
-            : "Isso indica recebimento, não confirma o estado final do bypass.";
-          if (ev.commandType === "configure_zones") {
-            toast.success("Alteração dos setores recebida. Confira o estado final no painel.", { duration: 12_000 });
-          } else {
-            toast.info(`${ev.actionLabel || "Comando Compatec"}: resposta ${responseCode} recebida. ${caution}`, { duration: 12_000 });
-          }
+          const message = ev.commandType === "arm"
+            ? "Arme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final."
+            : ev.commandType === "disarm"
+              ? "Desarme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final."
+              : ev.commandType === "configure_zones"
+                ? "Alteração dos setores enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel."
+                : ev.commandType === "isolate_zone"
+                  ? "Inibição de setor enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel."
+                  : ev.commandType === "restore_zone"
+                    ? "Restauração de setor enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel."
+                    : "Comando enviado com sucesso. A central confirmou o recebimento. Confira o estado final no painel.";
+          toast.success(message, { duration: 12_000 });
         } else if (ev.kind === "radioenge_observation_escalated") {
           void utils.incident.openQueue.invalidate();
           startAlertSound();
@@ -1737,7 +1739,7 @@ export default function Dashboard() {
       partition: 0,
     }, {
       onSuccess: (result) => {
-        addLog(`${actionLabel} físico Intelbras registrado; status ${result.status}.`);
+        addLog(`${actionLabel} físico Intelbras registrado; aguardando confirmação da central.`);
         if (result.status === "failed") toast.error(result.message || `O comando ${actionLabel} falhou e não foi confirmado pela central.`);
         else toast.success(result.message || `Comando ${actionLabel} registrado.`);
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedRemoteSystemId, limit: 8 });
@@ -1758,8 +1760,8 @@ export default function Dashboard() {
       reason: remoteCommandReason,
     }, {
       onSuccess: (result) => {
-        addLog("Consulta MicroBus MW1 registrada para a central de bancada.");
-        toast.success(result.status === "sent" ? "Consulta MB=AK0 enviada. Aguarde a resposta da central." : result.message || "Consulta aguardando a conexão da central.");
+        addLog("Consulta de status registrada para a central Compatec de bancada.");
+        toast.success(result.status === "sent" ? "Consulta de configuração enviada. Aguarde a resposta da central." : result.message || "Consulta aguardando a conexão da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
       onError: (error) => toast.error(error.message),
@@ -1779,8 +1781,8 @@ export default function Dashboard() {
       reason: remoteCommandReason,
     }, {
       onSuccess: (result) => {
-        addLog("Consulta física VSec de status registrada para a central Vetti de testes.");
-        toast.success(result.message || "Consulta VSec aguardando o próximo login autenticado da central.");
+        addLog("Consulta física de status registrada para a central Vetti de testes.");
+        toast.success(result.message || "Consulta enviada. Aguardando a conexão autenticada da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
       onError: (error) => toast.error(error.message),
@@ -1800,8 +1802,8 @@ export default function Dashboard() {
       reason: remoteCommandReason,
     }, {
       onSuccess: (result) => {
-        addLog("Desarme físico VSec registrado para a central Vetti de testes; aguardando login e validação de estado.");
-        toast.success(result.message || "Desarme VSec aguardando o próximo login autenticado da central.");
+        addLog("Desarme físico registrado para a central Vetti de testes; aguardando confirmação da central.");
+        toast.success(result.message || "Desarme enviado. Aguardando a conexão autenticada da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
       onError: (error) => toast.error(error.message),
@@ -1821,8 +1823,8 @@ export default function Dashboard() {
       reason: remoteCommandReason,
     }, {
       onSuccess: (result) => {
-        addLog("Consulta MicroBus de setores registrada para a central de bancada.");
-        toast.success(result.status === "sent" ? "Consulta MB=AK1 enviada. Aguarde a resposta dos setores." : result.message || "Consulta aguardando a conexão da central.");
+        addLog("Consulta de setores registrada para a central Compatec de bancada.");
+        toast.success(result.status === "sent" ? "Consulta de setores enviada. Aguarde a resposta da central." : result.message || "Consulta aguardando a conexão da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
       onError: (error) => toast.error(error.message),
@@ -1836,14 +1838,14 @@ export default function Dashboard() {
     const reason = getCompatecArmAuditReason(remoteCommandArmAuthorizationBasis);
     const physicalIdentifier = selectedSystem.macAddress || selectedSystem.serialNumber || selectedSystem.imeiGprs || selectedSystem.isepId;
     if (!physicalIdentifier || !selectedSystem.receiverPort) { toast.error("Arme bloqueado: confirme no cadastro a identidade física da central e sua porta do receptor."); return; }
-    if (!window.confirm(`CONFIRMAR ARME TOTAL FÍSICO DA CENTRAL COMPATEC?\n\nConta ${selectedEvent.account} · ${selectedEvent.systemModel}\nBase autorizadora: ${reason}\n\nSerá enviado somente MB=AK4[4]. A configuração setorial é outra ação e usa AK2→AK1.`)) return;
+    if (!window.confirm(`CONFIRMAR ARME TOTAL FÍSICO DA CENTRAL COMPATEC?\n\nConta ${selectedEvent.account} · ${selectedEvent.systemModel}\nBase autorizadora: ${reason}\n\nSerá enviado somente o comando de Arme total. A configuração setorial é outra ação e deve ser feita no painel próprio.`)) return;
     armCompatecAllMut.mutate({ alarmSystemId: selectedEvent.alarmSystemId, incidentId: selectedEvent.incidentId,
       authorizationBasis: remoteCommandArmAuthorizationBasis,
     }, {
       onSuccess: (result) => {
-        addLog("Solicitação de Arme total AK4[4] registrada para a central Compatec.");
+        addLog("Solicitação de Arme total registrada para a central Compatec.");
         if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) { const detail = result.message || "Confira o resultado do comando na central."; toast.error(detail.includes("nova tentativa") ? detail : `${detail} Você já pode solicitar novamente.`); }
-        else toast.success(result.status === "sent" ? "Arme total AK4[4] enviado. Aguarde a resposta da central." : result.message || "Arme aguardando conexão.");
+        else toast.success(result.status === "sent" ? "Comando de Arme total enviado. Aguarde a confirmação da central." : result.message || "Arme aguardando conexão.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       }, onError: (error) => toast.error(error.message),
     });
@@ -1861,8 +1863,8 @@ export default function Dashboard() {
       reason: remoteCommandReason,
     }, {
       onSuccess: (result) => {
-        addLog("Desarme físico MicroBus registrado para a central Compatec.");
-        toast.success(result.status === "sent" ? "Desarme MB=AK4[12] enviado. Aguarde a confirmação da central." : result.message || "Desarme aguardando a conexão da central.");
+        addLog("Desarme físico registrado para a central Compatec.");
+        toast.success(result.status === "sent" ? "Comando de Desarme enviado. Aguarde a confirmação da central." : result.message || "Desarme aguardando a conexão da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
       onError: (error) => toast.error(error.message),
@@ -2255,7 +2257,7 @@ export default function Dashboard() {
                     {getCompatecArmAuthorizationOptions().map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </label> : <label className="block text-sm font-medium text-foreground">Descrição / motivo <Textarea className="mt-1 min-h-24" value={remoteCommandReason} onChange={(event) => setRemoteCommandReason(event.target.value)} placeholder="Ex.: cliente confirmou a solicitação por telefone." /></label>}
-                <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50"><strong>Auditoria automática:</strong> operador, base quando aplicável e resposta da central ficam registrados. Não é necessário digitar solicitante ou descrição para Arme. {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") ? "KA1 informa recebimento, não confirma o estado final do bypass." : "Os comandos físicos mantêm as validações e confirmações do protocolo."}</div>
+                <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50"><strong>Auditoria automática:</strong> operador, base quando aplicável e resposta da central ficam registrados. Não é necessário digitar solicitante ou descrição para Arme. {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") ? "A central confirma o recebimento, mas o estado final do setor deve ser conferido no painel." : "Os comandos físicos seguem as validações e confirmações do protocolo da central."}</div>
                 {!(selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone")) && <Button className="w-full bg-cyan-600 text-white hover:bg-cyan-700" disabled={simulateRemoteCommandMut.isPending || (selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" ? !remoteCommandArmAuthorizationBasis : remoteCommandReason.trim().length < 5)} onClick={submitRemoteCommandSimulation}>{simulateRemoteCommandMut.isPending ? "Registrando..." : `Confirmar simulação: ${REMOTE_COMMAND_LABELS[remoteCommandType]}`}</Button>}
                 {selectedRemoteBrand === "COMPATEC" && <p className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50">A configuração de setores fica no painel central desta ocorrência. Ela permite alterar vários setores em uma solicitação AK2→AK1; KA1 é somente recebimento e nenhum AK4 é enviado.</p>}
                 {selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" && <div className="rounded-md border border-amber-400/30 bg-amber-400/5 p-3"><label className="block text-sm font-medium text-foreground">Preparação do futuro Arme por partição / Stay<select value={remoteCommandPartition} onChange={(event) => setRemoteCommandPartition(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="1">Partição 1</option><option value="2">Partição 2</option><option value="3">Partição 3</option></select></label><Button type="button" variant="outline" className="mt-2 w-full" disabled>Arme por partição indisponível até homologação Compatec</Button><p className="mt-2 text-xs leading-relaxed text-amber-100">A Compatec informou que ainda não identifica o estado individual das partições. Os comandos AK4[9–11] são toggle; não serão enviados para evitar armar/desarmar sem saber o estado real.</p></div>}
