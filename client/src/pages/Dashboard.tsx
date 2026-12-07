@@ -13,12 +13,12 @@ import { trpc } from "@/lib/trpc";
 import { useSocket, AlarmEvent } from "@/hooks/useSocket";
 import {
   Bell, Phone, PhoneCall, Shield, Camera, FileText, Truck, X, Search,
-  CheckCircle2, Ban, AlertTriangle, Users, Eye, Wrench, ChevronLeft,
+  CheckCircle2, AlertTriangle, Users, Eye, Wrench, ChevronLeft,
   ChevronRight, Clock, Wifi, WifiOff, Send, Mail, Plus, MapPin, Maximize2,
   LogOut, Volume2, VolumeX, CarFront, Headphones, CalendarClock, History,
   Building2, Radio, Clock3, ChevronDown, Menu, ClipboardCopy, Check,
   AlertCircle, PhoneOff, UserX, FileWarning, RefreshCw, ShieldCheck,
-  MessageCircle, Route,
+  MessageCircle, ExternalLink, Moon, Sun, Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -270,6 +270,17 @@ export default function Dashboard() {
   const { user } = useAuth();
   const search = useSearch();
   const [, setLocation] = useLocation();
+  const [workspaceTheme, setWorkspaceTheme] = useState<"light" | "dark">(() => {
+    if (typeof window === "undefined") return "light";
+    return window.localStorage.getItem("pc-workspace-theme") === "dark" ? "dark" : "light";
+  });
+  useEffect(() => {
+    window.localStorage.setItem("pc-workspace-theme", workspaceTheme);
+    document.documentElement.dataset.pcWorkspaceTheme = workspaceTheme;
+    return () => {
+      delete document.documentElement.dataset.pcWorkspaceTheme;
+    };
+  }, [workspaceTheme]);
   const [queues, setQueues] = useState<QueueEvent[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<QueueEvent | null>(null);
   const selectedEventRef = useRef<QueueEvent | null>(selectedEvent);
@@ -390,6 +401,7 @@ export default function Dashboard() {
   const [selectedFinalization, setSelectedFinalization] = useState<string>("");
   const [finalizationSearch, setFinalizationSearch] = useState("");
   const [treatmentPanel, setTreatmentPanel] = useState<"contacts" | "users" | "events" | "cameras" | null>(null);
+  const [detailTab, setDetailTab] = useState<"contacts" | "users" | "procedures" | "history" | "location">("contacts");
   const [showProceduresModal, setShowProceduresModal] = useState(false);
   const [auditIncidentId, setAuditIncidentId] = useState<number | null>(null);
   const [failedAuditAction, setFailedAuditAction] = useState<Parameters<typeof recordAuditActionMut.mutateAsync>[0] | null>(null);
@@ -1418,6 +1430,7 @@ export default function Dashboard() {
     if (!clientPhone) chips.push("Sem telefone");
     return chips;
   }, [clientPhone, eventTranslationMissing, eventZoneNumber, noSpecificProcedure, noTreatmentContacts, noTreatmentUsers, noTreatmentZones, zoneMissing]);
+  const criticalRegistrationMissing = Boolean(eventTranslationMissing || noTreatmentZones || noTreatmentContacts || noTreatmentUsers || (zoneMissing && eventZoneNumber));
   const filteredGrouped = useMemo(() => {
     const query = queueSearch.trim().toLowerCase();
     const matches = (ev: QueueEvent) => !query || [ev.account, ev.clientName, ev.description, ev.eventCode, ev.systemModel]
@@ -2088,6 +2101,34 @@ export default function Dashboard() {
     }
   }
 
+  // Atalhos exibidos na barra inferior: F2 atende, F3 observa, F4 abre o tático e Ctrl+B alterna a fila.
+  useEffect(() => {
+    function handlePanelShortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        setQueueOpen((previous) => !previous);
+        return;
+      }
+
+      if (!selectedEvent || event.altKey || event.ctrlKey || event.metaKey) return;
+
+      if (event.key === "F2" && assumeAvailable && !openPending) {
+        event.preventDefault();
+        void assumeSelectedObservation();
+      } else if (event.key === "F3" && canOperateSelected) {
+        event.preventDefault();
+        openObservation();
+      } else if (event.key === "F4" && canOperateSelected) {
+        event.preventDefault();
+        setTacticalReason("");
+        setTacticalReasonOpen(true);
+      }
+    }
+
+    window.addEventListener("keydown", handlePanelShortcut);
+    return () => window.removeEventListener("keydown", handlePanelShortcut);
+  });
+
   // Card do evento
   function EventCard({ ev, groupedCard = false }: { ev: QueueEvent; groupedCard?: boolean }) {
     const sameClientCount = countSameClient(ev);
@@ -2115,6 +2156,7 @@ export default function Dashboard() {
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); handleSelectEvent(ev); } }}
       >
         <div className="pc-event-top">
+          <span className={`pc-priority ${ev.priority === "critical" ? "new" : ev.priority === "high" ? "high" : ev.priority === "low" ? "low" : "medium"}`}>{pri.label}</span>
           <span className="pc-code-badge">{ev.qualifier === "E" ? "" : "R"}{ev.eventCode}</span>
           {isNew && <span className="pc-priority new">NOVO</span>}
           <span className="pc-event-time"><span>{time}</span><span className="pc-event-date">{eventDate}</span></span>
@@ -2133,8 +2175,6 @@ export default function Dashboard() {
         {ev.parentIncidentId && <div className="pc-event-meta"><FileWarning aria-hidden="true" /> Registro #{ev.incidentId} · origem #{ev.parentIncidentId}</div>}
         {ev.observationUntil && ev.queueStatus === "observing" && <div className="pc-event-meta"><Clock3 aria-hidden="true" /> Observação até {new Date(ev.observationUntil).toLocaleString("pt-BR")}</div>}
         <div className="pc-event-footer">
-          <span className={`pc-priority ${ev.priority === "critical" ? "new" : ev.priority === "high" ? "high" : ev.priority === "low" ? "low" : "medium"}`}>{pri.label}</span>
-          {isNew && <span className="pc-pulse" aria-label="Evento novo" />}
           {sameClientCount > 0 && <span className="pc-badge gray">+{sameClientCount}</span>}
           <span className="pc-time-ago">Recebido às {time}</span>
         </div>
@@ -2169,16 +2209,21 @@ export default function Dashboard() {
           <AlertTriangle className="h-5 w-5" />
         </div>
         <div className="min-w-0">
-          <div className="pc-eyebrow">Atendimento de ocorrência<span className="sr-only">Tratamento de ocorrência</span></div>
+          <div className="pc-eyebrow">
+            Atendimento de ocorrência{selectedEvent.incidentId ? ` #${String(selectedEvent.incidentId).padStart(4, "0")}` : ""}
+            <span className="sr-only">Tratamento de ocorrência</span>
+          </div>
           <h1 className="pc-occ-title">
-            {eventTitle} <span className="pc-code">{selectedEvent.qualifier}{selectedEvent.eventCode}</span>
+            <span className="pc-occ-account">Conta {selectedEvent.account}</span>
+            <span className="pc-occ-sep" aria-hidden="true">·</span>
+            <span className="pc-occ-client-name">{clientDisplayName}</span>
           </h1>
-          <div className="pc-zone-line">
-            <MapPin className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+          <div className="pc-occ-event-line">
+            <span className="pc-code">{selectedEvent.qualifier}{selectedEvent.eventCode}</span>
+            <strong>{eventTitle}</strong>
+            <span className="pc-occ-dot" aria-hidden="true">·</span>
             <span>{zoneDisplay}</span>
             {(zoneMissing || noTreatmentZones) && <span className="pc-warn-tag">Zona sem cadastro</span>}
-            <span className="text-slate-300" aria-hidden="true">·</span>
-            <span className="pc-mono text-[11px] text-slate-600">Conta {selectedEvent.account}</span>
             {missingRegistrationChips.length === 0 && (
               <span className="pc-badge green">
                 <CheckCircle2 /> Cadastro completo
@@ -2186,8 +2231,10 @@ export default function Dashboard() {
             )}
           </div>
           <div className="pc-occ-meta">
+            <span className={`pc-priority ${selectedEvent.priority === "critical" ? "new" : selectedEvent.priority === "high" ? "high" : selectedEvent.priority === "low" ? "low" : "medium"}`}>{selectedPriority.label}</span>
             <span>Parceira responsável: <strong>{selectedPartner?.name || "Sem empresa parceira vinculada"}</strong></span>
             {selectedEvent.incidentOperatorName && <span>Responsável pelo atendimento: <strong>{selectedEvent.incidentOperatorName}</strong></span>}
+            <span>Recebido em <strong>{eventTimeLabel}</strong></span>
             {selectedEvent.parentIncidentId && <span>Registro independente #{selectedEvent.incidentId} · origem #{selectedEvent.parentIncidentId}</span>}
             {getPanelUserDisplayText(selectedEvent, selectedPanelUser) && <span><strong>{getPanelUserDisplayText(selectedEvent, selectedPanelUser)}</strong></span>}
           </div>
@@ -2222,35 +2269,65 @@ export default function Dashboard() {
         )}
 
         {missingRegistrationChips.length > 0 && (
-          <div className="pc-alert-banner">
+          <div className={`pc-alert-banner ${criticalRegistrationMissing ? "" : "pc-alert-banner-info"}`}>
             <div className="pc-alert-icon" aria-hidden="true">
-              <AlertTriangle className="h-4 w-4" />
+              {criticalRegistrationMissing ? <AlertTriangle className="h-4 w-4" /> : <Info className="h-4 w-4" />}
             </div>
             <div className="min-w-0">
-              <h3>Cadastro incompleto — atenção antes de prosseguir</h3>
+              <h3>
+                {criticalRegistrationMissing
+                  ? "Cadastro incompleto: não oriente o cliente sem confirmar os dados"
+                  : noSpecificProcedure
+                    ? "Protocolo específico não cadastrado"
+                    : "Telefone do cliente não cadastrado"}
+              </h3>
               <p>
-                {eventTranslationMissing && <>O evento <strong>{selectedEvent.qualifier}{selectedEvent.eventCode}</strong> não tem tradução cadastrada. </>}
-                {noTreatmentZones
-                  ? "Este cliente não tem zonas cadastradas. "
-                  : zoneMissing && eventZoneNumber
-                    ? <>A zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não está cadastrada neste sistema. </>
-                    : null}
-                {noTreatmentContacts && "Não há contatos vinculados. "}
-                {noTreatmentUsers && "Não há usuários de alarme cadastrados. "}
-                {noSpecificProcedure && "Não há protocolo específico para este tipo de evento. "}
-                Sem essas informações, não é possível localizar o evento com precisão nem confirmar quem pode autorizar uma ação.
+                {criticalRegistrationMissing ? (
+                  <>
+                    {eventTranslationMissing && <>O evento <strong>{selectedEvent.qualifier}{selectedEvent.eventCode}</strong> não tem tradução cadastrada. </>}
+                    {noTreatmentZones
+                      ? "Este cliente não tem zonas cadastradas, então o local do disparo não pode ser identificado. "
+                      : zoneMissing && eventZoneNumber
+                        ? <>A zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não está cadastrada neste sistema. </>
+                        : null}
+                    {noTreatmentContacts && "Não há contatos vinculados para confirmar o disparo. "}
+                    {noTreatmentUsers && "Não há usuários de alarme cadastrados. "}
+                    Sem essas informações, não é possível localizar o evento com precisão nem confirmar quem pode autorizar uma ação.
+                  </>
+                ) : (
+                  <>
+                    {noSpecificProcedure && clientPhone && "Zonas, contatos e usuários estão cadastrados. "}
+                    {noSpecificProcedure
+                      ? "Não há protocolo específico para este tipo de evento; siga o procedimento geral e confirme com o supervisor se necessário."
+                      : "Não há telefone cadastrado para este cliente; confirme outro meio de contato antes de orientar o atendimento."}
+                    {noSpecificProcedure && !clientPhone && " O telefone do cliente também não está cadastrado."}
+                  </>
+                )}
               </p>
               <div className="pc-chips">
                 {missingRegistrationChips.map((chip) => <span key={chip} className="pc-chip">{chip}</span>)}
               </div>
             </div>
             <div className="pc-alert-actions">
-              <button type="button" className="pc-btn pc-btn-amber" onClick={openClientRegistration}>
-                <Users className="h-3.5 w-3.5" /> Completar cadastro
-              </button>
-              <button type="button" className="pc-btn pc-btn-secondary" onClick={() => setSupervisorOpen(true)}>
-                <Headphones className="h-3.5 w-3.5" /> Falar com supervisor
-              </button>
+              {criticalRegistrationMissing ? (
+                <>
+                  <button type="button" className="pc-btn pc-btn-danger" onClick={openClientRegistration}>
+                    <Users className="h-3.5 w-3.5" /> Solicitar atualização do cadastro
+                  </button>
+                  <button type="button" className="pc-btn pc-btn-secondary" onClick={() => setSupervisorOpen(true)}>
+                    <Headphones className="h-3.5 w-3.5" /> Falar com supervisor
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="pc-btn pc-btn-primary" onClick={() => setSupervisorOpen(true)}>
+                    <Headphones className="h-3.5 w-3.5" /> Falar com supervisor
+                  </button>
+                  <button type="button" className="pc-btn pc-btn-secondary" onClick={openClientRegistration}>
+                    <Users className="h-3.5 w-3.5" /> {noSpecificProcedure ? "Cadastrar protocolo" : "Cadastrar telefone"}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -2297,64 +2374,40 @@ export default function Dashboard() {
               </div>
             )}
 
-            <div className="pc-guide">
-              <div className="pc-guide-title"><Route className="h-3.5 w-3.5" /> Trilha de atendimento</div>
-              <div className="pc-guide-steps">
-                <div className="pc-guide-step current">
-                  <span className="pc-guide-num">1</span>
-                  <div><strong>Confirme o evento</strong><small>Recebido pelo sistema</small></div>
-                </div>
-                <div className="pc-guide-line" aria-hidden="true" />
-                <div className={`pc-guide-step ${noTreatmentContacts ? "warn" : ""}`}>
-                  <span className="pc-guide-num">2</span>
-                  <div><strong>Fale com o responsável</strong><small>{noTreatmentContacts ? "Sem contato" : `${treatmentContacts.length} contato(s) disponível(is)`}</small></div>
-                </div>
-                <div className="pc-guide-line" aria-hidden="true" />
-                <div className={`pc-guide-step ${(noTreatmentZones || zoneMissing) ? "warn" : ""}`}>
-                  <span className="pc-guide-num">3</span>
-                  <div><strong>Verifique o local</strong><small>{(noTreatmentZones || zoneMissing) ? "Sem zona localizada" : zoneDisplay}</small></div>
-                </div>
-                <div className="pc-guide-line" aria-hidden="true" />
-                <div className={`pc-guide-step ${attendingNotes.trim() ? "current" : ""}`}>
-                  <span className="pc-guide-num">4</span>
-                  <div><strong>Registre e finalize</strong><small>{attendingNotes.trim() ? "Registro iniciado" : "Pendente"}</small></div>
-                </div>
-              </div>
-            </div>
-
             {!canOperateSelected && (
               <div role="status" className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
                 Modo consulta: nenhum controle operacional será enviado. Use Assumir atendimento se a ocorrência estiver pausada.
               </div>
             )}
-            {assumeAvailable && (
-              <div className="mt-3">
-                <button className="pc-btn pc-btn-amber" disabled={openPending} onClick={() => void assumeSelectedObservation()}>
-                  <Users className="h-4 w-4" /> {openPending ? "Assumindo..." : "Assumir atendimento"}
-                </button>
-              </div>
-            )}
-
             <div className="pc-action-bar" role="toolbar" aria-label="Ações do atendimento">
-              <button type="button" className="pc-action purple" disabled={!canOperateSelected} onClick={openObservation}>
-                <Eye /> Observação
+              {assumeAvailable && (
+                <button type="button" className="pc-action primary" disabled={openPending} onClick={() => void assumeSelectedObservation()}>
+                  <Users /> {openPending ? "Assumindo..." : "Atender"} <kbd aria-hidden="true">F2</kbd>
+                </button>
+              )}
+              <button type="button" className="pc-action" disabled={!canOperateSelected} onClick={openObservation}>
+                <Eye /> Observação <kbd aria-hidden="true">F3</kbd>
               </button>
-              <button type="button" className="pc-action" onClick={() => setTreatmentPanel("cameras")}>
-                <Camera /> Câmeras
+              <button type="button" className="pc-action orange" disabled={!canOperateSelected} onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }}>
+                <CarFront /> Tático <kbd aria-hidden="true">F4</kbd>
+              </button>
+              <button type="button" className="pc-action" onClick={() => window.open(selectedSystem?.id ? `/alarm-systems?system=${selectedSystem.id}` : "/alarm-systems", "_blank", "noopener,noreferrer")}>
+                <ExternalLink /> Ir para o sistema
               </button>
               {selectedSystem?.id && (
                 <button type="button" className="pc-action" disabled={!canOperateSelected} onClick={() => setQuickScheduleSystem({ id: selectedSystem.id, account: selectedEvent.account, clientName: selectedClient?.fantasyName || selectedClient?.name || selectedEvent.clientName, brand: selectedSystem.brand, model: selectedSystem.model })}>
-                  <CalendarClock /> Alterar agenda
+                  <CalendarClock /> Consultar agenda
                 </button>
               )}
+              <span className="pc-action-sep" aria-hidden="true" />
               <button type="button" className="pc-action green" onClick={() => setTreatmentPanel("contacts")}>
                 <Phone /> Contatos ({treatmentContacts.length})
               </button>
               <button type="button" className="pc-action blue" onClick={() => setTreatmentPanel("users")}>
                 <Users /> Usuários ({treatmentAlarmUsers.length})
               </button>
-              <button type="button" className="pc-action orange" disabled={!canOperateSelected} onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }}>
-                <CarFront /> Tático
+              <button type="button" className="pc-action" onClick={() => setTreatmentPanel("cameras")}>
+                <Camera /> Câmeras
               </button>
               {!selectedSystemInMaintenance && (
                 <button type="button" className="pc-action yellow" onClick={openMaintenance} disabled={!canOperateSelected}>
@@ -2364,39 +2417,6 @@ export default function Dashboard() {
               <button type="button" className="pc-action red" disabled={!canOperateSelected || recordAuditActionMut.isPending} onClick={async () => { if (await recordAuditAction({ action: "police_action_registered" })) toast.info("Acionamento manual da Polícia registrado; o sistema não realiza ligação."); }}>
                 <Shield /> Polícia
               </button>
-              {selectedCompatecAction === "arm" ? (
-                <button type="button" className="pc-btn pc-btn-green pc-btn-sm" onClick={submitCompatecArmQuick} disabled={!canOperateSelected || armCompatecAllMut.isPending} aria-label="Arme físico da central Compatec">
-                  <Shield className="h-3.5 w-3.5" /> {armCompatecAllMut.isPending ? "ENVIANDO..." : "ARMAR"}
-                </button>
-              ) : selectedCompatecAction === "disarm" ? (
-                <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" onClick={submitCompatecBenchDisarmQuick} disabled={!canOperateSelected || disarmBenchAllMut.isPending} aria-label="Desarme físico da central Compatec">
-                  <Shield className="h-3.5 w-3.5" /> {disarmBenchAllMut.isPending ? "ENVIANDO..." : "DESARMAR"}
-                </button>
-              ) : selectedCompatecDisarmEnabled ? (
-                <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled aria-label="Estado da central Compatec não confirmado">
-                  <Shield className="h-3.5 w-3.5" /> ESTADO NÃO CONFIRMADO
-                </button>
-              ) : selectedIntelbrasAction === "arm" ? (
-                <button type="button" className="pc-btn pc-btn-green pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("arm")} aria-label="Arme físico da central Intelbras AMT-8000">
-                  <Shield className="h-3.5 w-3.5" /> ARMAR
-                </button>
-              ) : selectedIntelbrasAction === "disarm" ? (
-                <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("disarm")} aria-label="Desarme físico da central Intelbras AMT-8000">
-                  <Shield className="h-3.5 w-3.5" /> DESARME
-                </button>
-              ) : selectedIntelbrasPhysicalEnabled ? (
-                <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled aria-label="Estado da central Intelbras não confirmado">
-                  <Shield className="h-3.5 w-3.5" /> COMANDO FÍSICO BLOQUEADO
-                </button>
-              ) : selectedRemoteSystemId && selectedRemoteBrand ? (
-                <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} title="Arme remoto ainda não homologado." onClick={() => openRemoteCommand("arm")}>
-                  <Shield className="h-3.5 w-3.5" /> Comandos {selectedRemoteBrand === "VETTI" ? "Vetti" : selectedRemoteBrand === "INTELBRAS" ? "Intelbras" : "Compatec"}
-                </button>
-              ) : (
-                <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" onClick={() => toast.info("Comandos remotos dependem do protocolo homologado para cada fabricante.")}>
-                  <Ban className="h-3.5 w-3.5" /> Isolar Zona
-                </button>
-              )}
             </div>
 
             <div className="pc-grid">
@@ -2410,66 +2430,255 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                <div className="pc-card">
-                  <div className="pc-card-head">
-                    <h2>O que aconteceu</h2>
-                    <span className="pc-hint">Evento recebido pelo sistema</span>
-                  </div>
-                  <div className="pc-event-summary">
-                    <div className="pc-big-code">{selectedEvent.qualifier}{selectedEvent.eventCode}</div>
-                    <div className="min-w-0">
-                      <strong>{eventTitle}</strong>
-                      <p>Recebido em {eventTimeLabel} · Central {selectedEvent.systemModel || "não informada"} · Conta {selectedEvent.account}</p>
+                <div className="pc-detail-grid">
+                  <div className="pc-detail-main">
+                    <div className="pc-card pc-tabs-card">
+                      <div className="pc-tabs" role="tablist" aria-label="Detalhes do atendimento">
+                        {([
+                          { key: "contacts", label: "Contatos", count: treatmentContacts.length },
+                          { key: "users", label: "Usuários", count: treatmentAlarmUsers.length },
+                          { key: "procedures", label: "Providências", count: treatmentProcedures.length },
+                          { key: "history", label: "Histórico", count: 0 },
+                          { key: "location", label: "Local", count: 0 },
+                        ] as const).map((tab) => (
+                          <button key={tab.key} type="button" role="tab" aria-selected={detailTab === tab.key} className={`pc-tab ${detailTab === tab.key ? "active" : ""}`} onClick={() => setDetailTab(tab.key)}>
+                            {tab.label}{tab.count > 0 && <span>{tab.count}</span>}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="pc-tab-body" role="tabpanel">
+                        {detailTab === "contacts" && (
+                          <>
+                            <div className="pc-tab-toolbar">
+                              <span>{treatmentContacts.length} contato(s) vinculado(s) a esta central</span>
+                              <button type="button" className="pc-card-action" onClick={() => setTreatmentPanel("contacts")}>Gerenciar contatos</button>
+                            </div>
+                            {treatmentContacts.length === 0 ? (
+                              <div className="pc-empty warning">
+                                <div className="pc-empty-icon"><PhoneOff className="h-4 w-4" /></div>
+                                <strong>Nenhum contato cadastrado</strong>
+                                <p>Sem um responsável, não é possível confirmar o disparo com o cliente.</p>
+                                <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar contato</button>
+                              </div>
+                            ) : (
+                              <div className="pc-contact-list">
+                                {treatmentContacts.map((contact: any) => {
+                                  const phone = String(contact.phone || "");
+                                  const whatsapp = String(contact.whatsapp || phone || "");
+                                  const phoneDigits = phone.replace(/\D/g, "");
+                                  const whatsappDigits = whatsapp.replace(/\D/g, "");
+                                  const whatsappInternational = whatsappDigits.startsWith("55") ? whatsappDigits : `55${whatsappDigits}`;
+                                  const initials = String(contact.name || "Contato").split(/\s+/).filter(Boolean).slice(0, 2).map((part: string) => part[0]?.toUpperCase()).join("");
+                                  return (
+                                    <div key={contact.id} className="pc-contact-item">
+                                      <div className="pc-contact-avatar">{initials || "CT"}</div>
+                                      <div className="min-w-0">
+                                        <strong>{contact.name}</strong>
+                                        <span>{contact.role || "Contato do sistema"} · {phone || whatsapp || "Telefone não informado"}</span>
+                                      </div>
+                                      <div className="pc-contact-actions">
+                                        {phoneDigits && (
+                                          <button type="button" className="pc-btn pc-btn-secondary" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_call_clicked", contact.id, `tel:${phoneDigits}`)} aria-label={`Ligar para ${contact.name}`}>
+                                            <Phone className="h-3 w-3" />
+                                          </button>
+                                        )}
+                                        {whatsappDigits && (
+                                          <button type="button" className="pc-btn pc-btn-green" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_whatsapp_clicked", contact.id, `https://wa.me/${whatsappInternational}`)} aria-label={`Abrir WhatsApp de ${contact.name}`}>
+                                            <MessageCircle className="h-3 w-3" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
+                        )}
+
+                        {detailTab === "users" && (
+                          <>
+                            <div className="pc-tab-toolbar">
+                              <span>{treatmentAlarmUsers.length} usuário(s) programado(s) nesta central</span>
+                              <button type="button" className="pc-card-action" onClick={() => setTreatmentPanel("users")}>Gerenciar usuários</button>
+                            </div>
+                            {treatmentAlarmUsers.length === 0 ? (
+                              <div className="pc-empty warning">
+                                <div className="pc-empty-icon"><UserX className="h-4 w-4" /></div>
+                                <strong>Nenhum usuário cadastrado</strong>
+                                <p>Sem usuários, o operador não consegue identificar quem tem senha ou autorização para armar e desarmar.</p>
+                                <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar usuário</button>
+                              </div>
+                            ) : (
+                              <div className="pc-contact-list">
+                                {treatmentAlarmUsers.map((panelUser: any) => (
+                                  <div key={panelUser.id} className="pc-user-item">
+                                    <span className="pc-user-number">{String(panelUser.userNumber).padStart(2, "0")}</span>
+                                    <div className="min-w-0">
+                                      <strong>{panelUser.name}</strong>
+                                      <span>{panelUser.phone || "Telefone não informado"} · {panelUser.isActive === false ? "Inativo" : "Ativo"}</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+
+                        {detailTab === "procedures" && (
+                          <>
+                            <OperationalProcedurePanel light clientIdentified={!!selectedClient?.id} eventType={treatmentProcedureData?.eventType} procedures={treatmentProcedures} hasSpecificProcedure={treatmentProcedureData?.hasSpecificProcedure} isLoading={treatmentProcedureQuery.isLoading} error={treatmentProcedureQuery.error} onRetry={() => void treatmentProcedureQuery.refetch()} onViewAll={() => setShowProceduresModal(true)} />
+                            {noSpecificProcedure && (
+                              <button type="button" className="pc-btn pc-btn-amber mt-2 w-full" onClick={() => setSupervisorOpen(true)}>
+                                <Headphones className="h-3.5 w-3.5" /> Solicitar orientação ao supervisor
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        {detailTab === "history" && (
+                          <>
+                            <h3 className="pc-tab-title">O que aconteceu</h3>
+                            <div className="pc-event-summary">
+                              <div className="pc-big-code">{selectedEvent.qualifier}{selectedEvent.eventCode}</div>
+                              <div className="min-w-0">
+                                <strong>{eventTitle}</strong>
+                                <p>Recebido em {eventTimeLabel} · Central {selectedEvent.systemModel || "não informada"} · Conta {selectedEvent.account}</p>
+                              </div>
+                            </div>
+                            <div className="pc-info-grid">
+                              <div><label>Cliente</label><strong>{clientDisplayName}</strong></div>
+                              <div><label>Parceira</label><strong>{selectedPartner?.name || "Sem empresa parceira vinculada"}</strong></div>
+                              <div><label>Endereço</label><strong className={!clientAddress ? "pc-missing" : ""}>{clientAddress || "Não cadastrado"}</strong></div>
+                              <div><label>Telefone principal</label><strong className={!clientPhone ? "pc-missing" : ""}>{clientPhone || "Não cadastrado"}</strong></div>
+                              <div><label>Central</label><strong>{selectedEvent.systemModel || "Não informada"}</strong></div>
+                              <div><label>Porta</label><strong className="pc-mono">{selectedEvent.receiverPort || "Não informada"}</strong></div>
+                              <div><label>Argumento</label><strong className="pc-mono">{selectedEventArgument}</strong></div>
+                              <div><label>Prioridade</label><strong>{selectedPriority.label}</strong></div>
+                            </div>
+                          </>
+                        )}
+
+                        {detailTab === "location" && (
+                          <>
+                            <h3 className="pc-tab-title">Local do evento</h3>
+                            <div className={`pc-location-box ${!clientAddress ? "warning" : ""}`}>
+                              <MapPin className="h-5 w-5 shrink-0" />
+                              <div>
+                                <strong>{clientAddress || "Endereço não cadastrado"}</strong>
+                                <p>{zoneDisplay} · {selectedEvent.systemModel || "Central não informada"}</p>
+                              </div>
+                            </div>
+                            {(noTreatmentZones || zoneMissing) && (
+                              <p className="pc-form-hint mt-2">Sem zonas cadastradas, não é possível confirmar qual setor disparou. Solicite a atualização do cadastro antes de orientar o cliente.</p>
+                            )}
+                            <button type="button" className="pc-btn pc-btn-secondary mt-3" onClick={openClientRegistration}><ExternalLink className="h-3.5 w-3.5" /> Abrir cadastro do cliente</button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
-                  <div className="pc-info-grid">
-                    <div><label>Cliente</label><strong>{clientDisplayName}</strong></div>
-                    <div><label>Parceira</label><strong>{selectedPartner?.name || "Sem empresa parceira vinculada"}</strong></div>
-                    <div><label>Endereço</label><strong className={!clientAddress ? "pc-missing" : ""}>{clientAddress || "Não cadastrado"}</strong></div>
-                    <div><label>Telefone principal</label><strong className={!clientPhone ? "pc-missing" : ""}>{clientPhone || "Não cadastrado"}</strong></div>
-                    <div><label>Central</label><strong>{selectedEvent.systemModel || "Não informada"}</strong></div>
-                    <div><label>Porta</label><strong className="pc-mono">{selectedEvent.receiverPort || "Não informada"}</strong></div>
-                    <div><label>Argumento</label><strong className="pc-mono">{selectedEventArgument}</strong></div>
-                    <div><label>Prioridade</label><strong>{selectedPriority.label}</strong></div>
-                  </div>
-                </div>
 
-                <div className="pc-card">
-                  <div className="pc-card-head">
-                    <h2>Zonas e setores</h2>
-                    <button type="button" className="pc-card-action" onClick={openClientRegistration}>Cadastrar zona</button>
-                  </div>
-                  {selectedRemoteBrand === "COMPATEC" && selectedRemoteSystemId && selectedEvent.incidentId ? (
-                    <fieldset disabled={!canOperateSelected} className="mt-2">
-                      <CompatecZoneConfigurationPanel alarmSystemId={selectedRemoteSystemId} incidentId={selectedEvent.incidentId} leaseToken={panelLease?.leaseToken} account={selectedEvent.account} model={selectedSystem?.model || selectedEvent.systemModel} macAddress={selectedSystem?.macAddress} imeiGprs={selectedSystem?.imeiGprs} receiverPort={selectedSystem?.receiverPort || selectedEvent.receiverPort} canOperate={canOperateSelected && Boolean(panelLease?.leaseToken)} />
-                    </fieldset>
-                  ) : (
-                    <>
-                      {eventZoneNumber && !eventZone && (
-                        <div className="pc-zone-missing">
-                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                          <span><strong>Zona {String(eventZoneNumber).padStart(3, "0")} não cadastrada.</strong> O evento veio desta zona, mas ela não existe no cadastro deste sistema.</span>
-                        </div>
-                      )}
-                      {activeTreatmentZones.length > 0 ? (
-                        <div className="pc-zone-list">
-                          {activeTreatmentZones.map((zone: any) => (
-                            <div key={zone.id} className={`pc-zone-row ${eventZone?.id === zone.id ? "active" : ""}`}>
-                              <span><strong>Zona {String(zone.zoneNumber).padStart(3, "0")}</strong> · {zone.name}</span>
-                              <span>{zone.type || "Setor"}</span>
-                            </div>
-                          ))}
-                        </div>
+                  <aside className="pc-detail-zones">
+                    <div className="pc-card">
+                      <div className="pc-card-head">
+                        <h2>Zonas e setores</h2>
+                        <button type="button" className="pc-card-action" onClick={openClientRegistration}>Cadastrar zona</button>
+                      </div>
+                      {selectedRemoteBrand === "COMPATEC" && selectedRemoteSystemId && selectedEvent.incidentId ? (
+                        <fieldset disabled={!canOperateSelected} className="mt-2">
+                          <CompatecZoneConfigurationPanel alarmSystemId={selectedRemoteSystemId} incidentId={selectedEvent.incidentId} leaseToken={panelLease?.leaseToken} account={selectedEvent.account} model={selectedSystem?.model || selectedEvent.systemModel} macAddress={selectedSystem?.macAddress} imeiGprs={selectedSystem?.imeiGprs} receiverPort={selectedSystem?.receiverPort || selectedEvent.receiverPort} canOperate={canOperateSelected && Boolean(panelLease?.leaseToken)} />
+                        </fieldset>
                       ) : (
-                        <div className="pc-empty warning">
-                          <div className="pc-empty-icon"><MapPin className="h-4 w-4" /></div>
-                          <strong>Nenhuma zona cadastrada</strong>
-                          <p>Não há cadastro de zonas neste sistema. Sem essa informação, o operador não consegue orientar a verificação do local.</p>
-                          <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar zonas</button>
-                        </div>
+                        <>
+                          {eventZoneNumber && !eventZone && !noTreatmentZones && (
+                            <div className="pc-zone-missing">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span><strong>Zona {String(eventZoneNumber).padStart(3, "0")} não cadastrada.</strong> O evento veio desta zona, mas ela não existe no cadastro deste sistema.</span>
+                            </div>
+                          )}
+                          {activeTreatmentZones.length > 0 ? (
+                            <div className="pc-zone-list">
+                              {activeTreatmentZones.map((zone: any) => (
+                                <div key={zone.id} className={`pc-zone-row ${eventZone?.id === zone.id ? "active" : ""}`}>
+                                  <span><strong>Zona {String(zone.zoneNumber).padStart(3, "0")}</strong> · {zone.name}</span>
+                                  <span>{zone.type || "Setor"}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="pc-empty warning">
+                              <div className="pc-empty-icon"><MapPin className="h-4 w-4" /></div>
+                              <strong>Nenhuma zona cadastrada</strong>
+                              <p>
+                                {eventZoneNumber
+                                  ? <>O evento veio da zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong>, mas ela não existe no cadastro deste sistema. </>
+                                  : "Não há cadastro de zonas neste sistema. "}
+                                Sem essa informação, o operador não consegue orientar a verificação do local.
+                              </p>
+                              <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar zonas</button>
+                            </div>
+                          )}
+                        </>
                       )}
-                    </>
-                  )}
+                      <div className="pc-zone-commands">
+                        <div className="pc-zone-commands-head">
+                          <span>Painel</span>
+                          <strong className={!eventZone ? "pc-missing" : ""}>{eventZone ? `Zona ${String(eventZone.zoneNumber).padStart(3, "0")} · ${eventZone.name}` : "Sem informação de armamento"}</strong>
+                        </div>
+                        <div className="pc-zone-commands-grid">
+                          {selectedCompatecAction === "arm" ? (
+                            <button type="button" className="pc-btn pc-btn-green pc-btn-sm" onClick={submitCompatecArmQuick} disabled={!canOperateSelected || armCompatecAllMut.isPending || noTreatmentZones || zoneMissing} aria-label="Arme físico da central Compatec">
+                              <Shield className="h-3.5 w-3.5" /> {armCompatecAllMut.isPending ? "ENVIANDO..." : "ARMAR"}
+                            </button>
+                          ) : selectedCompatecAction === "disarm" ? (
+                            <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" onClick={submitCompatecBenchDisarmQuick} disabled={!canOperateSelected || disarmBenchAllMut.isPending || noTreatmentZones || zoneMissing} aria-label="Desarme físico da central Compatec">
+                              <Shield className="h-3.5 w-3.5" /> {disarmBenchAllMut.isPending ? "ENVIANDO..." : "DESARMAR"}
+                            </button>
+                          ) : selectedCompatecDisarmEnabled ? (
+                            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled aria-label="Estado da central Compatec não confirmado">
+                              <Shield className="h-3.5 w-3.5" /> ESTADO NÃO CONFIRMADO
+                            </button>
+                          ) : selectedIntelbrasAction === "arm" ? (
+                            <button type="button" className="pc-btn pc-btn-green pc-btn-sm" disabled={!canOperateSelected || noTreatmentZones || zoneMissing} onClick={() => openRemoteCommand("arm")} aria-label="Arme físico da central Intelbras AMT-8000">
+                              <Shield className="h-3.5 w-3.5" /> ARMAR
+                            </button>
+                          ) : selectedIntelbrasAction === "disarm" ? (
+                            <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" disabled={!canOperateSelected || noTreatmentZones || zoneMissing} onClick={() => openRemoteCommand("disarm")} aria-label="Desarme físico da central Intelbras AMT-8000">
+                              <Shield className="h-3.5 w-3.5" /> DESARME
+                            </button>
+                          ) : selectedIntelbrasPhysicalEnabled ? (
+                            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled aria-label="Estado da central Intelbras não confirmado">
+                              <Shield className="h-3.5 w-3.5" /> COMANDO BLOQUEADO
+                            </button>
+                          ) : selectedRemoteSystemId && selectedRemoteBrand ? (
+                            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} title="Arme remoto ainda não homologado." onClick={() => openRemoteCommand("arm")}>
+                              <Shield className="h-3.5 w-3.5" /> Comandos {selectedRemoteBrand === "VETTI" ? "Vetti" : selectedRemoteBrand === "INTELBRAS" ? "Intelbras" : "Compatec"}
+                            </button>
+                          ) : (
+                            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" onClick={() => toast.info("Comandos remotos dependem do protocolo homologado para cada fabricante.")}>
+                              <Shield className="h-3.5 w-3.5" /> Isolar Zona
+                            </button>
+                          )}
+                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected || noTreatmentZones || zoneMissing} onClick={() => openRemoteCommand("arm")}>
+                            <Shield className="h-3.5 w-3.5" /> Silenciar sirene
+                          </button>
+                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected || noTreatmentZones || zoneMissing} onClick={() => openRemoteCommand("disarm")}>
+                            <Shield className="h-3.5 w-3.5" /> Arm / desarm
+                          </button>
+                        </div>
+                        <p className="pc-form-hint">
+                          {noTreatmentZones
+                            ? "Comandos bloqueados enquanto não houver zonas cadastradas."
+                            : zoneMissing
+                              ? "Comandos bloqueados porque a zona do evento não está cadastrada."
+                              : selectedRemoteBrand === "COMPATEC"
+                                ? "Comandos Compatec homologados; cada envio fica registrado na auditoria."
+                                : "Comandos ainda não homologados para esta marca."}
+                        </p>
+                      </div>
+                    </div>
+                  </aside>
                 </div>
 
                 <div className="pc-card">
@@ -2536,7 +2745,11 @@ export default function Dashboard() {
                     <span className={`pc-badge ${selectedArmDisarmState === "armed" ? "blue" : selectedArmDisarmState === "disarmed" ? "gray" : "amber"}`}>
                       <Shield /> {selectedArmDisarmState === "armed" ? "Armado" : selectedArmDisarmState === "disarmed" ? "Desarmado" : "Estado não confirmado"}
                     </span>
-                    {missingRegistrationChips.length > 0 && <span className="pc-badge amber"><AlertTriangle /> Cadastro incompleto</span>}
+                    {missingRegistrationChips.length > 0 && (
+                      <span className="pc-badge amber">
+                        {criticalRegistrationMissing ? <AlertTriangle /> : <Info />} {criticalRegistrationMissing ? "Cadastro incompleto" : noSpecificProcedure ? "Sem protocolo específico" : "Sem telefone"}
+                      </span>
+                    )}
                   </div>
                   <div className="pc-client-actions">
                     <button type="button" className="pc-btn pc-btn-secondary" disabled={!clientPhone || recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => { if (!clientPhone) return; if (primaryContact) { void openAuditedContact("contact_call_clicked", primaryContact.id, `tel:${clientPhone.replace(/\D/g, "")}`); } else { addLog(`Telefone do cliente acionado: ${clientPhone}`); window.location.href = `tel:${clientPhone.replace(/\D/g, "")}`; } }} title={!clientPhone ? "Nenhum telefone cadastrado" : clientPhone}>
@@ -2560,80 +2773,6 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                <div className="pc-card">
-                  <div className="pc-card-head">
-                    <h2>Contatos</h2>
-                    <button type="button" className="pc-card-action" onClick={() => setTreatmentPanel("contacts")}>Ver todos ({treatmentContacts.length})</button>
-                  </div>
-                  {treatmentContacts.length === 0 ? (
-                    <div className="pc-empty warning">
-                      <div className="pc-empty-icon"><PhoneOff className="h-4 w-4" /></div>
-                      <strong>Nenhum contato cadastrado</strong>
-                      <p>Sem um responsável, não é possível confirmar o disparo com o cliente.</p>
-                      <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar contato</button>
-                    </div>
-                  ) : (
-                    <div>
-                      {treatmentContacts.slice(0, 3).map((contact: any) => {
-                        const phone = String(contact.phone || "");
-                        const whatsapp = String(contact.whatsapp || phone || "");
-                        const phoneDigits = phone.replace(/\D/g, "");
-                        const whatsappDigits = whatsapp.replace(/\D/g, "");
-                        const whatsappInternational = whatsappDigits.startsWith("55") ? whatsappDigits : `55${whatsappDigits}`;
-                        const initials = String(contact.name || "Contato").split(/\s+/).filter(Boolean).slice(0, 2).map((part: string) => part[0]?.toUpperCase()).join("");
-                        return (
-                          <div key={contact.id} className="pc-contact-item">
-                            <div className="pc-contact-avatar">{initials || "CT"}</div>
-                            <div className="min-w-0">
-                              <strong>{contact.name}</strong>
-                              <span>{contact.role || "Contato do sistema"} · {phone || whatsapp || "Telefone não informado"}</span>
-                            </div>
-                            <div className="pc-contact-actions">
-                              {phoneDigits && (
-                                <button type="button" className="pc-btn pc-btn-secondary" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_call_clicked", contact.id, `tel:${phoneDigits}`)} aria-label={`Ligar para ${contact.name}`}>
-                                  <Phone className="h-3 w-3" />
-                                </button>
-                              )}
-                              {whatsappDigits && (
-                                <button type="button" className="pc-btn pc-btn-green" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_whatsapp_clicked", contact.id, `https://wa.me/${whatsappInternational}`)} aria-label={`Abrir WhatsApp de ${contact.name}`}>
-                                  <MessageCircle className="h-3 w-3" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div className="pc-card">
-                  <div className="pc-card-head">
-                    <h2>Usuários da central</h2>
-                    <button type="button" className="pc-card-action" onClick={() => setTreatmentPanel("users")}>Ver todos ({treatmentAlarmUsers.length})</button>
-                  </div>
-                  {treatmentAlarmUsers.length === 0 ? (
-                    <div className="pc-empty warning">
-                      <div className="pc-empty-icon"><UserX className="h-4 w-4" /></div>
-                      <strong>Nenhum usuário cadastrado</strong>
-                      <p>Sem usuários, o operador não consegue identificar quem tem senha ou autorização para armar e desarmar.</p>
-                      <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar usuário</button>
-                    </div>
-                  ) : (
-                    <div>
-                      {treatmentAlarmUsers.slice(0, 3).map((panelUser: any) => (
-                        <div key={panelUser.id} className="pc-user-item">
-                          <span className="pc-user-number">{String(panelUser.userNumber).padStart(2, "0")}</span>
-                          <div className="min-w-0">
-                            <strong>{panelUser.name}</strong>
-                            <span>{panelUser.phone || "Telefone não informado"} · {panelUser.isActive === false ? "Inativo" : "Ativo"}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
                 {selectedEvent.queueStatus === "tactical" && (
                   <div className="pc-card">
                     <div className="pc-card-head"><h2>Status do patrulheiro</h2><span className="pc-hint">Informado pelo operador</span></div>
@@ -2647,13 +2786,6 @@ export default function Dashboard() {
                     </select>
                     <p className="pc-form-hint">Registro manual; não é localização ou status automático da viatura.</p>
                   </div>
-                )}
-
-                <OperationalProcedurePanel light clientIdentified={!!selectedClient?.id} eventType={treatmentProcedureData?.eventType} procedures={treatmentProcedures} hasSpecificProcedure={treatmentProcedureData?.hasSpecificProcedure} isLoading={treatmentProcedureQuery.isLoading} error={treatmentProcedureQuery.error} onRetry={() => void treatmentProcedureQuery.refetch()} onViewAll={() => setShowProceduresModal(true)} />
-                {noSpecificProcedure && (
-                  <button type="button" className="pc-btn pc-btn-amber w-full" onClick={() => setSupervisorOpen(true)}>
-                    <Headphones className="h-3.5 w-3.5" /> Solicitar orientação ao supervisor
-                  </button>
                 )}
 
                 <div className="pc-card" role="complementary" aria-label="Logs da Ocorrência">
@@ -2916,9 +3048,12 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="pc-workspace">
+      <div className="pc-workspace" data-theme={workspaceTheme}>
         <header className="pc-topbar">
-          <div className="pc-breadcrumb">Central de Alarmes <span aria-hidden="true">/</span> <strong>Atendimento</strong></div>
+          <div className="pc-brand">
+            <ShieldCheck aria-hidden="true" />
+            <span>Police Central</span>
+          </div>
           <label className="pc-top-search">
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
             <input
@@ -2928,7 +3063,7 @@ export default function Dashboard() {
               aria-label="Buscar na fila de ocorrências"
             />
             {queueSearch && (
-              <button type="button" className="text-slate-400 hover:text-slate-700" onClick={() => setQueueSearch("")} aria-label="Limpar busca">
+              <button type="button" className="pc-search-clear" onClick={() => setQueueSearch("")} aria-label="Limpar busca">
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
@@ -2947,35 +3082,50 @@ export default function Dashboard() {
               <span className="pc-status-dot armed" aria-hidden="true" />
               <span>Armados</span>
               <strong>{armDisarmData?.armed?.length || 0}</strong>
+              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setArmDisarmModal("disarmed"); }} title="Ver clientes desarmados" aria-label={`Desarmados (${armDisarmData?.disarmed?.length || 0})`}>
               <span className="pc-status-dot disarmed" aria-hidden="true" />
               <span>Desarmados</span>
               <strong>{armDisarmData?.disarmed?.length || 0}</strong>
-            </button>
-            <button type="button" className={`pc-status-trigger secondary ${scheduleAlerts.length ? "attention" : ""}`} onClick={() => setScheduleAlertsModal(true)} title="Alertas de agenda" aria-label={`Agenda (${scheduleAlerts.length})`}>
-              <span className="pc-status-dot agenda" aria-hidden="true" />
-              <span>Agenda</span>
-              <strong>{scheduleAlerts.length}</strong>
+              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setConnectionStatusModal("online"); }} title="Centrais online" aria-label={`Online (${onlineSystems.length})`}>
               <span className="pc-status-dot online" aria-hidden="true" />
               <span>Online</span>
               <strong>{onlineSystems.length}</strong>
+              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setConnectionStatusModal("offline"); }} title="Centrais offline" aria-label={`Offline (${offlineSystems.length})`}>
               <span className="pc-status-dot offline" aria-hidden="true" />
               <span>Offline</span>
               <strong>{offlineSystems.length}</strong>
+              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
-            <button type="button" className="pc-status-trigger secondary" onClick={() => { setOperationalStatusSearch(""); setBlockedClientsModal(true); }} title="Clientes bloqueados ou suspensos" aria-label={`Bloqueados (${blockedClients.length})`}>
+            <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setBlockedClientsModal(true); }} title="Clientes bloqueados ou suspensos" aria-label={`Bloqueados/Suspensos (${blockedClients.length})`}>
               <span className="pc-status-dot blocked" aria-hidden="true" />
-              <span>Bloqueados</span>
+              <span>Bloqueados/Suspensos</span>
               <strong>{blockedClients.length}</strong>
+              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
-            <button type="button" className="pc-connection" onClick={() => { setOperationalStatusSearch(""); setConnectionStatusModal("online"); }} title={connected ? "Conexão em tempo real ativa" : "Reconectando ao servidor"}>
-              <span className={`pc-connection-dot ${connected ? "" : "offline"}`} aria-hidden="true" />
-              <span>{connected ? "Tempo real" : "Reconectando"}</span>
+            {scheduleAlerts.length > 0 && (
+              <button type="button" className="pc-icon-btn pc-schedule-alert-btn" onClick={() => setScheduleAlertsModal(true)} title={`Alertas da agenda (${scheduleAlerts.length})`} aria-label={`Alertas da agenda (${scheduleAlerts.length})`}>
+                <CalendarClock className="h-4 w-4" />
+                <span className="pc-icon-badge">{scheduleAlerts.length}</span>
+              </button>
+            )}
+            <button type="button" className="pc-manual-trigger" onClick={openManualOccurrence} title="Nova ocorrência manual" aria-label="Nova ocorrência manual">
+              <Plus className="h-3.5 w-3.5" />
+              <span>Ocorrência manual</span>
+            </button>
+            <button
+              type="button"
+              className="pc-icon-btn pc-theme-toggle"
+              onClick={() => setWorkspaceTheme((current) => current === "light" ? "dark" : "light")}
+              title={workspaceTheme === "light" ? "Ativar tema escuro" : "Ativar tema claro"}
+              aria-label={workspaceTheme === "light" ? "Ativar tema escuro" : "Ativar tema claro"}
+            >
+              {workspaceTheme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
             <div className="pc-top-user">
               <div className="pc-top-avatar">{String(user?.name || "OP").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "OP"}</div>
@@ -2983,7 +3133,7 @@ export default function Dashboard() {
                 <strong className="truncate">{user?.name || "Operador"}</strong>
                 <span>{user?.role === "admin" ? "Administrador" : user?.role === "supervisor" ? "Supervisor" : "Operador"}</span>
               </div>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <ChevronDown className="h-3.5 w-3.5 pc-muted-icon" aria-hidden="true" />
             </div>
             <button type="button" className="pc-icon-btn pc-queue-toggle" onClick={() => setQueueOpen(true)} aria-label="Abrir fila de ocorrências">
               <Menu className="h-4 w-4" />
@@ -2991,25 +3141,18 @@ export default function Dashboard() {
           </div>
         </header>
 
-        <div className="pc-auto-confirmation" aria-live="polite">
-          {recentAutoFinalizedArmDisarm?.[0] ? (
-            <>
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
-              <span className="shrink-0 font-bold text-emerald-800">Última confirmação automática</span>
-              <span className="truncate text-emerald-900/80">
-                {recentAutoFinalizedArmDisarm[0].stateLabel} · Conta {recentAutoFinalizedArmDisarm[0].account} · {recentAutoFinalizedArmDisarm[0].brand} · {recentAutoFinalizedArmDisarm[0].description || `Evento ${recentAutoFinalizedArmDisarm[0].eventCode}`}
-              </span>
-              <span className="ml-auto shrink-0 text-emerald-700/80">
-                {recentAutoFinalizedArmDisarm[0].receivedAt ? new Date(recentAutoFinalizedArmDisarm[0].receivedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""}
-              </span>
-            </>
-          ) : (
-            <>
-              <CheckCircle2 className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              <span className="text-slate-500">Nenhuma confirmação automática recente de Arme ou Desarme</span>
-            </>
-          )}
-        </div>
+        {recentAutoFinalizedArmDisarm?.[0] && (
+          <div className="pc-auto-confirmation" aria-live="polite">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="shrink-0 font-bold text-emerald-800">Última confirmação automática</span>
+            <span className="truncate text-emerald-900/80">
+              {recentAutoFinalizedArmDisarm[0].stateLabel} · Conta {recentAutoFinalizedArmDisarm[0].account} · {recentAutoFinalizedArmDisarm[0].brand} · {recentAutoFinalizedArmDisarm[0].description || `Evento ${recentAutoFinalizedArmDisarm[0].eventCode}`}
+            </span>
+            <span className="ml-auto shrink-0 text-emerald-700/80">
+              {recentAutoFinalizedArmDisarm[0].receivedAt ? new Date(recentAutoFinalizedArmDisarm[0].receivedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""}
+            </span>
+          </div>
+        )}
 
         <div className="pc-workspace-body">
           {queueOpen && <div className="pc-queue-overlay" onClick={() => setQueueOpen(false)} aria-hidden="true" />}
@@ -3020,9 +3163,6 @@ export default function Dashboard() {
                 <small>{grouped.waiting.length} aguardando · {grouped.attending.length} em atendimento</small>
               </div>
               <div className="flex items-center gap-1.5">
-                <button type="button" className="pc-icon-btn" onClick={openManualOccurrence} title="Nova ocorrência manual" aria-label="Nova ocorrência manual">
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
                 <button type="button" className="pc-icon-btn" onClick={() => reconcileDashboardData()} title="Atualizar fila e status" aria-label="Atualizar fila e status">
                   <RefreshCw className="h-3.5 w-3.5" />
                 </button>
@@ -3031,6 +3171,20 @@ export default function Dashboard() {
                 </button>
               </div>
             </div>
+            <label className="pc-queue-search">
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <input
+                value={queueSearch}
+                onChange={(event) => setQueueSearch(event.target.value)}
+                placeholder="Buscar conta, cliente ou evento"
+                aria-label="Buscar na fila de ocorrências"
+              />
+              {queueSearch && (
+                <button type="button" onClick={() => setQueueSearch("")} aria-label="Limpar busca da fila">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </label>
             <div className="pc-queue-tabs" role="tablist" aria-label="Situação das ocorrências">
               {([
                 { key: "waiting" as const, label: "Aguardando" },
@@ -3111,12 +3265,25 @@ export default function Dashboard() {
             )}
           </main>
         </div>
+        <footer className="pc-statusbar" aria-label="Status do painel">
+          <span className="pc-connection">
+            <span className={`pc-connection-dot ${connected ? "" : "offline"}`} aria-hidden="true" />
+            <span>{connected ? "Conectado em tempo real" : "Reconectando ao servidor..."}</span>
+          </span>
+          <span className="pc-statusbar-updated">Atualização automática</span>
+          <div className="pc-statusbar-keys" aria-label="Atalhos de teclado">
+            <span><kbd>F2</kbd> Atender</span>
+            <span><kbd>F3</kbd> Observar</span>
+            <span><kbd>F4</kbd> Tático</span>
+            <span><kbd>Ctrl+B</kbd> Fila</span>
+          </div>
+        </footer>
       </div>
 
       {/* Observação temporizada: a ocorrência volta ao atendimento ao chegar no prazo. */}
       {observationOpen && selectedEvent && (
         <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center" onClick={() => setObservationOpen(false)}>
-          <div className="bg-card border border-purple-500/40 rounded-lg w-[470px] p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="pc-modal bg-card border border-purple-500/40 rounded-lg w-[470px] p-5 shadow-2xl" data-theme={workspaceTheme} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-bold text-lg text-purple-200">Colocar em Observação</h3>
@@ -3142,7 +3309,7 @@ export default function Dashboard() {
 
       {tacticalReasonOpen && selectedEvent && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 p-4" onClick={() => setTacticalReasonOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="tactical-reason-title" className="w-full max-w-lg rounded-lg border border-orange-500/40 bg-card p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-labelledby="tactical-reason-title" className="pc-modal w-full max-w-lg rounded-lg border border-orange-500/40 bg-card p-5 shadow-2xl" data-theme={workspaceTheme} onClick={(event) => event.stopPropagation()}>
             <h3 id="tactical-reason-title" className="text-lg font-bold text-orange-200">Encaminhar ao Tático</h3>
             <p className="mt-1 text-sm text-muted-foreground">Informe o motivo. O envio libera o painel após a confirmação do servidor.</p>
             <Textarea className="mt-3 min-h-24" value={tacticalReason} onChange={(event) => setTacticalReason(event.target.value)} placeholder="Motivo do acionamento tático (mínimo de 5 caracteres)" />
@@ -3153,7 +3320,7 @@ export default function Dashboard() {
 
       {pausePanelOpen && selectedEvent && (
         <div className="fixed inset-0 z-[86] flex items-center justify-center bg-black/70 p-4" onClick={() => setPausePanelOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="pause-panel-title" className="w-full max-w-md rounded-lg border border-amber-500/40 bg-card p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-labelledby="pause-panel-title" className="pc-modal w-full max-w-md rounded-lg border border-amber-500/40 bg-card p-5 shadow-2xl" data-theme={workspaceTheme} onClick={(event) => event.stopPropagation()}>
             <h3 id="pause-panel-title" className="text-lg font-bold text-amber-200">Pausar atendimento</h3>
             <p className="mt-1 text-sm text-muted-foreground">O painel só será fechado após o servidor confirmar a pausa. O motivo ficará registrado e a ocorrência seguirá na mesma fila.</p>
             <Textarea className="mt-3 min-h-24" autoFocus value={pausePanelReason} onChange={(event) => setPausePanelReason(event.target.value)} placeholder="Motivo da pausa (obrigatório, mínimo de 5 caracteres)" />
@@ -3164,7 +3331,7 @@ export default function Dashboard() {
 
       {supervisorOpen && selectedEvent && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/50 p-4" onClick={() => setSupervisorOpen(false)}>
-          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="pc-modal w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-2xl" data-theme={workspaceTheme} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-700">Apoio operacional</div>

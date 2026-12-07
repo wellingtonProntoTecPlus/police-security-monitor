@@ -58,4 +58,11 @@ describe("painéis operacionais do tratamento", () => {
     expect(dashboardSource).toContain("if (!INTELBRAS_PHYSICAL_COMMAND_ENABLED)");
     expect(dashboardSource).not.toContain("A tela oferece apenas a ação contextual e nenhuma tentativa desconectada será enviada depois.");
   });
+
+  it("distingue cadastro incompleto de protocolo específico ausente", () => {
+    expect(dashboardSource).toContain("const criticalRegistrationMissing");
+    expect(dashboardSource).toContain("Cadastro incompleto: não oriente o cliente sem confirmar os dados");
+    expect(dashboardSource).toContain("Protocolo específico não cadastrado");
+    expect(dashboardSource).toContain("Zonas, contatos e usuários estão cadastrados.");
+  });
 });
