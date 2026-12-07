@@ -47,6 +47,9 @@ pids
 *.pid.lock
 *.bak
 
+# Uploaded files kept on the VPS (logos, documents and integrations)
+storage/
+
 # Coverage directory used by tools like istanbul
 coverage/
 *.lcov

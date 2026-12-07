@@ -1,8 +1,14 @@
-// Preconfigured storage helpers for Manus WebDev templates
-// Uploads via Forge Server presigned URL to S3 (PUT direct).
-// Downloads return /manus-storage/{key} paths served via 307 redirect.
+// Storage helpers for uploaded files (logos, documents and integrations).
+// When Forge/S3 is configured, uploads go to the external bucket and downloads
+// are redirected by the /manus-storage proxy. On a VPS without Forge/S3, files
+// are stored on the local disk (storage/ by default) and served by the same
+// /manus-storage URL, keeping the public URLs stable across environments.
 
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { ENV } from "./_core/env";
+
+const DEFAULT_LOCAL_STORAGE_DIR = path.resolve(process.cwd(), "storage");
 
 function getForgeConfig() {
   const forgeUrl = ENV.forgeApiUrl;
@@ -17,6 +23,10 @@ function getForgeConfig() {
   return { forgeUrl: forgeUrl.replace(/\/+$/, ""), forgeKey };
 }
 
+function hasForgeStorage() {
+  return Boolean(ENV.forgeApiUrl && ENV.forgeApiKey);
+}
+
 function normalizeKey(relKey: string): string {
   return relKey.replace(/^\/+/, "");
 }
@@ -28,13 +38,61 @@ function appendHashSuffix(relKey: string): string {
   return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;
 }
 
+export function getLocalStorageDir(): string {
+  const configured = process.env.LOCAL_STORAGE_DIR?.trim();
+  return configured ? path.resolve(configured) : DEFAULT_LOCAL_STORAGE_DIR;
+}
+
+/**
+ * Resolve a storage key to an absolute path inside the local storage root.
+ * Rejects absolute keys, empty keys, null bytes and any ".." segment so a
+ * crafted /manus-storage URL cannot read or overwrite files outside storage/.
+ */
+export function resolveLocalStoragePath(relKey: string): string {
+  const key = normalizeKey(relKey);
+  if (!key || key.includes("\0")) {
+    throw new Error("Chave de armazenamento inválida.");
+  }
+
+  const segments = key.split(/[\\/]+/);
+  if (segments.some((segment) => segment === "..")) {
+    throw new Error("Chave de armazenamento inválida.");
+  }
+
+  const baseDir = getLocalStorageDir();
+  const target = path.resolve(baseDir, key);
+  if (target !== baseDir && !target.startsWith(baseDir + path.sep)) {
+    throw new Error("Chave de armazenamento inválida.");
+  }
+  return target;
+}
+
+async function storagePutLocal(
+  key: string,
+  data: Buffer | Uint8Array | string,
+): Promise<{ key: string; url: string }> {
+  const target = resolveLocalStoragePath(key);
+  await mkdir(path.dirname(target), { recursive: true });
+  const buffer = typeof data === "string" ? Buffer.from(data, "utf8") : Buffer.from(data);
+  await writeFile(target, buffer);
+  return { key, url: `/manus-storage/${key}` };
+}
+
 export async function storagePut(
   relKey: string,
   data: Buffer | Uint8Array | string,
   contentType = "application/octet-stream",
 ): Promise<{ key: string; url: string }> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
   const key = appendHashSuffix(normalizeKey(relKey));
+
+  // VPS without Forge/S3: keep the file on disk and serve it through the
+  // existing /manus-storage proxy. The key already contains a random suffix,
+  // so replacing a logo never reuses an old cached URL.
+  if (!hasForgeStorage()) {
+    return storagePutLocal(key, data);
+  }
+
+  const { forgeUrl, forgeKey } = getForgeConfig();
 
   // 1. Get presigned PUT URL from Forge
   const presignUrl = new URL("v1/storage/presign/put", forgeUrl + "/");
@@ -77,8 +135,15 @@ export async function storageGet(relKey: string): Promise<{ key: string; url: st
 }
 
 export async function storageGetSignedUrl(relKey: string): Promise<string> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
   const key = normalizeKey(relKey);
+
+  // Local storage has no signed URLs; the file is served by the authenticated
+  // application origin through /manus-storage.
+  if (!hasForgeStorage()) {
+    return `/manus-storage/${key}`;
+  }
+
+  const { forgeUrl, forgeKey } = getForgeConfig();
 
   const getUrl = new URL("v1/storage/presign/get", forgeUrl + "/");
   getUrl.searchParams.set("path", key);
