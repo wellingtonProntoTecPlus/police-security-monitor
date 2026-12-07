@@ -5,6 +5,7 @@
 // /manus-storage URL, keeping the public URLs stable across environments.
 
 import { mkdir, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { ENV } from "./_core/env";
 
@@ -32,7 +33,10 @@ function normalizeKey(relKey: string): string {
 }
 
 function appendHashSuffix(relKey: string): string {
-  const hash = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  // Use o módulo nativo do Node em vez do `crypto` global: em algumas versões
+  // de runtime da VPS o global existe, mas não expõe `randomUUID`, o que
+  // quebrava qualquer upload (inclusive a foto do atendente).
+  const hash = randomUUID().replace(/-/g, "").slice(0, 8);
   const lastDot = relKey.lastIndexOf(".");
   if (lastDot === -1) return `${relKey}_${hash}`;
   return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;

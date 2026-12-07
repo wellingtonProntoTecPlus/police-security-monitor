@@ -16,6 +16,7 @@ beforeEach(async () => {
 afterEach(async () => {
   if (tempDir) await rm(tempDir, { recursive: true, force: true });
   delete process.env.LOCAL_STORAGE_DIR;
+  vi.unstubAllGlobals();
 });
 
 describe("storage local", () => {
@@ -38,5 +39,14 @@ describe("storage local", () => {
     expect(() => resolveLocalStoragePath("../fora.png")).toThrow("Chave de armazenamento inválida");
     expect(() => resolveLocalStoragePath("company/../../fora.png")).toThrow("Chave de armazenamento inválida");
     expect(() => resolveLocalStoragePath("")).toThrow("Chave de armazenamento inválida");
+  });
+
+  it("grava a foto mesmo quando o crypto global não tem randomUUID", async () => {
+    vi.stubGlobal("crypto", {});
+    const { storagePut } = await import("./storage");
+
+    const result = await storagePut("user-avatars/1/avatar.webp", Buffer.from("foto"), "image/webp");
+
+    expect(result.key).toMatch(/^user-avatars\/1\/avatar_[a-f0-9]{8}\.webp$/);
   });
 });
