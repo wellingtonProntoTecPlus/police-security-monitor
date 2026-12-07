@@ -209,6 +209,15 @@ function DashboardLayoutContent({
   const uploadOwnAvatarMut = trpc.auth.uploadAvatar.useMutation();
   const removeOwnAvatarMut = trpc.auth.removeAvatar.useMutation();
   const isOperational = Boolean(user && ["admin", "supervisor", "operator"].includes(user.role));
+
+  useEffect(() => {
+    const openHandoffMessage = () => {
+      if (isOperational) setMessageDialogOpen(true);
+    };
+    window.addEventListener("policecentral:open-handoff-message", openHandoffMessage);
+    return () => window.removeEventListener("policecentral:open-handoff-message", openHandoffMessage);
+  }, [isOperational]);
+
   const needsScheduleCheck = user?.role === "operator";
   const scheduleDecision = trpc.operatorShift.loginScheduleDecision.useQuery(undefined, { enabled: needsScheduleCheck, retry: false, refetchOnWindowFocus: true });
   const scheduleConfirmed = !needsScheduleCheck || Boolean(scheduleDecision.data && !scheduleDecision.data.required && !scheduleDecision.isError);

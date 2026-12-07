@@ -18,7 +18,7 @@ import {
   LogOut, Volume2, VolumeX, CarFront, Headphones, CalendarClock, History,
   Building2, Radio, Clock3, ChevronDown, Menu, ClipboardCopy, Check,
   AlertCircle, PhoneOff, UserX, FileWarning, RefreshCw, ShieldCheck,
-  MessageCircle, ExternalLink, Moon, Sun, Info,
+  MessageCircle, MessageSquare, ListChecks, ExternalLink, Moon, Sun, Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1404,6 +1404,31 @@ export default function Dashboard() {
     || (selectedRemoteBrand === "VETTI"
       ? selectedArmDisarmState === "armed" ? "disarm" : selectedArmDisarmState === "disarmed" ? "arm" : undefined
       : undefined);
+  const selectedSameClientCount = selectedEvent ? countSameClient(selectedEvent) : 0;
+  const commandBlockedReason = !canOperateSelected
+    ? "Abra e assuma o atendimento para enviar comandos."
+    : !selectedRemoteBrand
+      ? "A central não possui marca homologada para comando remoto."
+      : noTreatmentZones
+        ? "Cadastre pelo menos uma zona antes de armar ou desarmar."
+        : zoneMissing
+          ? "A zona do evento não está cadastrada; corrija o cadastro antes do comando."
+          : "";
+  const compatecArmBlockedReason = selectedRemoteBrand === "COMPATEC" && selectedCompatecAction !== "arm"
+    ? "O Arme Compatec exige estado Desarmado confirmado pela central."
+    : "";
+  const compatecDisarmBlockedReason = selectedRemoteBrand === "COMPATEC" && selectedCompatecAction !== "disarm"
+    ? "O Desarme Compatec exige estado Armado confirmado pela central."
+    : "";
+  const commandBlockedShortReason = !canOperateSelected
+    ? "Assuma o atendimento"
+    : !selectedRemoteBrand
+      ? "Sem marca homologada"
+      : noTreatmentZones
+        ? "Sem zona cadastrada"
+        : zoneMissing
+          ? "Zona não cadastrada"
+          : "";
   const zoneDisplay = eventZone
     ? `Zona ${String(eventZone.zoneNumber).padStart(3, "0")} · ${eventZone.name}`
     : eventZoneNumber
@@ -1481,6 +1506,46 @@ export default function Dashboard() {
     setObservationUntil(dateTimeLocalValue(new Date(Date.now() + 30 * 60_000)));
     setObservationNotes("");
     setObservationOpen(true);
+  }
+
+  function openQuickArm() {
+    if (!selectedEvent || commandBlockedReason) {
+      toast.error(commandBlockedReason || "Selecione uma ocorrência para armar a central.");
+      return;
+    }
+    if (selectedRemoteBrand === "COMPATEC") {
+      if (compatecArmBlockedReason) {
+        toast.error(compatecArmBlockedReason);
+        return;
+      }
+      submitCompatecArmQuick();
+      return;
+    }
+    if (selectedRemoteBrand === "INTELBRAS" || selectedRemoteBrand === "VETTI") {
+      openRemoteCommand("arm");
+      return;
+    }
+    toast.info("O Arme remoto ainda não está homologado para esta marca.");
+  }
+
+  function openQuickDisarm() {
+    if (!selectedEvent || commandBlockedReason) {
+      toast.error(commandBlockedReason || "Selecione uma ocorrência para desarmar a central.");
+      return;
+    }
+    if (selectedRemoteBrand === "COMPATEC") {
+      if (compatecDisarmBlockedReason) {
+        toast.error(compatecDisarmBlockedReason);
+        return;
+      }
+      submitCompatecBenchDisarmQuick();
+      return;
+    }
+    if (selectedRemoteBrand === "INTELBRAS" || selectedRemoteBrand === "VETTI") {
+      openRemoteCommand("disarm");
+      return;
+    }
+    toast.info("O Desarme remoto ainda não está homologado para esta marca.");
   }
 
   async function confirmObservation() {
@@ -1970,6 +2035,8 @@ export default function Dashboard() {
         if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) { const detail = result.message || "Confira o resultado do comando na central."; toast.error(detail.includes("nova tentativa") ? detail : `${detail} Você já pode solicitar novamente.`); }
         else toast.success(result.status === "sent" ? "Comando de Arme total enviado. Aguarde a confirmação da central." : result.message || "Arme aguardando conexão.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+        void utils.dashboard.armDisarmStatus.invalidate();
+        setRemoteCommandOpen(false);
       }, onError: (error) => toast.error(error.message),
     });
   }
@@ -1987,8 +2054,15 @@ export default function Dashboard() {
     }, {
       onSuccess: (result) => {
         addLog("Desarme físico registrado para a central Compatec.");
-        toast.success(result.status === "sent" ? "Comando de Desarme enviado. Aguarde a confirmação da central." : result.message || "Desarme aguardando a conexão da central.");
+        if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) {
+          const detail = result.message || "Confira o resultado do comando na central.";
+          toast.error(detail.includes("nova tentativa") ? detail : `${detail} Você já pode solicitar novamente.`);
+        } else {
+          toast.success(result.status === "sent" ? "Comando de Desarme enviado. Aguarde a confirmação da central." : result.message || "Desarme aguardando a conexão da central.");
+        }
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+        void utils.dashboard.armDisarmStatus.invalidate();
+        setRemoteCommandOpen(false);
       },
       onError: (error) => toast.error(error.message),
     });
@@ -2014,6 +2088,7 @@ export default function Dashboard() {
         addLog("Desarme físico MicroBus confirmado pelo operador.");
         toast.success(result.status === "sent" ? "DESARME enviado para a Compatec. Aguarde a confirmação da central." : result.message || "Desarme registrado e aguardando a conexão autenticada da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+        void utils.dashboard.armDisarmStatus.invalidate();
       },
       onError: (error) => toast.error(error.message),
     });
@@ -2024,8 +2099,37 @@ export default function Dashboard() {
     if (!selectedEvent?.alarmSystemId || !selectedCompatecDisarmEnabled || selectedArmDisarmState !== "disarmed") {
       toast.error("O Arme físico exige uma central Compatec ativa e com estado desarmado confirmado."); return;
     }
-    openStandaloneCommandRequest({ ...selectedSystem, alarmSystemId: selectedEvent.alarmSystemId,
-      incidentId: selectedEvent.incidentId, clientName: selectedEvent.clientName }, "arm");
+    const physicalIdentifier = selectedSystem?.macAddress || selectedSystem?.serialNumber || selectedSystem?.imeiGprs || selectedSystem?.isepId;
+    if (!physicalIdentifier || !selectedSystem?.receiverPort) {
+      toast.error("Arme bloqueado: confirme no cadastro a identidade física da central e a porta do receptor.");
+      return;
+    }
+    const authorizationBasis: CompatecArmAuthorizationBasis = "customer_request";
+    const reason = getCompatecArmAuditReason(authorizationBasis);
+    const confirmed = window.confirm(
+      `CONFIRMAR ARME FÍSICO?\n\nConta ${selectedEvent.account} · ${selectedEvent.systemModel}\nCentral ${selectedSystem?.model || selectedEvent.systemModel}\nBase autorizadora: ${reason}\n\nEsta ação enviará o Arme total para a central Compatec. O operador autenticado será registrado automaticamente.`,
+    );
+    if (!confirmed) return;
+    armCompatecAllMut.mutate({
+      alarmSystemId: selectedEvent.alarmSystemId,
+      incidentId: selectedEvent.incidentId,
+      authorizationBasis,
+    }, {
+      onSuccess: (result) => {
+        addLog("Arme físico MicroBus confirmado pelo operador.");
+        if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) {
+          const detail = result.message || "Confira o resultado do comando na central.";
+          toast.error(detail.includes("nova tentativa") ? detail : `${detail} Você já pode solicitar novamente.`);
+        } else {
+          toast.success(result.status === "sent"
+            ? "ARME enviado para a Compatec. Aguarde a confirmação da central."
+            : result.message || "Arme registrado e aguardando a conexão autenticada da central.");
+        }
+        void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+        void utils.dashboard.armDisarmStatus.invalidate();
+      },
+      onError: (error) => toast.error(error.message),
+    });
   }
   function openStandaloneCommandRequest(item: any, commandType: "arm" | "disarm") {
     if (!isStandalonePhysicalCommandSupported(item?.brand)) {
@@ -2224,9 +2328,9 @@ export default function Dashboard() {
           </div>
           <div className="pc-occ-meta">
             <span className={`pc-priority ${selectedEvent.priority === "critical" ? "new" : selectedEvent.priority === "high" ? "high" : selectedEvent.priority === "low" ? "low" : "medium"}`}>{selectedPriority.label}</span>
-            <span>Parceira responsável: <strong>{selectedPartner?.name || "Sem empresa parceira vinculada"}</strong></span>
-            {selectedEvent.incidentOperatorName && <span>Responsável pelo atendimento: <strong>{selectedEvent.incidentOperatorName}</strong></span>}
-            <span>Recebido em <strong>{eventTimeLabel}</strong></span>
+            <span>Parceira: <strong>{selectedPartner?.name || "Sem empresa parceira vinculada"}</strong></span>
+            {selectedEvent.incidentOperatorName && <span>Atendente: <strong>{selectedEvent.incidentOperatorName}</strong></span>}
+            <span>Recebido: <strong>{eventTimeLabel}</strong></span>
             {selectedEvent.parentIncidentId && <span>Registro independente #{selectedEvent.incidentId} · origem #{selectedEvent.parentIncidentId}</span>}
             {getPanelUserDisplayText(selectedEvent, selectedPanelUser) && <span><strong>{getPanelUserDisplayText(selectedEvent, selectedPanelUser)}</strong></span>}
           </div>
@@ -2234,10 +2338,10 @@ export default function Dashboard() {
         <div className="flex shrink-0 items-center gap-2">
           {selectedEvent.incidentId && (
             <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm hidden sm:inline-flex" aria-label="Consultar últimos eventos do cliente" onClick={() => setTreatmentPanel("events")}>
-              <History className="h-3.5 w-3.5" /> Eventos recentes
+              <History className="h-3.5 w-3.5" /> <span className="hidden xl:inline">Eventos recentes</span><span className="xl:hidden">Eventos</span>
             </button>
           )}
-          <WorkspaceScreenMenu label="Outras telas" className="hidden sm:inline-flex" />
+          <WorkspaceScreenMenu label="Outras telas" compactLabel="Telas" className="hidden sm:inline-flex" />
           <div className="sm:hidden">
             <WorkspaceScreenMenu compact label="Abrir outra tela sem fechar este atendimento" />
           </div>
@@ -2251,6 +2355,56 @@ export default function Dashboard() {
             <X className="h-4 w-4" />
           </button>
         </div>
+      </div>
+
+      <div className="pc-critical-bar" role="toolbar" aria-label="Ações críticas do atendimento">
+        <button type="button" className="pc-critical-action observation" aria-label="Colocar em observação" disabled={!canOperateSelected} onClick={openObservation} title="Colocar em observação; o motivo é obrigatório para o próximo operador">
+          <Eye aria-hidden="true" />
+          <span className="pc-critical-text"><strong>Observação</strong><small>Motivo obrigatório</small></span>
+        </button>
+        <button
+          type="button"
+          className="pc-critical-action bulk"
+          aria-label="Finalizar em massa"
+          disabled={!canOperateSelected || selectedSameClientCount === 0}
+          onClick={() => setBulkFinalizeOpen(true)}
+          title={selectedSameClientCount > 0 ? `Finalizar ${selectedSameClientCount} outra(s) ocorrência(s) deste cliente` : "Não há outras ocorrências deste cliente na fila"}
+        >
+          <ListChecks aria-hidden="true" />
+          <span className="pc-critical-text"><strong>Finalizar em massa</strong><small>{selectedSameClientCount > 0 ? `${selectedSameClientCount} outra(s) deste cliente` : "Nenhuma outra deste cliente"}</small></span>
+        </button>
+        <button
+          type="button"
+          className="pc-critical-action arm"
+          aria-label="Armar central"
+          disabled={!canOperateSelected || Boolean(commandBlockedReason) || Boolean(compatecArmBlockedReason)}
+          onClick={openQuickArm}
+          title={[commandBlockedReason, compatecArmBlockedReason].filter(Boolean).join(" ") || `Armar central ${selectedRemoteBrand || ""}`.trim()}
+        >
+          <Shield aria-hidden="true" />
+          <span className="pc-critical-text"><strong>ARMAR</strong><small>{commandBlockedShortReason || (compatecArmBlockedReason ? "Estado não confirmado" : selectedRemoteBrand || "Sem marca homologada")}</small></span>
+        </button>
+        <button
+          type="button"
+          className="pc-critical-action disarm"
+          aria-label="Desarmar central"
+          disabled={!canOperateSelected || Boolean(commandBlockedReason) || Boolean(compatecDisarmBlockedReason)}
+          onClick={openQuickDisarm}
+          title={[commandBlockedReason, compatecDisarmBlockedReason].filter(Boolean).join(" ") || `Desarmar central ${selectedRemoteBrand || ""}`.trim()}
+        >
+          <Shield aria-hidden="true" />
+          <span className="pc-critical-text"><strong>DESARMAR</strong><small>{commandBlockedShortReason || (compatecDisarmBlockedReason ? "Estado não confirmado" : selectedRemoteBrand || "Sem marca homologada")}</small></span>
+        </button>
+        <button
+          type="button"
+          className="pc-critical-action message"
+          aria-label="Enviar mensagem de passagem"
+          onClick={() => window.dispatchEvent(new Event("policecentral:open-handoff-message"))}
+          title="Enviar mensagem para o próximo operador, um operador específico ou um grupo"
+        >
+          <MessageSquare aria-hidden="true" />
+          <span className="pc-critical-text"><strong>Mensagem</strong><small>Passagem de turno</small></span>
+        </button>
       </div>
 
       <div className="pc-occ-scroll">
@@ -2278,13 +2432,13 @@ export default function Dashboard() {
                   <>
                     {eventTranslationMissing && <>O evento <strong>{selectedEvent.qualifier}{selectedEvent.eventCode}</strong> não tem tradução cadastrada. </>}
                     {noTreatmentZones
-                      ? "Este cliente não tem zonas cadastradas, então o local do disparo não pode ser identificado. "
+                      ? "Sem zonas cadastradas, o local do disparo não pode ser identificado. "
                       : zoneMissing && eventZoneNumber
                         ? <>A zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não está cadastrada neste sistema. </>
                         : null}
-                    {noTreatmentContacts && "Não há contatos vinculados para confirmar o disparo. "}
-                    {noTreatmentUsers && "Não há usuários de alarme cadastrados. "}
-                    Sem essas informações, não é possível localizar o evento com precisão nem confirmar quem pode autorizar uma ação.
+                    {noTreatmentContacts && "Não há contatos para confirmar o disparo. "}
+                    {noTreatmentUsers && "Não há usuários de alarme para validar quem autoriza. "}
+                    Confirme o cadastro antes de orientar o cliente.
                   </>
                 ) : (
                   <>
@@ -2693,11 +2847,6 @@ export default function Dashboard() {
                       <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => { setFinalizationSearch(""); setSelectedFinalization("open"); }}>
                         <FileText className="h-3.5 w-3.5" /> Finalização Rápida
                       </button>
-                      {selectedEvent.incidentId && countSameClient(selectedEvent) > 0 && (
-                        <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => setBulkFinalizeOpen(true)}>
-                          Finalizar em massa
-                        </button>
-                      )}
                       <button type="button" className="pc-btn pc-btn-green" disabled={!canOperateSelected || createOccurrenceMut.isPending} onClick={() => finalizeEvent(selectedEvent)}>
                         <Check className="h-3.5 w-3.5" /> {createOccurrenceMut.isPending ? "Finalizando..." : "Finalizar"}
                       </button>
@@ -2716,7 +2865,7 @@ export default function Dashboard() {
                         </div>
                       )}
                       {logs.slice(-3).map((log, index) => (
-                        <p key={index} className="rounded bg-slate-50 px-3 py-2 font-mono text-[10px] text-slate-500">{log}</p>
+                        <p key={index} className="rounded bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-600">{log}</p>
                       ))}
                     </div>
                   </details>
@@ -2882,10 +3031,24 @@ export default function Dashboard() {
                   </select>
                 </label> : <label className="block text-sm font-medium text-foreground">Descrição / motivo <Textarea className="mt-1 min-h-24" value={remoteCommandReason} onChange={(event) => setRemoteCommandReason(event.target.value)} placeholder="Ex.: cliente confirmou a solicitação por telefone." /></label>}
                 <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50"><strong>Auditoria automática:</strong> operador, base quando aplicável e resposta da central ficam registrados. Não é necessário digitar solicitante ou descrição para Arme. {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") ? "A central confirma o recebimento, mas o estado final do setor deve ser conferido no painel." : "Os comandos físicos seguem as validações e confirmações do protocolo da central."}</div>
-                {!(selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone")) && <Button className="w-full bg-cyan-600 text-white hover:bg-cyan-700" disabled={simulateRemoteCommandMut.isPending || (selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" ? !remoteCommandArmAuthorizationBasis : remoteCommandReason.trim().length < 5)} onClick={submitRemoteCommandSimulation}>{simulateRemoteCommandMut.isPending ? "Registrando..." : `Confirmar simulação: ${REMOTE_COMMAND_LABELS[remoteCommandType]}`}</Button>}
+                {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "arm" || remoteCommandType === "disarm") ? (
+                  <Button
+                    className={remoteCommandType === "arm" ? "w-full bg-emerald-600 text-white hover:bg-emerald-700" : "w-full bg-red-600 text-white hover:bg-red-700"}
+                    disabled={remoteCommandType === "arm"
+                      ? armCompatecAllMut.isPending || !remoteCommandArmAuthorizationBasis
+                      : disarmBenchAllMut.isPending || remoteCommandReason.trim().length < 5}
+                    onClick={remoteCommandType === "arm" ? submitCompatecBenchArmAll : submitCompatecBenchDisarmAll}
+                  >
+                    {remoteCommandType === "arm"
+                      ? armCompatecAllMut.isPending ? "Enviando Arme..." : "Enviar ARMAR central"
+                      : disarmBenchAllMut.isPending ? "Enviando Desarme..." : "Enviar DESARMAR central"}
+                  </Button>
+                ) : !(selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone")) && (
+                  <Button className="w-full bg-cyan-600 text-white hover:bg-cyan-700" disabled={simulateRemoteCommandMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitRemoteCommandSimulation}>{simulateRemoteCommandMut.isPending ? "Registrando..." : `Confirmar simulação: ${REMOTE_COMMAND_LABELS[remoteCommandType]}`}</Button>
+                )}
                 {selectedRemoteBrand === "COMPATEC" && <p className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50">A configuração de setores fica no painel central desta ocorrência. Ela permite alterar vários setores em uma única solicitação e confirma o recebimento pela central; o estado final deve ser conferido no painel.</p>}
                 {selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" && <div className="rounded-md border border-amber-400/30 bg-amber-400/5 p-3"><label className="block text-sm font-medium text-foreground">Preparação do futuro Arme por partição / Stay<select value={remoteCommandPartition} onChange={(event) => setRemoteCommandPartition(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="1">Partição 1</option><option value="2">Partição 2</option><option value="3">Partição 3</option></select></label><Button type="button" variant="outline" className="mt-2 w-full" disabled>Arme por partição indisponível até homologação Compatec</Button><p className="mt-2 text-xs leading-relaxed text-amber-900 dark:text-amber-100">A Compatec informou que ainda não identifica o estado individual das partições. Os comandos AK4[9–11] são toggle; não serão enviados para evitar armar/desarmar sem saber o estado real.</p></div>}
-                {selectedRemoteBrand === "COMPATEC" && <><Button className="w-full border border-emerald-400/60 bg-emerald-500/15 text-emerald-50 hover:bg-emerald-500/25" disabled={selectedSystem?.brand !== "COMPATEC" || selectedSystem.isActive === false || armCompatecAllMut.isPending || !remoteCommandArmAuthorizationBasis} onClick={submitCompatecBenchArmAll}>{armCompatecAllMut.isPending ? "Enviando Arme..." : "Armar central Compatec (MB=AK4[4])"}</Button><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchStatusQuery}>{queryBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar central de bancada (MB=AK0)"}</Button><Button className="w-full border border-violet-400/50 bg-violet-500/10 text-violet-100 hover:bg-violet-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchSectorsMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchSectorsQuery}>{queryBenchSectorsMut.isPending ? "Consultando setores..." : "Consultar setores da bancada (MB=AK1)"}</Button><Button className="w-full border border-red-400/60 bg-red-500/15 text-red-50 hover:bg-red-500/25" disabled={disarmBenchAllMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchDisarmAll}>{disarmBenchAllMut.isPending ? "Enviando Desarme..." : "Desarmar central Compatec (MB=AK4[12])"}</Button><p className="text-center text-[11px] text-muted-foreground">O Arme só é habilitado após a seleção de uma das bases permitidas; o Desarme conserva o campo de descrição. Inibir/Restaurar Zona utiliza somente AK2→AK1. KA1 informa recebimento, não o estado final.</p></>}
+                {selectedRemoteBrand === "COMPATEC" && <><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchStatusQuery}>{queryBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar central de bancada (MB=AK0)"}</Button><Button className="w-full border border-violet-400/50 bg-violet-500/10 text-violet-100 hover:bg-violet-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchSectorsMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchSectorsQuery}>{queryBenchSectorsMut.isPending ? "Consultando setores..." : "Consultar setores da bancada (MB=AK1)"}</Button><p className="text-center text-[11px] text-muted-foreground">O Arme e o Desarme são enviados pelos botões principais desta tela. As consultas de bancada servem para conferir o estado e os setores da central. Inibir/Restaurar Zona utiliza somente AK2→AK1. KA1 informa recebimento, não o estado final.</p></>}
                 {selectedRemoteBrand === "VETTI" && <><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={queryVettiBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitVettiBenchStatusQuery}>{queryVettiBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar status da central de testes (VSec 0x14)"}</Button><Button className="w-full border border-red-400/60 bg-red-500/15 text-red-50 hover:bg-red-500/25" disabled={disarmVettiBenchMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitVettiBenchDisarm}>{disarmVettiBenchMut.isPending ? "Enviando Desarme..." : "Desarmar central de testes (VSec 0x43)"}</Button><p className="text-center text-[11px] text-muted-foreground">Na bancada Vetti 0336, a consulta `0x14` e o Desarme `0x43` exigem modo de bancada ativo, login remoto, auditoria e resposta da central. Arme, Zona e PGM continuam somente em simulação.</p></>}
                 {selectedRemoteBrand === "INTELBRAS" && <div className="space-y-2">
                   <div role="alert" className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs leading-relaxed text-amber-900 dark:text-amber-100">{INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE} A Senha Master é diferente da senha de configuração/acesso remoto.</div>
@@ -3143,10 +3306,10 @@ export default function Dashboard() {
           <div className="pc-auto-confirmation" aria-live="polite">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
             <span className="shrink-0 font-bold text-emerald-800">Última confirmação automática</span>
-            <span className="truncate text-emerald-900/80">
+            <span className="truncate text-emerald-900">
               {recentAutoFinalizedArmDisarm[0].stateLabel} · Conta {recentAutoFinalizedArmDisarm[0].account} · {recentAutoFinalizedArmDisarm[0].brand} · {recentAutoFinalizedArmDisarm[0].description || `Evento ${recentAutoFinalizedArmDisarm[0].eventCode}`}
             </span>
-            <span className="ml-auto shrink-0 text-emerald-700/80">
+            <span className="ml-auto shrink-0 text-emerald-700">
               {recentAutoFinalizedArmDisarm[0].receivedAt ? new Date(recentAutoFinalizedArmDisarm[0].receivedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""}
             </span>
           </div>
@@ -3209,7 +3372,7 @@ export default function Dashboard() {
                 filteredWaitingGroups.length > 0 ? filteredWaitingGroups.map((group) => (
                   <div key={group.account} className="pc-queue-group">
                     <div className="pc-queue-group-head">
-                      <span className="truncate"><span className="pc-mono text-[9px] tracking-wider text-slate-400">{group.account}</span> · {group.events[0]?.clientName || `Conta ${group.account}`}</span>
+                      <span className="truncate"><span className="pc-mono text-[10px] tracking-wider text-slate-600">{group.account}</span> · {group.events[0]?.clientName || `Conta ${group.account}`}</span>
                       <span className="pc-queue-group-count">{group.events.length}</span>
                     </div>
                     {group.events.map((event, index) => (
@@ -3257,7 +3420,7 @@ export default function Dashboard() {
                   <button type="button" className="pc-btn pc-btn-primary" onClick={() => setQueueOpen(true)}>
                     <Menu className="h-3.5 w-3.5" /> Abrir fila de ocorrências
                   </button>
-                  <p className="mt-4 text-[10px] text-slate-400">Dica: use a busca no topo para localizar por conta, cliente ou código do evento.</p>
+                  <p className="mt-4 text-xs font-medium text-slate-600">Dica: use a busca no topo para localizar por conta, cliente ou código do evento.</p>
                 </div>
               </div>
             )}
@@ -3269,11 +3432,24 @@ export default function Dashboard() {
             <span>{connected ? "Conectado em tempo real" : "Reconectando ao servidor..."}</span>
           </span>
           <span className="pc-statusbar-updated">Atualização automática</span>
-          <div className="pc-statusbar-keys" aria-label="Atalhos de teclado">
-            <span><kbd>F2</kbd> Atender</span>
-            <span><kbd>F3</kbd> Observar</span>
-            <span><kbd>F4</kbd> Tático</span>
-            <span><kbd>Ctrl+B</kbd> Fila</span>
+          <div className="pc-statusbar-right">
+            <button
+              type="button"
+              className="pc-statusbar-action"
+              onClick={() => window.dispatchEvent(new Event("policecentral:open-handoff-message"))}
+              title="Enviar mensagem para o próximo operador, um operador específico ou um grupo"
+              aria-label="Mensagem de passagem"
+            >
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="pc-statusbar-action-full">Mensagem de passagem</span>
+              <span className="pc-statusbar-action-short">Mensagem</span>
+            </button>
+            <div className="pc-statusbar-keys" aria-label="Atalhos de teclado">
+              <span><kbd>F2</kbd> Atender</span>
+              <span><kbd>F3</kbd> Observar</span>
+              <span><kbd>F4</kbd> Tático</span>
+              <span><kbd>Ctrl+B</kbd> Fila</span>
+            </div>
           </div>
         </footer>
       </div>
@@ -3293,13 +3469,22 @@ export default function Dashboard() {
               Data e hora para retornar ao atendimento
               <input type="datetime-local" value={observationUntil} onChange={(event) => setObservationUntil(event.target.value)} className="mt-1 w-full h-9 rounded border border-border bg-background px-2 text-sm text-foreground" />
             </label>
-            <label className="block text-xs font-medium text-muted-foreground mt-3">
-              Observação para o operador
-              <textarea value={observationNotes} onChange={(event) => setObservationNotes(event.target.value)} placeholder="Ex.: Falta de energia; acompanhar por 30 minutos." className="mt-1 min-h-[88px] w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" />
+            <label className="block text-sm font-semibold text-foreground mt-3">
+              Motivo/observação para o próximo operador <span className="text-red-600">*</span>
+              <textarea
+                value={observationNotes}
+                onChange={(event) => setObservationNotes(event.target.value)}
+                placeholder="Ex.: Falta de energia; acompanhar por 30 minutos. O próximo operador verá este motivo."
+                aria-required="true"
+                className="mt-1 min-h-[96px] w-full rounded border border-border bg-background px-3 py-2 text-sm text-foreground"
+              />
             </label>
+            <p className={`mt-1 text-xs ${observationNotes.trim().length >= 5 ? "text-emerald-700" : "text-red-700"}`}>
+              Obrigatório: mínimo de 5 caracteres. Este motivo fica visível para quem assumir a ocorrência.
+            </p>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="outline" onClick={() => setObservationOpen(false)}>Cancelar</Button>
-              <Button className="bg-purple-600 hover:bg-purple-700" disabled={!canOperateSelected || observeIncidentMut.isPending} onClick={() => void confirmObservation()}>{observeIncidentMut.isPending ? "Salvando..." : "Confirmar observação"}</Button>
+              <Button className="bg-purple-600 hover:bg-purple-700 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed disabled:opacity-100" disabled={!canOperateSelected || observationNotes.trim().length < 5 || observeIncidentMut.isPending} onClick={() => void confirmObservation()}>{observeIncidentMut.isPending ? "Salvando..." : "Confirmar observação"}</Button>
             </div>
           </div>
         </div>
@@ -3334,7 +3519,7 @@ export default function Dashboard() {
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-700">Apoio operacional</div>
                 <h3 className="mt-1 text-lg font-bold text-slate-900">Falar com supervisor</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">Use este resumo para passar o caso ao supervisor sem esquecer nenhuma pendência do cadastro.</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">Use este resumo para passar o caso ao supervisor sem esquecer nenhuma pendência do cadastro.</p>
               </div>
               <button type="button" className="pc-icon-btn" onClick={() => setSupervisorOpen(false)} aria-label="Fechar apoio ao supervisor"><X className="h-4 w-4" /></button>
             </div>

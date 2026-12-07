@@ -91,7 +91,7 @@ function downloadBlob(blob: Blob, fileName: string) {
 function Field({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
   const text = typeof value === "string" ? value : undefined;
   return <div className="min-w-0">
-    <dt className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dt className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</dt>
     <dd className={`truncate text-sm text-foreground ${mono ? "font-mono" : ""}`} title={text}>{value || "-"}</dd>
   </div>;
 }
@@ -237,7 +237,7 @@ function ClientBlock({ client, includePasswords, open, onToggle }: { client: Cli
       {client.systems.length ? client.systems.map((system) => <PanelBlock key={system.id} system={system} includePasswords={includePasswords} />) : <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
         {client.inactiveSystemsCount ? `Nenhuma central ativa (${client.inactiveSystemsCount} central(is) inativa(s) fora do relatório).` : "Nenhuma central de alarme cadastrada para este cliente."}
       </p>}
-      {client.inactiveSystemsCount && client.systems.length ? <p className="text-[11px] text-muted-foreground">+ {client.inactiveSystemsCount} central(is) inativa(s) não exibida(s).</p> : null}
+      {client.inactiveSystemsCount && client.systems.length ? <p className="text-xs text-muted-foreground">+ {client.inactiveSystemsCount} central(is) inativa(s) não exibida(s).</p> : null}
 
       {client.procedures.length ? <div className="space-y-2">
         <SectionTitle>Providências ({client.procedures.length})</SectionTitle>
@@ -257,7 +257,7 @@ function ClientBlock({ client, includePasswords, open, onToggle }: { client: Cli
 
 function SummaryCard({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
   return <div className="rounded-lg border border-border bg-card px-3 py-2.5">
-    <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+    <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
     <p className="text-xl font-bold text-foreground">{value}</p>
     {hint ? <p className="text-[10px] text-muted-foreground">{hint}</p> : null}
   </div>;
@@ -424,7 +424,7 @@ export function ClientPartnerReportView({ embedded = false }: { embedded?: boole
             </div>
             <div className="flex flex-col justify-end gap-2">
               <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
-                <div><p className="text-sm font-medium">Clientes inativos</p><p className="text-[11px] text-muted-foreground">Incluir cadastros desativados</p></div>
+                <div><p className="text-sm font-medium">Clientes inativos</p><p className="text-xs text-muted-foreground">Incluir cadastros desativados</p></div>
                 <Switch checked={includeInactiveClients} onCheckedChange={setIncludeInactiveClients} aria-label="Incluir clientes inativos" />
               </div>
             </div>
@@ -432,7 +432,7 @@ export function ClientPartnerReportView({ embedded = false }: { embedded?: boole
               <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
                 <div>
                   <p className="text-sm font-medium">Senhas e códigos</p>
-                  <p className="text-[11px] text-muted-foreground">{canSeePasswords ? "Senha, contra-senha e coação" : "Restrito a admin, supervisor e parceira"}</p>
+                  <p className="text-xs text-muted-foreground">{canSeePasswords ? "Senha, contra-senha e coação" : "Restrito a admin, supervisor e parceira"}</p>
                 </div>
                 <Switch checked={includePasswords} onCheckedChange={setIncludePasswords} disabled={!canSeePasswords} aria-label="Incluir senhas e códigos" />
               </div>
@@ -451,7 +451,7 @@ export function ClientPartnerReportView({ embedded = false }: { embedded?: boole
             </Button>
             <Button variant="outline" onClick={() => setEmailOpen(true)} disabled={!report || !report.totals.clients}><Mail className="mr-2 h-4 w-4" /> Enviar por e-mail</Button>
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Filtros aplicados: {reportPartnerName || "todas as parceiras"} · {statusLabel} · {COMPLETENESS_LABEL[applied.completeness]} · {applied.includeInactiveClients ? "clientes inativos incluídos" : "somente clientes ativos"} · {applied.includePasswords ? "senhas exibidas" : "senhas ocultas"}.
             {applied.includePasswords ? " O arquivo com senhas deve ser guardado com acesso restrito." : ""}
           </p>

@@ -137,7 +137,7 @@ function ReportTableBlock({ report, isLoading, error, onRetry }: { report?: Repo
   return <>
     {report.summary.length ? <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
       {report.summary.map((item) => <div key={item.label} className="rounded-lg border border-border bg-card px-3 py-2.5">
-        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{item.label}</p>
+        <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{item.label}</p>
         <p className="text-xl font-bold text-foreground">{item.value}</p>
       </div>)}
     </div> : null}
@@ -312,14 +312,14 @@ function ReportFilters({
 
         {kind === "systems" ? <div className="flex items-end">
           <div className="flex w-full items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
-            <div><p className="text-sm font-medium">Comando remoto homologado</p><p className="text-[11px] text-muted-foreground">Somente marcas homologadas</p></div>
+            <div><p className="text-sm font-medium">Comando remoto homologado</p><p className="text-xs text-muted-foreground">Somente marcas homologadas</p></div>
             <Switch checked={filters.remoteCommandOnly} onCheckedChange={(checked) => patch({ remoteCommandOnly: checked })} />
           </div>
         </div> : null}
 
         {kind === "partners" || kind === "systems" ? <div className="flex items-end">
           <div className="flex w-full items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
-            <div><p className="text-sm font-medium">Incluir inativos</p><p className="text-[11px] text-muted-foreground">Cadastros desativados</p></div>
+            <div><p className="text-sm font-medium">Incluir inativos</p><p className="text-xs text-muted-foreground">Cadastros desativados</p></div>
             <Switch checked={filters.includeInactive} onCheckedChange={(checked) => patch({ includeInactive: checked })} />
           </div>
         </div> : null}

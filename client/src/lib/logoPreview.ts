@@ -14,3 +14,11 @@ export const LOGO_CHECKERBOARD_STYLE: CSSProperties = {
   backgroundSize: "12px 12px",
   backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
 };
+
+/**
+ * Fundo sólido do card exibido nas listas: evita o quadriculado em volta da arte.
+ * É sempre claro para que logos escuras e claras continuem visíveis nos dois temas.
+ */
+export const LOGO_DISPLAY_STYLE: CSSProperties = {
+  backgroundColor: "#f8fafc",
+};

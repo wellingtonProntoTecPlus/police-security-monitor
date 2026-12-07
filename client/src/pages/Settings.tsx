@@ -168,7 +168,7 @@ export default function Settings() {
               <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 md:col-span-2">
                 <div>
                   <p className="text-sm font-medium">Conexão segura</p>
-                  <p className="text-[11px] text-muted-foreground">Marque para SSL na porta 465. No Gmail com porta 587, deixe desmarcado.</p>
+                  <p className="text-xs text-muted-foreground">Marque para SSL na porta 465. No Gmail com porta 587, deixe desmarcado.</p>
                 </div>
                 <Switch checked={form.secure} onCheckedChange={(checked) => patch({ secure: checked })} aria-label="Conexão segura" />
               </div>

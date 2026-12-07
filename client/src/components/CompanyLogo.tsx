@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Building2 } from "lucide-react";
-import { LOGO_CHECKERBOARD_STYLE } from "@/lib/logoPreview";
+import { LOGO_DISPLAY_STYLE } from "@/lib/logoPreview";
 
 type CompanyLogoProps = {
   src?: string | null;
@@ -13,8 +13,8 @@ type CompanyLogoProps = {
 export default function CompanyLogo({
   src,
   alt,
-  className = "h-14 w-14",
-  iconClassName = "h-5 w-5",
+  className = "h-16 w-16",
+  iconClassName = "h-6 w-6",
   onErrorChange,
 }: CompanyLogoProps) {
   const [failed, setFailed] = useState(false);
@@ -23,7 +23,7 @@ export default function CompanyLogo({
     setFailed(false);
   }, [src]);
 
-  const baseClassName = `flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border p-1 ${className}`;
+  const baseClassName = `flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border p-0.5 ${className}`;
 
   if (!src || failed) {
     return (
@@ -37,7 +37,7 @@ export default function CompanyLogo({
   }
 
   return (
-    <div className={baseClassName} style={LOGO_CHECKERBOARD_STYLE}>
+    <div className={baseClassName} style={LOGO_DISPLAY_STYLE}>
       <img
         src={src}
         alt={alt}

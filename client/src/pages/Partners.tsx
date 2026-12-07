@@ -301,8 +301,8 @@ export default function Partners() {
 
         <div className="grid grid-cols-12 gap-6">
           <div className="col-span-8">
-            <div className="bg-card border border-border rounded-lg overflow-hidden">
-              <div className="grid grid-cols-[64px_minmax(140px,1fr)_140px_112px_112px_80px_96px] gap-3 px-6 py-3 bg-secondary/50 border-b border-border text-xs font-bold text-muted-foreground uppercase">
+            <div className="bg-card border border-border rounded-lg overflow-x-auto">
+              <div className="grid min-w-[760px] grid-cols-[72px_minmax(144px,1fr)_124px_104px_112px_56px_88px] gap-1.5 px-3 py-3 bg-secondary/50 border-b border-border text-[13px] font-bold text-muted-foreground uppercase">
                 <span>Logo</span>
                 <span>Razão Social</span>
                 <span>CNPJ</span>
@@ -315,18 +315,18 @@ export default function Partners() {
                 <div className="text-center py-12 text-muted-foreground">Nenhuma empresa parceira encontrada</div>
               ) : (
                 filteredPartners.map((partner: any) => (
-                  <div key={partner.id} onClick={() => setSelectedPartnerId(partner.id)} className={`grid grid-cols-[64px_minmax(140px,1fr)_140px_112px_112px_80px_96px] gap-3 px-6 py-3 border-b border-border/50 hover:bg-secondary/30 transition-colors items-center cursor-pointer ${selectedPartnerId === partner.id ? 'bg-primary/10' : ''}`}>
+                  <div key={partner.id} onClick={() => setSelectedPartnerId(partner.id)} className={`grid min-w-[760px] grid-cols-[72px_minmax(144px,1fr)_124px_104px_112px_56px_88px] gap-1.5 px-3 py-3 border-b border-border/50 hover:bg-secondary/30 transition-colors items-center cursor-pointer ${selectedPartnerId === partner.id ? 'bg-primary/10' : ''}`}>
                     <CompanyLogo src={partner.logoUrl} alt={partner.name} />
                     <div className="min-w-0">
-                      <span className="font-medium text-foreground leading-tight line-clamp-2">{partner.name}</span>
+                      <span className="font-medium text-foreground leading-tight break-words">{partner.name}</span>
                     </div>
-                    <span className="font-mono text-xs text-muted-foreground">{partner.cnpj || "—"}</span>
-                    <span className="text-sm text-muted-foreground">{partner.phone || "—"}</span>
-                    <span className="text-sm text-muted-foreground">{partner.city ? `${partner.city}/${partner.state}` : "—"}</span>
+                    <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">{partner.cnpj || "—"}</span>
+                    <span className="whitespace-nowrap text-sm text-muted-foreground">{partner.phone || "—"}</span>
+                    <span className="whitespace-nowrap text-sm text-muted-foreground">{partner.city ? `${partner.city}/${partner.state}` : "—"}</span>
                     <Badge variant={partner.isActive ? "default" : "destructive"} className="text-xs justify-center">
                     {partner.isActive ? "Ativa" : "Inativa"}
                   </Badge>
-                  <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-0" onClick={(e) => e.stopPropagation()}>
                     <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300" onClick={() => setSelectedPartnerId(partner.id)} title="Selecionar esta parceira para cadastrar Tático Móvel e feriados">
                       <Shield className="h-3.5 w-3.5" />
                     </Button>

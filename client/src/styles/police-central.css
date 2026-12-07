@@ -192,14 +192,14 @@
 }
 
 .pc-login-name {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
 .pc-login-sub {
   margin-top: 2px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.2em;
   color: #93c5fd;
@@ -213,7 +213,7 @@
 }
 
 .pc-login-eyebrow {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -252,7 +252,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: #dbeafe;
 }
 
@@ -269,7 +269,7 @@
   gap: 12px;
   padding-top: 18px;
   border-top: 1px solid rgba(148, 163, 184, 0.18);
-  font-size: 10.5px;
+  font-size: 12px;
   color: #94a3b8;
 }
 
@@ -307,7 +307,7 @@
 
 .pc-login-card > p {
   margin: 9px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--pc-muted);
 }
@@ -322,7 +322,7 @@
   border-radius: 10px;
   background: #fffbeb;
   padding: 12px 13px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.55;
   color: #92400e;
 }
@@ -336,7 +336,7 @@
 .pc-login-field label {
   display: block;
   margin-bottom: 7px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 700;
   color: #334155;
 }
@@ -363,7 +363,7 @@
   border-radius: 9px;
   background: #fff;
   padding: 0 42px 0 40px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--pc-text);
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -411,7 +411,7 @@
   border-radius: 9px;
   background: var(--pc-blue);
   color: #fff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 8px 18px rgba(29, 78, 216, 0.2);
@@ -435,7 +435,7 @@
   margin-top: 22px;
   border-top: 1px solid var(--pc-border);
   padding-top: 16px;
-  font-size: 10.5px;
+  font-size: 12.5px;
   line-height: 1.55;
   color: var(--pc-muted);
 }
@@ -448,7 +448,7 @@
 
 .pc-login-support {
   margin-top: 16px;
-  font-size: 10.5px;
+  font-size: 12.5px;
   color: #5b6b80;
 }
 
@@ -468,7 +468,7 @@
   justify-content: space-between;
   gap: 8px;
   margin-top: 30px;
-  font-size: 9.5px;
+  font-size: 11.5px;
   color: #5b6b80;
 }
 
@@ -3744,4 +3744,540 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 
 .pc-modal[data-theme="dark"] .text-amber-800 {
   color: #fbbf24;
+}
+
+/* ========================================================================== */
+/* Legibilidade operacional — notebook, monitor e tablet                      */
+/* Aumenta os textos que estavam em 8–10 px e preserva a hierarquia visual.    */
+/* ========================================================================== */
+
+.pc-workspace {
+  --pc-muted-2: #3f4f63;
+}
+
+.pc-topbar {
+  min-height: 68px;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 0 10px;
+}
+
+.pc-brand span {
+  font-size: 18px;
+}
+
+.pc-top-search {
+  height: 40px;
+}
+
+.pc-top-search input {
+  font-size: 13px;
+}
+
+.pc-top-actions {
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pc-icon-btn {
+  width: 38px;
+  height: 38px;
+}
+
+.pc-status-trigger {
+  height: 38px;
+  gap: 5px;
+  padding: 0 7px;
+  font-size: 13px;
+}
+
+.pc-status-trigger strong {
+  font-size: 13.5px;
+}
+
+.pc-manual-trigger {
+  height: 38px;
+  padding: 0 9px;
+  font-size: 13px;
+}
+
+.pc-top-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 12px;
+}
+
+.pc-top-user strong {
+  font-size: 13px;
+}
+
+.pc-top-user span {
+  font-size: 11.5px;
+}
+
+.pc-auto-confirmation {
+  min-height: 36px;
+  padding: 0 18px;
+  font-size: 12px;
+}
+
+.pc-statusbar {
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 12.5px;
+}
+
+.pc-statusbar .pc-connection {
+  font-size: 12.5px;
+}
+
+.pc-statusbar-updated {
+  font-size: 12.5px;
+}
+
+.pc-statusbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.pc-statusbar-keys {
+  gap: 12px;
+  margin-left: 0;
+  font-size: 12px;
+}
+
+.pc-statusbar-keys kbd {
+  min-width: 20px;
+  font-size: 11px;
+}
+
+.pc-statusbar-action {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--pc-blue-border);
+  border-radius: 6px;
+  background: var(--pc-blue-soft);
+  padding: 3px 8px;
+  color: var(--pc-blue-strong);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pc-statusbar-action:hover {
+  background: var(--pc-blue-soft-2);
+}
+
+.pc-statusbar-action-short {
+  display: none;
+}
+
+.pc-queue-head h2 {
+  font-size: 18px;
+}
+
+.pc-queue-head p,
+.pc-queue-head small {
+  font-size: 12.5px;
+}
+
+.pc-queue-search {
+  height: 38px;
+}
+
+.pc-queue-search input {
+  font-size: 13.5px;
+}
+
+.pc-queue-tab {
+  padding: 8px 7px;
+  font-size: 12px;
+}
+
+.pc-queue-tab span {
+  font-size: 10.5px;
+}
+
+.pc-queue-group-head span:first-child {
+  font-size: 12px;
+}
+
+.pc-queue-group-count {
+  font-size: 11.5px;
+}
+
+.pc-event-card h3 {
+  font-size: 15.5px;
+}
+
+.pc-event-client {
+  font-size: 14px;
+}
+
+.pc-event-meta {
+  font-size: 12.5px;
+}
+
+.pc-event-footer {
+  font-size: 12px;
+}
+
+.pc-event-date,
+.pc-event-footer .pc-time-ago {
+  font-size: 11.5px;
+}
+
+.pc-code-badge {
+  font-size: 12px;
+}
+
+.pc-priority {
+  font-size: 10.5px;
+}
+
+.pc-event-time {
+  font-size: 11.5px;
+}
+
+.pc-event-footer .pc-badge {
+  gap: 4px;
+  font-size: 10.5px;
+}
+
+.pc-event-footer .pc-badge svg {
+  width: 11px;
+  height: 11px;
+}
+
+.pc-queue-summary {
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.pc-empty-workspace-card h2 {
+  font-size: 20px;
+}
+
+.pc-empty-workspace-card p {
+  font-size: 13.5px;
+  color: var(--pc-text-3);
+}
+
+.pc-empty-stats span {
+  font-size: 12.5px;
+}
+
+.pc-eyebrow {
+  font-size: 12px;
+}
+
+.pc-zone-line {
+  font-size: 13.5px;
+}
+
+.pc-occ-meta {
+  font-size: 12.5px;
+}
+
+.pc-occ-timer small {
+  font-size: 11px;
+}
+
+.pc-warn-tag {
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+.pc-alert-banner h3 {
+  font-size: 15px;
+}
+
+.pc-alert-banner p {
+  font-size: 13.5px;
+}
+
+.pc-alert-banner {
+  padding: 10px 14px;
+}
+
+.pc-action {
+  min-height: 36px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.pc-action kbd {
+  font-size: 10.5px;
+}
+
+.pc-tab {
+  min-height: 42px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.pc-tab span {
+  font-size: 10.5px;
+}
+
+.pc-tab-toolbar {
+  font-size: 13px;
+}
+
+.pc-card-head h2 {
+  font-size: 15px;
+}
+
+.pc-footer-note {
+  font-size: 12.5px;
+}
+
+.pc-footer .pc-btn {
+  font-size: 13px;
+}
+
+.pc-chip {
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+.pc-badge {
+  font-size: 11px;
+}
+
+.pc-occ-header .pc-btn-sm {
+  font-size: 11.5px;
+}
+
+.pc-alert-actions .pc-btn {
+  min-height: 38px;
+  font-size: 12px;
+}
+
+/* Faixa fixa das ações que não podem desaparecer durante o atendimento. */
+.pc-critical-bar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--pc-border);
+  background: var(--pc-surface);
+  padding: 8px 20px;
+}
+
+.pc-critical-action {
+  display: flex;
+  min-height: 50px;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--pc-border);
+  border-radius: 9px;
+  background: var(--pc-surface-2);
+  padding: 6px 10px;
+  color: var(--pc-text-2);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.pc-critical-action:hover:not(:disabled) {
+  border-color: var(--pc-border-2);
+  background: var(--pc-surface-3);
+}
+
+.pc-critical-action:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.pc-critical-action > svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.pc-critical-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pc-critical-text strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.15;
+  font-weight: 800;
+}
+
+.pc-critical-text small {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--pc-muted-2);
+}
+
+.pc-critical-action.observation {
+  border-color: var(--pc-amber-border);
+  background: var(--pc-amber-soft);
+  color: var(--pc-amber-text-strong);
+}
+
+.pc-critical-action.bulk {
+  border-color: var(--pc-blue-border);
+  background: var(--pc-blue-soft);
+  color: var(--pc-blue-strong);
+}
+
+.pc-critical-action.arm {
+  border-color: var(--pc-green-border);
+  background: var(--pc-green-soft);
+  color: var(--pc-green-text);
+}
+
+.pc-critical-action.disarm {
+  border-color: var(--pc-red-border);
+  background: var(--pc-red-soft);
+  color: var(--pc-red-strong);
+}
+
+.pc-critical-action.message {
+  border-color: var(--pc-blue-border);
+  background: var(--pc-blue-soft);
+  color: var(--pc-blue-strong);
+}
+
+@media (max-width: 1400px) {
+  .pc-topbar {
+    min-height: 0;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .pc-top-search {
+    display: none;
+  }
+
+  .pc-queue-search {
+    display: flex;
+  }
+}
+
+@media (min-width: 1200px) and (max-width: 1500px) {
+  .pc-occ-header {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1280px) {
+  .pc-queue {
+    width: 300px;
+    min-width: 300px;
+  }
+}
+
+@media (min-width: 1281px) {
+  .pc-queue {
+    width: 310px;
+    min-width: 310px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .pc-top-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+
+  .pc-critical-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 8px 12px;
+    scrollbar-width: none;
+  }
+
+  .pc-critical-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pc-critical-action {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .pc-statusbar {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .pc-statusbar-updated {
+    display: none;
+  }
+
+  .pc-statusbar-action {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .pc-statusbar-keys {
+    display: none;
+  }
+
+  .pc-statusbar-action-full {
+    display: none;
+  }
+
+  .pc-statusbar-action-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 900px) {
+  .pc-manual-trigger span {
+    display: none;
+  }
+
+  .pc-critical-action > svg {
+    display: none;
+  }
+
+  .pc-critical-text small {
+    display: none;
+  }
+
+  .pc-critical-text strong {
+    white-space: normal;
+    font-size: 12px;
+    line-height: 1.1;
+    text-align: center;
+  }
+}
+
+@media (max-width: 700px) {
+  .pc-statusbar-keys {
+    display: none;
+  }
+
+  .pc-statusbar-action {
+    margin-left: auto;
+  }
+
+  .pc-critical-text small {
+    display: none;
+  }
 }

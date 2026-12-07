@@ -43,7 +43,9 @@ describe("Arme Compatec de bancada", () => {
     expect(dashboardSource).toContain('const actionLabel = commandType === "arm" ? "ARMAR físico Compatec"');
     expect(dashboardSource).toContain("window.confirm(");
     expect(dashboardSource).toContain("armCompatecAllMut.mutate");
-    expect(dashboardSource).toContain("openStandaloneCommandRequest({ ...selectedSystem");
+    expect(dashboardSource).toContain('const authorizationBasis: CompatecArmAuthorizationBasis = "customer_request"');
+    expect(dashboardSource).toContain("Enviar ARMAR central");
+    expect(dashboardSource).toContain("Enviar DESARMAR central");
     expect(dashboardSource).toContain("CompatecZoneConfigurationPanel");
     expect(dashboardSource).not.toContain("selectionIds: selections.map((item) => item.id)");
     expect(dashboardSource).not.toContain("CompatecZoneArmControls");
@@ -52,7 +54,7 @@ describe("Arme Compatec de bancada", () => {
   it("mantém o quadro oficial AK4[4] no fluxo técnico de compatibilidade", () => {
     expect(dashboardSource).toContain("armCompatecAllMut");
     expect(dashboardSource).toContain("submitCompatecBenchArmAll");
-    expect(dashboardSource).toContain("Armar central Compatec (MB=AK4[4])");
+    expect(dashboardSource).toContain("Enviar ARMAR central");
     expect(dashboardSource).toContain('selectedSystem?.brand !== "COMPATEC" || selectedSystem.isActive === false');
   });
 

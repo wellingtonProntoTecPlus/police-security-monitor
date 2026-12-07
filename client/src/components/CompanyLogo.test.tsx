@@ -11,8 +11,8 @@ describe("CompanyLogo", () => {
 
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByTitle("Empresa teste")).toBeTruthy();
-    expect(container.firstElementChild?.className).toContain("h-14");
-    expect(container.firstElementChild?.className).toContain("w-14");
+    expect(container.firstElementChild?.className).toContain("h-16");
+    expect(container.firstElementChild?.className).toContain("w-16");
   });
 
   it("troca a imagem quebrada pelo ícone de reserva", () => {

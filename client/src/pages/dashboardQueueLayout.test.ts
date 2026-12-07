@@ -75,7 +75,7 @@ describe("layout operacional da fila de ocorrências", () => {
 
   it("mostra o responsável e permite assumir a mesma ocorrência em observação", () => {
     expect(source).toContain("incidentOperatorName");
-    expect(source).toContain("Responsável pelo atendimento:");
+    expect(source).toContain("Atendente:");
     expect(source).toContain("isOtherOperatorObservation");
     expect(source).toContain("Assumir atendimento");
     expect(source).not.toContain("Será criado um segundo registro vinculado a esta ocorrência");

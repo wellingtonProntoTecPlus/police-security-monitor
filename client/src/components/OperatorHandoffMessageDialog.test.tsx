@@ -12,6 +12,7 @@ vi.mock("@/lib/trpc", () => {
     operatorShift: {
       recipients: { useQuery: () => ({ data: [{ id: 12, name: "Yasmin" }], error: null }) },
       messageGroups: { useQuery: () => ({ data: [{ id: 7, name: "Operadoras da noite" }], error: null, isLoading: false }) },
+      logoutPreview: { useQuery: () => ({ data: { nextOperators: [{ userId: 21, name: "Rafael", shiftCode: "third" }], availableRecipients: [] }, error: null, isLoading: false }) },
       sendMessage: { useMutation: () => mutation(mocks.directSend) },
       sendGroupMessage: { useMutation: () => mutation(mocks.groupSend) },
     },
@@ -30,11 +31,21 @@ describe("OperatorHandoffMessageDialog", () => {
   it("preserva o envio individual para uma pessoa", async () => {
     const user = userEvent.setup();
     renderDialog();
+    await user.click(screen.getByRole("tab", { name: "Uma pessoa" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Destinatário da mensagem" }), "12");
-    await user.type(screen.getByRole("textbox", { name: "Mensagem" }), "Recado individual suficientemente longo.");
+    await user.type(screen.getByRole("textbox", { name: /Mensagem/ }), "Recado individual suficientemente longo.");
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     expect(mocks.directSend).toHaveBeenCalledWith({ toUserId: 12, message: "Recado individual suficientemente longo." });
     expect(mocks.groupSend).not.toHaveBeenCalled();
+  });
+
+  it("envia para o operador do próximo turno", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Operador do próximo turno" }), "21");
+    await user.type(screen.getByRole("textbox", { name: /Mensagem/ }), "Recado para o operador que assume o próximo turno.");
+    await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(mocks.directSend).toHaveBeenCalledWith({ toUserId: 21, message: "Recado para o operador que assume o próximo turno." });
   });
 
   it("permite selecionar um grupo e envia uma única mensagem ao grupo escolhido", async () => {
@@ -42,7 +53,7 @@ describe("OperatorHandoffMessageDialog", () => {
     renderDialog();
     await user.click(screen.getByRole("tab", { name: "Um grupo" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Grupo destinatário da mensagem" }), "7");
-    await user.type(screen.getByRole("textbox", { name: "Mensagem" }), "Recado para todas as operadoras do turno.");
+    await user.type(screen.getByRole("textbox", { name: /Mensagem/ }), "Recado para todas as operadoras do turno.");
     await user.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     expect(mocks.groupSend).toHaveBeenCalledWith({ groupId: 7, message: "Recado para todas as operadoras do turno." });
     expect(mocks.directSend).not.toHaveBeenCalled();

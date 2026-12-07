@@ -481,7 +481,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     await waitFor(() => expect(openPanelMutation.mutateAsync).toHaveBeenCalledWith({ incidentId: 91, leaseToken: expect.any(String) }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(false));
     expect(screen.getByTestId("active-occurrence-inline")).toBeTruthy();
-    expect(screen.getByText("Responsável pelo atendimento:")).toBeTruthy();
+    expect(screen.getByText("Atendente:")).toBeTruthy();
     expect((screen.getByPlaceholderText("Registro do atendimento, contatos realizados e providências...") as HTMLTextAreaElement).value).toBe("Aguardando retorno");
     expect(standardMutation.mutateAsync).not.toHaveBeenCalled();
     expect(openPanelMutation.mutateAsync.mock.results[0].value).toBeInstanceOf(Promise);
@@ -506,7 +506,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(standardMutation.mutateAsync).not.toHaveBeenCalled();
     expect(standardMutation.mutate).not.toHaveBeenCalled();
     expect((screen.getByPlaceholderText("Registro do atendimento, contatos realizados e providências...") as HTMLTextAreaElement).value).toBe("Retorno pendente");
-    expect(screen.getByText("Responsável pelo atendimento:")).toBeTruthy();
+    expect(screen.getByText("Atendente:")).toBeTruthy();
     if (queueStatus === "maintenance") expect(screen.getByText(/Sistema em manutenção\./)).toBeTruthy();
     if (queueStatus === "tactical") expect(screen.getByLabelText("Atualizar status informado do patrulheiro")).toBeTruthy();
     expect(toast.success).toHaveBeenCalledWith("Atendimento assumido; o status da fila foi preservado.");

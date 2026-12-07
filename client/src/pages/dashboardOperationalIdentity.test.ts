@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.resolve(process.cwd(), "client/src/pages/Das
 describe("Identificação operacional do atendimento", () => {
   it("mostra a empresa parceira no card e no tratamento da ocorrência", () => {
     expect(source).toContain("Parceira: {eventPartner?.name || \"Sem empresa parceira vinculada\"}");
-    expect(source).toContain("Parceira responsável:");
+    expect(source).toContain("Parceira:");
   });
 
   it("mostra o número e o nome cadastrado do usuário da central para E401 e R401", () => {

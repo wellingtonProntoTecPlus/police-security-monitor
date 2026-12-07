@@ -13,12 +13,14 @@ import { cn } from "@/lib/utils";
 type WorkspaceScreenMenuProps = {
   className?: string;
   label?: string;
+  compactLabel?: string;
   compact?: boolean;
 };
 
 export default function WorkspaceScreenMenu({
   className,
   label = "Abrir em nova aba",
+  compactLabel,
   compact = false,
 }: WorkspaceScreenMenuProps) {
   const { user } = useAuth();
@@ -40,7 +42,12 @@ export default function WorkspaceScreenMenu({
           aria-label={label}
         >
           <ExternalLink className="h-3.5 w-3.5" />
-          {!compact && <span>{label}</span>}
+          {!compact && (compactLabel ? (
+            <>
+              <span className="hidden xl:inline">{label}</span>
+              <span className="xl:hidden">{compactLabel}</span>
+            </>
+          ) : <span>{label}</span>)}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="z-[120] max-h-[70vh] w-60 overflow-y-auto">
