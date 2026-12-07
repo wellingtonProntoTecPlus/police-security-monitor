@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LOGO_CHECKERBOARD_STYLE } from "@/lib/logoPreview";
+import { LOGO_DISPLAY_STYLE } from "@/lib/logoPreview";
 import {
   LOGO_MAX_SOURCE_BYTES,
   LOGO_MAX_UPLOAD_BYTES,
@@ -34,10 +34,12 @@ export default function LogoUploadField({
   const [uploading, setUploading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const [legacyLayout, setLegacyLayout] = useState(false);
+  const [imageFit, setImageFit] = useState<"contain" | "cover">("contain");
 
   useEffect(() => {
     setPreviewError(false);
     setLegacyLayout(false);
+    setImageFit("contain");
   }, [value]);
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -78,17 +80,19 @@ export default function LogoUploadField({
       <Label>{title}</Label>
       <div className="mt-1 flex flex-wrap items-center gap-4">
         <div
-          className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border p-2 shadow-sm"
-          style={LOGO_CHECKERBOARD_STYLE}
+          className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border shadow-sm"
+          style={LOGO_DISPLAY_STYLE}
           title="Prévia do card quadrado usado na lista de empresas"
         >
           {value && !previewError ? (
             <img
               src={value}
               alt={title}
-              className="h-full w-full object-contain"
+              className={`h-full w-full ${imageFit === "cover" ? "object-cover" : "object-contain"}`}
               onLoad={(event) => {
                 const image = event.currentTarget;
+                const ratio = image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : 0;
+                setImageFit(ratio >= 0.82 && ratio <= 1.22 ? "cover" : "contain");
                 setLegacyLayout(image.naturalWidth === 640 && image.naturalHeight === 256);
               }}
               onError={() => setPreviewError(true)}
@@ -104,7 +108,7 @@ export default function LogoUploadField({
             {uploading ? "Enviando..." : "Enviar logo"}
           </Button>
           <p className="text-xs text-muted-foreground">PNG, JPG ou WebP · até 8 MB</p>
-          <p className="text-xs text-muted-foreground">Card quadrado: recorte das bordas vazias e ajuste para até 640 × 640 px, sem distorcer a arte.</p>
+          <p className="text-xs text-muted-foreground">A logo é ajustada para ocupar o card quadrado, sem distorcer a arte.</p>
           {value && previewError && (
             <p className="text-xs font-medium text-red-700 dark:text-red-300">
               A logo salva não carregou. Envie o arquivo novamente ou informe outra URL.

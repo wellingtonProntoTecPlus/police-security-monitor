@@ -48,8 +48,6 @@
   --alarm-low: #16a34a;
   --alarm-online: #16a34a;
   --alarm-offline: #dc2626;
-  --logo-preview-bg: #f8fafc;
-  --logo-preview-checker: rgba(51, 65, 85, 0.28);
   color-scheme: light;
 }
 
@@ -92,8 +90,6 @@
   --alarm-low: oklch(0.7 0.15 160);
   --alarm-online: oklch(0.7 0.2 145);
   --alarm-offline: oklch(0.55 0.2 25);
-  --logo-preview-bg: oklch(0.22 0.02 250);
-  --logo-preview-checker: rgba(203, 213, 225, 0.24);
   color-scheme: dark;
 }
 
