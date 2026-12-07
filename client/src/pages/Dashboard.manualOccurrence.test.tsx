@@ -963,7 +963,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(false));
     await act(async () => { await heartbeat.at(-1)!(); });
     expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Observação" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Colocar em observação" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getAllByRole("alert").some(element => element.textContent?.includes("renovação do painel falhou"))).toBe(true);
     await user.click(screen.getByRole("button", { name: "Finalizar" }));
     expect(standardMutation.mutate).not.toHaveBeenCalled();

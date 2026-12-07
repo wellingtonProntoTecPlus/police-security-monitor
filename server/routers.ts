@@ -1647,7 +1647,7 @@ export const appRouter = router({
       }
       const currentState = await db.getLatestArmDisarmStatusForSystem(system.id);
       if (!currentState || currentState.qualifier !== "E" || !isCurrentCompatecStateEventSource(currentState, system)) {
-        throw new TRPCError({ code: "CONFLICT", message: "Comando bloqueado: o estado DESARMADO mais recente precisa vir de evento Compatec da conta, porta e identidade física cadastradas." });
+        throw new TRPCError({ code: "CONFLICT", message: "Não foi possível confirmar o estado desarmado desta central. Verifique no cadastro a conta, a porta do receptor e a identificação física (MAC/IMEI) e tente novamente." });
       }
       if (input.authorizationBasis !== "customer_request") {
         const context = await db.getAlarmScheduleContext(system.id);
@@ -1714,7 +1714,7 @@ export const appRouter = router({
       }
       const currentState = await db.getLatestArmDisarmStatusForSystem(system.id);
       if (!currentState || currentState.qualifier !== "R" || !isCurrentCompatecStateEventSource(currentState, system)) {
-        throw new TRPCError({ code: "CONFLICT", message: "Comando bloqueado: o estado ARMADO mais recente precisa vir de evento Compatec da conta, porta e identidade física cadastradas." });
+        throw new TRPCError({ code: "CONFLICT", message: "Não foi possível confirmar o estado armado desta central. Verifique no cadastro a conta, a porta do receptor e a identificação física (MAC/IMEI) e tente novamente." });
       }
       const auditReason = getCompatecDisarmAuditReason(input.reason, currentState.id);
       const payload = "MB=AK4[12]\r\n";

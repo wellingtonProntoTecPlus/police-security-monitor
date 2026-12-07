@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
 import { Activity, AlertTriangle, Bell, BellRing, Building2, CalendarClock, Camera, ChevronDown, ExternalLink, FileText, History, KeyRound, LayoutDashboard, LogOut, Moon, PanelLeft, Radio, Settings, Shield, ShieldCheck, Sun, UserRound, Users, Wifi, WifiOff, X } from "lucide-react";
-import { CSSProperties, useEffect, useRef, useState } from "react";
+import { CSSProperties, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -180,6 +180,31 @@ function DashboardLayoutContent({
   const search = useSearch();
   const { state, toggleSidebar, setOpen, setOpenMobile } = useSidebar();
   const isCollapsed = state === "collapsed";
+  const dashboardIsActive = location.split(/[?#]/)[0] === "/dashboard";
+
+  function handleSidebarNavigation(path: string, event?: ReactMouseEvent) {
+    if (dashboardIsActive && path !== "/dashboard") {
+      event?.preventDefault();
+      event?.stopPropagation();
+      window.open(path, "_blank", "noopener,noreferrer");
+      if (isMobile) setOpenMobile(false);
+      return;
+    }
+    if (isMobile) setOpenMobile(false);
+  }
+
+  function openReportSection(section: ReportSection, event?: ReactMouseEvent) {
+    const path = `/reports?tab=${section}`;
+    if (dashboardIsActive) {
+      event?.preventDefault();
+      event?.stopPropagation();
+      window.open(path, "_blank", "noopener,noreferrer");
+      if (isMobile) setOpenMobile(false);
+      return;
+    }
+    if (isMobile) setOpenMobile(false);
+  }
+
   const reportsActive = location === "/reports";
   const currentReportSection = new URLSearchParams(search).get("tab") || "partners";
   const [reportsOpen, setReportsOpen] = useState(reportsActive);
@@ -454,6 +479,12 @@ function DashboardLayoutContent({
                         className="h-10 transition-all font-normal"
                         aria-expanded={reportsOpen}
                         onClick={() => {
+                          if (dashboardIsActive) {
+                            setReportsOpen(true);
+                            window.open("/reports?tab=partners", "_blank", "noopener,noreferrer");
+                            if (isMobile) setOpenMobile(false);
+                            return;
+                          }
                           if (isCollapsed) {
                             setOpen(true);
                             setReportsOpen(true);
@@ -479,7 +510,7 @@ function DashboardLayoutContent({
                           return (
                             <SidebarMenuSubItem key={section.value}>
                               <SidebarMenuSubButton asChild size="sm" isActive={sectionActive}>
-                                <Link href={`/reports?tab=${section.value}`} onClick={() => { if (isMobile) setOpenMobile(false); }}>
+                                <Link href={`/reports?tab=${section.value}`} target={dashboardIsActive ? "_blank" : undefined} rel={dashboardIsActive ? "noopener noreferrer" : undefined} onClick={(event) => openReportSection(section.value, event)}>
                                   <SectionIcon className="h-3.5 w-3.5" />
                                   <span>{section.menuLabel || section.label}</span>
                                 </Link>
@@ -494,7 +525,7 @@ function DashboardLayoutContent({
                           return (
                             <SidebarMenuSubItem key={section.value}>
                               <SidebarMenuSubButton asChild size="sm" isActive={sectionActive}>
-                                <Link href={`/reports?tab=${section.value}`} onClick={() => { if (isMobile) setOpenMobile(false); }}>
+                                <Link href={`/reports?tab=${section.value}`} target={dashboardIsActive ? "_blank" : undefined} rel={dashboardIsActive ? "noopener noreferrer" : undefined} onClick={(event) => openReportSection(section.value, event)}>
                                   <SectionIcon className="h-3.5 w-3.5" />
                                   <span>{section.menuLabel || section.label}</span>
                                 </Link>
@@ -514,7 +545,12 @@ function DashboardLayoutContent({
                       tooltip={item.label}
                       className="h-10 transition-all font-normal"
                     >
-                      <Link href={item.path}>
+                      <Link
+                        href={item.path}
+                        target={dashboardIsActive && item.path !== "/dashboard" ? "_blank" : undefined}
+                        rel={dashboardIsActive && item.path !== "/dashboard" ? "noopener noreferrer" : undefined}
+                        onClick={(event) => handleSidebarNavigation(item.path, event)}
+                      >
                         <item.icon
                           className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
                         />

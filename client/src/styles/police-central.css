@@ -4289,3 +4289,298 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
     display: none;
   }
 }
+
+/* ========================================================================== */
+/* Ajustes de densidade para notebook 14" e tablet (sem zoom manual)          */
+/* ========================================================================== */
+
+/* O botão ARMAR funciona como indicador do estado atual da central. */
+.pc-critical-action.arm.is-disarmed {
+  border-color: #15803d;
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.pc-critical-action.arm.is-disarmed .pc-critical-text small {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.pc-critical-action.arm.is-armed,
+.pc-critical-action.arm.is-armed:disabled {
+  border-color: #b91c1c;
+  background: #dc2626;
+  color: #ffffff;
+  opacity: 1;
+}
+
+.pc-critical-action.arm.is-armed .pc-critical-text small {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.pc-critical-action.arm.is-unknown {
+  border-color: var(--pc-amber-border);
+  background: var(--pc-amber-soft);
+  color: var(--pc-amber-text-strong);
+}
+
+.pc-critical-bar.is-armed {
+  box-shadow: inset 3px 0 0 #dc2626;
+}
+
+.pc-critical-bar.is-disarmed {
+  box-shadow: inset 3px 0 0 #16a34a;
+}
+
+.pc-occ-header {
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px;
+}
+
+.pc-occ-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+
+.pc-eyebrow {
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+}
+
+.pc-occ-title {
+  margin-top: 1px;
+  font-size: clamp(17px, 1.55vw, 21px);
+  line-height: 1.12;
+}
+
+.pc-occ-event-line {
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 11px;
+}
+
+.pc-occ-event-line .pc-code {
+  padding: 1px 5px;
+  font-size: 10px;
+}
+
+.pc-occ-meta {
+  gap: 2px 10px;
+  margin-top: 3px;
+  font-size: 10.5px;
+}
+
+.pc-occ-end {
+  align-items: center;
+  gap: 6px;
+}
+
+.pc-timer {
+  font-size: 15px;
+}
+
+.pc-occ-timer small {
+  font-size: 8px;
+}
+
+.pc-critical-bar {
+  gap: 5px;
+  padding: 6px 14px;
+}
+
+.pc-critical-action {
+  min-height: 44px;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+
+.pc-critical-text strong {
+  font-size: 12px;
+}
+
+.pc-critical-text small {
+  font-size: 10px;
+}
+
+.pc-alert-banner-compact {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.pc-alert-banner-compact .pc-alert-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.pc-alert-banner-compact h3 {
+  font-size: 12px;
+}
+
+.pc-alert-banner-compact p {
+  max-width: none;
+  margin-top: 1px;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.pc-alert-banner-compact .pc-chips {
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.pc-alert-banner-compact .pc-chip {
+  padding: 1px 5px;
+  font-size: 8px;
+}
+
+.pc-alert-banner-compact .pc-alert-actions {
+  width: auto;
+  flex: 0 0 auto;
+  margin-left: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.pc-alert-banner-compact .pc-btn {
+  min-height: 30px;
+  padding: 5px 7px;
+  font-size: 10px;
+}
+
+.pc-zone-empty-compact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  border: 1px solid var(--pc-amber-border);
+  border-radius: 8px;
+  background: var(--pc-amber-soft);
+  padding: 8px 9px;
+}
+
+.pc-zone-empty-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--pc-amber-soft-2);
+  color: var(--pc-amber-strong);
+}
+
+.pc-zone-empty-compact > div > strong {
+  display: block;
+  font-size: 11.5px;
+  color: var(--pc-amber-text-strong);
+}
+
+.pc-zone-empty-compact p strong {
+  display: inline;
+  font-size: inherit;
+  color: inherit;
+}
+
+.pc-zone-empty-compact p {
+  margin: 1px 0 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--pc-amber-text-2);
+}
+
+.pc-zone-empty-compact .pc-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.pc-tab-body {
+  padding: 9px 11px 11px;
+}
+
+.pc-tab {
+  min-height: 34px;
+}
+
+@media (max-width: 1400px) {
+  .pc-occ-timer small {
+    display: none;
+  }
+
+  .pc-alert-banner-compact .pc-alert-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .pc-action-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pc-action-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pc-action {
+    flex: 0 0 auto;
+    min-height: 34px;
+    gap: 3px;
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+
+  .pc-action kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .pc-occ-header {
+    gap: 7px;
+    padding: 8px 11px;
+  }
+
+  .pc-occ-title {
+    font-size: 17px;
+  }
+
+  .pc-critical-bar {
+    padding: 5px 10px;
+  }
+
+  .pc-critical-action {
+    min-height: 42px;
+  }
+}
+
+@media (max-width: 800px) {
+  .pc-alert-banner-compact {
+    flex-wrap: wrap;
+  }
+
+  .pc-alert-banner-compact .pc-alert-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .pc-zone-empty-compact {
+    flex-wrap: wrap;
+  }
+
+  .pc-zone-empty-compact .pc-btn {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .pc-action-bar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}

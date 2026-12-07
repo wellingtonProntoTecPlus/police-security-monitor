@@ -1409,11 +1409,7 @@ export default function Dashboard() {
     ? "Abra e assuma o atendimento para enviar comandos."
     : !selectedRemoteBrand
       ? "A central não possui marca homologada para comando remoto."
-      : noTreatmentZones
-        ? "Cadastre pelo menos uma zona antes de armar ou desarmar."
-        : zoneMissing
-          ? "A zona do evento não está cadastrada; corrija o cadastro antes do comando."
-          : "";
+      : "";
   const compatecArmBlockedReason = selectedRemoteBrand === "COMPATEC" && selectedCompatecAction !== "arm"
     ? "O Arme Compatec exige estado Desarmado confirmado pela central."
     : "";
@@ -1424,11 +1420,7 @@ export default function Dashboard() {
     ? "Assuma o atendimento"
     : !selectedRemoteBrand
       ? "Sem marca homologada"
-      : noTreatmentZones
-        ? "Sem zona cadastrada"
-        : zoneMissing
-          ? "Zona não cadastrada"
-          : "";
+      : "";
   const zoneDisplay = eventZone
     ? `Zona ${String(eventZone.zoneNumber).padStart(3, "0")} · ${eventZone.name}`
     : eventZoneNumber
@@ -1521,7 +1513,11 @@ export default function Dashboard() {
       submitCompatecArmQuick();
       return;
     }
-    if (selectedRemoteBrand === "INTELBRAS" || selectedRemoteBrand === "VETTI") {
+    if (selectedRemoteBrand === "INTELBRAS") {
+      toast.error(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE);
+      return;
+    }
+    if (selectedRemoteBrand === "VETTI") {
       openRemoteCommand("arm");
       return;
     }
@@ -1541,7 +1537,11 @@ export default function Dashboard() {
       submitCompatecBenchDisarmQuick();
       return;
     }
-    if (selectedRemoteBrand === "INTELBRAS" || selectedRemoteBrand === "VETTI") {
+    if (selectedRemoteBrand === "INTELBRAS") {
+      toast.error(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE);
+      return;
+    }
+    if (selectedRemoteBrand === "VETTI") {
       openRemoteCommand("disarm");
       return;
     }
@@ -2304,7 +2304,7 @@ export default function Dashboard() {
         <div className="pc-occ-icon" aria-hidden="true">
           <AlertTriangle className="h-5 w-5" />
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="pc-eyebrow">
             Atendimento de ocorrência{selectedEvent.incidentId ? ` #${String(selectedEvent.incidentId).padStart(4, "0")}` : ""}
             <span className="sr-only">Tratamento de ocorrência</span>
@@ -2338,7 +2338,7 @@ export default function Dashboard() {
         <div className="flex shrink-0 items-center gap-2">
           {selectedEvent.incidentId && (
             <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm hidden sm:inline-flex" aria-label="Consultar últimos eventos do cliente" onClick={() => setTreatmentPanel("events")}>
-              <History className="h-3.5 w-3.5" /> <span className="hidden xl:inline">Eventos recentes</span><span className="xl:hidden">Eventos</span>
+              <History className="h-3.5 w-3.5" /> <span className="hidden 2xl:inline">Eventos recentes</span>
             </button>
           )}
           <WorkspaceScreenMenu label="Outras telas" compactLabel="Telas" className="hidden sm:inline-flex" />
@@ -2357,7 +2357,11 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="pc-critical-bar" role="toolbar" aria-label="Ações críticas do atendimento">
+      <div
+        className={`pc-critical-bar ${selectedArmDisarmState === "armed" ? "is-armed" : selectedArmDisarmState === "disarmed" ? "is-disarmed" : "is-unknown"}`}
+        role="toolbar"
+        aria-label={`Ações críticas do atendimento — central ${selectedArmDisarmState === "armed" ? "armada" : selectedArmDisarmState === "disarmed" ? "desarmada" : "com estado não confirmado"}`}
+      >
         <button type="button" className="pc-critical-action observation" aria-label="Colocar em observação" disabled={!canOperateSelected} onClick={openObservation} title="Colocar em observação; o motivo é obrigatório para o próximo operador">
           <Eye aria-hidden="true" />
           <span className="pc-critical-text"><strong>Observação</strong><small>Motivo obrigatório</small></span>
@@ -2375,25 +2379,31 @@ export default function Dashboard() {
         </button>
         <button
           type="button"
-          className="pc-critical-action arm"
+          className={`pc-critical-action arm ${selectedArmDisarmState === "armed" ? "is-armed" : selectedArmDisarmState === "disarmed" ? "is-disarmed" : "is-unknown"}`}
           aria-label="Armar central"
           disabled={!canOperateSelected || Boolean(commandBlockedReason) || Boolean(compatecArmBlockedReason)}
           onClick={openQuickArm}
-          title={[commandBlockedReason, compatecArmBlockedReason].filter(Boolean).join(" ") || `Armar central ${selectedRemoteBrand || ""}`.trim()}
+          title={[commandBlockedReason, selectedRemoteBrand === "INTELBRAS" ? INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE : "", compatecArmBlockedReason].filter(Boolean).join(" ") || `Armar central ${selectedRemoteBrand || ""}`.trim()}
         >
           <Shield aria-hidden="true" />
-          <span className="pc-critical-text"><strong>ARMAR</strong><small>{commandBlockedShortReason || (compatecArmBlockedReason ? "Estado não confirmado" : selectedRemoteBrand || "Sem marca homologada")}</small></span>
+          <span className="pc-critical-text">
+            <strong>ARMAR</strong>
+            <small>{commandBlockedShortReason || (selectedArmDisarmState === "armed" ? "Central armada" : selectedArmDisarmState === "disarmed" ? "Central desarmada" : compatecArmBlockedReason ? "Estado não confirmado" : selectedRemoteBrand || "Sem marca homologada")}</small>
+          </span>
         </button>
         <button
           type="button"
-          className="pc-critical-action disarm"
+          className={`pc-critical-action disarm ${selectedArmDisarmState === "armed" ? "is-armed" : selectedArmDisarmState === "disarmed" ? "is-disarmed" : "is-unknown"}`}
           aria-label="Desarmar central"
           disabled={!canOperateSelected || Boolean(commandBlockedReason) || Boolean(compatecDisarmBlockedReason)}
           onClick={openQuickDisarm}
-          title={[commandBlockedReason, compatecDisarmBlockedReason].filter(Boolean).join(" ") || `Desarmar central ${selectedRemoteBrand || ""}`.trim()}
+          title={[commandBlockedReason, selectedRemoteBrand === "INTELBRAS" ? INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE : "", compatecDisarmBlockedReason].filter(Boolean).join(" ") || `Desarmar central ${selectedRemoteBrand || ""}`.trim()}
         >
           <Shield aria-hidden="true" />
-          <span className="pc-critical-text"><strong>DESARMAR</strong><small>{commandBlockedShortReason || (compatecDisarmBlockedReason ? "Estado não confirmado" : selectedRemoteBrand || "Sem marca homologada")}</small></span>
+          <span className="pc-critical-text">
+            <strong>DESARMAR</strong>
+            <small>{commandBlockedShortReason || (selectedArmDisarmState === "armed" ? "Central armada" : selectedArmDisarmState === "disarmed" ? "Central desarmada" : compatecDisarmBlockedReason ? "Estado não confirmado" : selectedRemoteBrand || "Sem marca homologada")}</small>
+          </span>
         </button>
         <button
           type="button"
@@ -2415,14 +2425,14 @@ export default function Dashboard() {
         )}
 
         {missingRegistrationChips.length > 0 && (
-          <div className={`pc-alert-banner ${criticalRegistrationMissing ? "" : "pc-alert-banner-info"}`}>
+          <div className={`pc-alert-banner pc-alert-banner-compact ${criticalRegistrationMissing ? "" : "pc-alert-banner-info"}`}>
             <div className="pc-alert-icon" aria-hidden="true">
               {criticalRegistrationMissing ? <AlertTriangle className="h-4 w-4" /> : <Info className="h-4 w-4" />}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h3>
                 {criticalRegistrationMissing
-                  ? "Cadastro incompleto: não oriente o cliente sem confirmar os dados"
+                  ? "Cadastro incompleto"
                   : noSpecificProcedure
                     ? "Protocolo específico não cadastrado"
                     : "Telefone do cliente não cadastrado"}
@@ -2432,13 +2442,13 @@ export default function Dashboard() {
                   <>
                     {eventTranslationMissing && <>O evento <strong>{selectedEvent.qualifier}{selectedEvent.eventCode}</strong> não tem tradução cadastrada. </>}
                     {noTreatmentZones
-                      ? "Sem zonas cadastradas, o local do disparo não pode ser identificado. "
+                      ? "Sem zonas cadastradas. "
                       : zoneMissing && eventZoneNumber
                         ? <>A zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não está cadastrada neste sistema. </>
                         : null}
-                    {noTreatmentContacts && "Não há contatos para confirmar o disparo. "}
-                    {noTreatmentUsers && "Não há usuários de alarme para validar quem autoriza. "}
-                    Confirme o cadastro antes de orientar o cliente.
+                    {noTreatmentContacts && "Sem contatos. "}
+                    {noTreatmentUsers && "Sem usuários. "}
+                    Confirme os dados antes de orientar o cliente. O comando total da central continua disponível.
                   </>
                 ) : (
                   <>
@@ -2458,7 +2468,7 @@ export default function Dashboard() {
               {criticalRegistrationMissing ? (
                 <>
                   <button type="button" className="pc-btn pc-btn-danger" onClick={openClientRegistration}>
-                    <Users className="h-3.5 w-3.5" /> Solicitar atualização do cadastro
+                    <Users className="h-3.5 w-3.5" /> Atualizar cadastro
                   </button>
                   <button type="button" className="pc-btn pc-btn-secondary" onClick={() => setSupervisorOpen(true)}>
                     <Headphones className="h-3.5 w-3.5" /> Falar com supervisor
@@ -2531,9 +2541,6 @@ export default function Dashboard() {
                   <Users /> {openPending ? "Assumindo..." : "Atender"} <kbd aria-hidden="true">F2</kbd>
                 </button>
               )}
-              <button type="button" className="pc-action" disabled={!canOperateSelected} onClick={openObservation}>
-                <Eye /> Observação <kbd aria-hidden="true">F3</kbd>
-              </button>
               <button type="button" className="pc-action orange" disabled={!canOperateSelected} onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }}>
                 <CarFront /> Tático <kbd aria-hidden="true">F4</kbd>
               </button>
@@ -2731,7 +2738,20 @@ export default function Dashboard() {
                         <h2>Zonas e setores</h2>
                         <button type="button" className="pc-card-action" onClick={openClientRegistration}>Cadastrar zona</button>
                       </div>
-                      {selectedRemoteBrand === "COMPATEC" && selectedRemoteSystemId && selectedEvent.incidentId ? (
+                      {noTreatmentZones ? (
+                        <div className="pc-zone-empty-compact">
+                          <div className="pc-zone-empty-icon"><MapPin className="h-4 w-4" /></div>
+                          <div className="min-w-0">
+                            <strong>Nenhuma zona cadastrada</strong>
+                            <p>
+                              {eventZoneNumber
+                                ? <>Zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não cadastrada. O comando total continua disponível acima.</>
+                                : "O local do disparo não pode ser identificado. O comando total continua disponível acima."}
+                            </p>
+                          </div>
+                          <button type="button" className="pc-btn pc-btn-primary pc-btn-sm" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar</button>
+                        </div>
+                      ) : selectedRemoteBrand === "COMPATEC" && selectedRemoteSystemId && selectedEvent.incidentId ? (
                         <fieldset disabled={!canOperateSelected} className="mt-2">
                           <CompatecZoneConfigurationPanel alarmSystemId={selectedRemoteSystemId} incidentId={selectedEvent.incidentId} leaseToken={panelLease?.leaseToken} account={selectedEvent.account} model={selectedSystem?.model || selectedEvent.systemModel} macAddress={selectedSystem?.macAddress} imeiGprs={selectedSystem?.imeiGprs} receiverPort={selectedSystem?.receiverPort || selectedEvent.receiverPort} canOperate={canOperateSelected && Boolean(panelLease?.leaseToken)} />
                         </fieldset>
@@ -2774,11 +2794,11 @@ export default function Dashboard() {
                         </div>
                         <div className="pc-zone-commands-grid">
                           {selectedCompatecAction === "arm" ? (
-                            <button type="button" className="pc-btn pc-btn-green pc-btn-sm" onClick={submitCompatecArmQuick} disabled={!canOperateSelected || armCompatecAllMut.isPending || noTreatmentZones || zoneMissing} aria-label="Arme físico da central Compatec">
+                            <button type="button" className="pc-btn pc-btn-green pc-btn-sm" onClick={submitCompatecArmQuick} disabled={!canOperateSelected || armCompatecAllMut.isPending} aria-label="Arme físico da central Compatec">
                               <Shield className="h-3.5 w-3.5" /> {armCompatecAllMut.isPending ? "ENVIANDO..." : "ARMAR"}
                             </button>
                           ) : selectedCompatecAction === "disarm" ? (
-                            <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" onClick={submitCompatecBenchDisarmQuick} disabled={!canOperateSelected || disarmBenchAllMut.isPending || noTreatmentZones || zoneMissing} aria-label="Desarme físico da central Compatec">
+                            <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" onClick={submitCompatecBenchDisarmQuick} disabled={!canOperateSelected || disarmBenchAllMut.isPending} aria-label="Desarme físico da central Compatec">
                               <Shield className="h-3.5 w-3.5" /> {disarmBenchAllMut.isPending ? "ENVIANDO..." : "DESARMAR"}
                             </button>
                           ) : selectedCompatecDisarmEnabled ? (
@@ -2786,11 +2806,11 @@ export default function Dashboard() {
                               <Shield className="h-3.5 w-3.5" /> ESTADO NÃO CONFIRMADO
                             </button>
                           ) : selectedIntelbrasAction === "arm" ? (
-                            <button type="button" className="pc-btn pc-btn-green pc-btn-sm" disabled={!canOperateSelected || noTreatmentZones || zoneMissing} onClick={() => openRemoteCommand("arm")} aria-label="Arme físico da central Intelbras AMT-8000">
+                            <button type="button" className="pc-btn pc-btn-green pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("arm")} aria-label="Arme físico da central Intelbras AMT-8000">
                               <Shield className="h-3.5 w-3.5" /> ARMAR
                             </button>
                           ) : selectedIntelbrasAction === "disarm" ? (
-                            <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" disabled={!canOperateSelected || noTreatmentZones || zoneMissing} onClick={() => openRemoteCommand("disarm")} aria-label="Desarme físico da central Intelbras AMT-8000">
+                            <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("disarm")} aria-label="Desarme físico da central Intelbras AMT-8000">
                               <Shield className="h-3.5 w-3.5" /> DESARME
                             </button>
                           ) : selectedIntelbrasPhysicalEnabled ? (
@@ -2806,21 +2826,17 @@ export default function Dashboard() {
                               <Shield className="h-3.5 w-3.5" /> Isolar Zona
                             </button>
                           )}
-                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected || noTreatmentZones || zoneMissing} onClick={() => openRemoteCommand("arm")}>
+                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("arm")}>
                             <Shield className="h-3.5 w-3.5" /> Silenciar sirene
                           </button>
-                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected || noTreatmentZones || zoneMissing} onClick={() => openRemoteCommand("disarm")}>
+                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("disarm")}>
                             <Shield className="h-3.5 w-3.5" /> Arm / desarm
                           </button>
                         </div>
                         <p className="pc-form-hint">
-                          {noTreatmentZones
-                            ? "Comandos bloqueados enquanto não houver zonas cadastradas."
-                            : zoneMissing
-                              ? "Comandos bloqueados porque a zona do evento não está cadastrada."
-                              : selectedRemoteBrand === "COMPATEC"
-                                ? "Comandos Compatec homologados; cada envio fica registrado na auditoria."
-                                : "Comandos ainda não homologados para esta marca."}
+                          {selectedRemoteBrand === "COMPATEC"
+                            ? "Comando total Compatec disponível; cada envio fica registrado na auditoria."
+                            : "Comandos ainda não homologados para esta marca."}
                         </p>
                       </div>
                     </div>

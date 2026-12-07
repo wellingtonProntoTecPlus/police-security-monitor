@@ -61,7 +61,8 @@ describe("painéis operacionais do tratamento", () => {
 
   it("distingue cadastro incompleto de protocolo específico ausente", () => {
     expect(dashboardSource).toContain("const criticalRegistrationMissing");
-    expect(dashboardSource).toContain("Cadastro incompleto: não oriente o cliente sem confirmar os dados");
+    expect(dashboardSource).toContain('"Cadastro incompleto"');
+    expect(dashboardSource).toContain("O comando total da central continua disponível.");
     expect(dashboardSource).toContain("Protocolo específico não cadastrado");
     expect(dashboardSource).toContain("Zonas, contatos e usuários estão cadastrados.");
   });
