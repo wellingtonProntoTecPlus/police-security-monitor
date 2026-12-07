@@ -46,9 +46,9 @@ type ReportFilters = {
 const PASSWORD_ROLES = ["admin", "supervisor", "partner"];
 
 const STATUS_STYLE: Record<string, string> = {
-  active: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400",
-  blocked: "border-red-500/40 bg-red-500/10 text-red-400",
-  suspended: "border-amber-500/40 bg-amber-500/10 text-amber-400",
+  active: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  blocked: "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400",
+  suspended: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
 };
 
 function formatDateTime(value?: string | null) {
@@ -128,7 +128,7 @@ function PanelBlock({ system, includePasswords }: { system: ClientPartnerReportS
       </p>
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <span>{[system.brand, system.model].filter(Boolean).join(" ")}</span>
-        <Badge variant="outline" className={system.isOnline ? "border-emerald-500/40 text-emerald-400" : "border-red-500/40 text-red-400"}>{system.isOnline ? "On-line" : "Off-line"}</Badge>
+        <Badge variant="outline" className={system.isOnline ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400" : "border-red-500/40 text-red-700 dark:text-red-400"}>{system.isOnline ? "On-line" : "Off-line"}</Badge>
       </div>
     </div>
     <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -204,7 +204,7 @@ function ClientBlock({ client, includePasswords, open, onToggle }: { client: Cli
       <Badge variant="outline" className={client.isActive ? (STATUS_STYLE[client.monitoringStatus] ?? "") : "border-muted-foreground/30 text-muted-foreground"}>
         {client.isActive ? MONITORING_STATUS_LABEL[client.monitoringStatus] : "Cadastro inativo"}
       </Badge>
-      <Badge variant="outline" className={client.completeness.complete ? "border-emerald-500/40 text-emerald-400" : "border-amber-500/40 text-amber-400"}>
+      <Badge variant="outline" className={client.completeness.complete ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400" : "border-amber-500/40 text-amber-700 dark:text-amber-400"}>
         {client.completeness.complete ? "Cadastro completo" : "Cadastro incompleto"}
       </Badge>
     </button>
@@ -226,10 +226,10 @@ function ClientBlock({ client, includePasswords, open, onToggle }: { client: Cli
         <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
         <span>{buildClientAddressLine(client)}</span>
       </div>
-      {!client.completeness.complete ? <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-300">
+      {!client.completeness.complete ? <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
         <span className="font-semibold">Pendências do cadastro:</span> {client.completeness.missing.join(", ")}.
       </p> : null}
-      {client.monitoringStatus !== "active" && (client.monitoringStatusReason || client.monitoringStatusUntil) ? <p className="text-xs text-amber-400">
+      {client.monitoringStatus !== "active" && (client.monitoringStatusReason || client.monitoringStatusUntil) ? <p className="text-xs text-amber-700 dark:text-amber-400">
         Motivo/prazo: {[client.monitoringStatusReason, client.monitoringStatusUntil ? `até ${formatDateTime(client.monitoringStatusUntil)}` : null].filter(Boolean).join(" · ")}
       </p> : null}
       {client.notes ? <p className="text-xs text-muted-foreground"><span className="font-semibold text-foreground">Observações:</span> {client.notes}</p> : null}
@@ -505,7 +505,7 @@ export function ClientPartnerReportView({ embedded = false }: { embedded?: boole
                   <Badge variant="secondary">{countLabel(partner.totals.zones, "zona", "zonas")}</Badge>
                   <Badge variant="secondary">{countLabel(partner.totals.users, "usuário", "usuários")}</Badge>
                   <Badge variant="secondary">{countLabel(partner.totals.procedures, "providência", "providências")}</Badge>
-                  {partner.isActive ? null : <Badge variant="outline" className="border-amber-500/40 text-amber-400">Parceira inativa</Badge>}
+                  {partner.isActive ? null : <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">Parceira inativa</Badge>}
                 </div>
               </div>
               {partner.clients.length ? <div className="space-y-2">

@@ -311,7 +311,7 @@ export default function AlarmSystems() {
                         <Label className="text-sm font-medium">Versão/Firmware</Label>
                         <Input className="mt-1" placeholder="Ex: v3.2.1" value={form.firmwareVersion} onChange={(e) => setForm({ ...form, firmwareVersion: e.target.value })} />
                       </div>
-                      {form.brand === "JFL" && <div className="col-span-3"><Label className="text-sm font-medium text-amber-300">Número de Série {requiresJflVersion5OrLaterSerial(form.brand, form.firmwareVersion) ? "* (JFL v5 ou superior)" : "(opcional abaixo da v5)"}</Label><Input className="mt-1 font-mono" inputMode="numeric" maxLength={10} placeholder="2801936621" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value.replace(/\D/g, "").slice(0, 10) })} /><span className="text-xs text-muted-foreground">Informe sempre que disponível. A partir da versão 5.0, são obrigatórios 10 dígitos.</span></div>}
+                      {form.brand === "JFL" && <div className="col-span-3"><Label className="text-sm font-medium text-amber-700 dark:text-amber-300">Número de Série {requiresJflVersion5OrLaterSerial(form.brand, form.firmwareVersion) ? "* (JFL v5 ou superior)" : "(opcional abaixo da v5)"}</Label><Input className="mt-1 font-mono" inputMode="numeric" maxLength={10} placeholder="2801936621" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value.replace(/\D/g, "").slice(0, 10) })} /><span className="text-xs text-muted-foreground">Informe sempre que disponível. A partir da versão 5.0, são obrigatórios 10 dígitos.</span></div>}
                       <div className="col-span-2">
                         <Label className="text-sm font-medium">Nº da Conta *</Label>
                         <Input className="mt-1 font-mono font-bold text-lg" placeholder="PS0001" value={form.account} onChange={(e) => setForm({ ...form, account: e.target.value.toUpperCase() })} />
@@ -321,7 +321,7 @@ export default function AlarmSystems() {
                         <Label className="text-sm font-medium">Partições (até 8)</Label>
                         <Input className="mt-1" type="number" min={1} max={8} value={form.partitions} onChange={(e) => setForm({ ...form, partitions: Number(e.target.value) })} />
                       </div>
-                      {form.brand === "VIAWEB" && <div className="col-span-2"><Label className="text-sm font-medium text-orange-200">ID ISEP (4 caracteres HEX)</Label><Input className="mt-1 font-mono uppercase" maxLength={4} placeholder="F301" value={form.isepId} onChange={(e) => setForm({ ...form, isepId: e.target.value.toUpperCase().replace(/[^0-9A-F]/g, "").slice(0, 4) })} /><span className="text-xs text-muted-foreground">{editingSystem ? "Identificador ViaWeb atual." : "Se deixar vazio, será gerado automaticamente ao salvar."}</span></div>}
+                      {form.brand === "VIAWEB" && <div className="col-span-2"><Label className="text-sm font-medium text-orange-700 dark:text-orange-200">ID ISEP (4 caracteres HEX)</Label><Input className="mt-1 font-mono uppercase" maxLength={4} placeholder="F301" value={form.isepId} onChange={(e) => setForm({ ...form, isepId: e.target.value.toUpperCase().replace(/[^0-9A-F]/g, "").slice(0, 4) })} /><span className="text-xs text-muted-foreground">{editingSystem ? "Identificador ViaWeb atual." : "Se deixar vazio, será gerado automaticamente ao salvar."}</span></div>}
                     </div>
                   </CardContent>
                 </Card>
@@ -373,7 +373,7 @@ export default function AlarmSystems() {
 
                 <Card className="border-emerald-500/30">
                   <CardContent className="p-5">
-                    <div className="flex items-center gap-2 mb-4"><Radio className="h-5 w-5 text-emerald-400" /><h3 className="font-bold text-foreground">Supervisão Keep Alive</h3></div>
+                    <div className="flex items-center gap-2 mb-4"><Radio className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /><h3 className="font-bold text-foreground">Supervisão Keep Alive</h3></div>
                     <div className="space-y-3">
                       <label className="flex items-center gap-2 text-sm font-medium text-foreground"><input type="checkbox" checked={form.keepAliveMonitoringEnabled} onChange={(event) => setForm({ ...form, keepAliveMonitoringEnabled: event.target.checked })} /> Monitorar Keep Alive desta central</label>
                       <div><Label className="text-sm font-medium">Frequência técnica (segundos)</Label><Input className="mt-1" type="number" min={1} max={86400} disabled={!form.keepAliveMonitoringEnabled} value={form.keepAliveExpectedIntervalSeconds} onChange={(event) => setForm({ ...form, keepAliveExpectedIntervalSeconds: Math.max(1, Number(event.target.value) || 60) })} /><p className="mt-1 text-xs text-muted-foreground">Padrão: 60 segundos. Informe a frequência configurada na central.</p></div>
@@ -489,10 +489,10 @@ export default function AlarmSystems() {
                   {sys.isActive ? "Ativo" : "Inativo"}
                 </Badge>
                 <div className="flex items-center gap-1">
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-400" title="Abrir cliente" onClick={() => navigate(`/clients/${sys.clientId}`)}>
+                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-600 dark:text-blue-400" title="Abrir cliente" onClick={() => navigate(`/clients/${sys.clientId}`)}>
                     <ExternalLink className="h-3.5 w-3.5" />
                   </Button>
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-amber-400" title="Editar sistema" onClick={() => openSystemForm(sys)}>
+                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-amber-600 dark:text-amber-400" title="Editar sistema" onClick={() => openSystemForm(sys)}>
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
                 </div>

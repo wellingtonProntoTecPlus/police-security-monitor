@@ -2,12 +2,13 @@
    As classes são prefixadas com "pc-" para não alterar as páginas antigas. */
 
 .pc-login {
+  position: relative;
   --pc-navy: #0b1b33;
   --pc-navy-2: #10294a;
   --pc-blue: #1d4ed8;
   --pc-blue-soft: #eff6ff;
   --pc-text: #0f172a;
-  --pc-muted: #64748b;
+  --pc-muted: #475569;
   --pc-border: #e2e8f0;
   --pc-bg: #f4f7fb;
   min-height: 100dvh;
@@ -16,6 +17,116 @@
   background: var(--pc-bg);
   color: var(--pc-text);
   font-family: "Inter", sans-serif;
+}
+
+.pc-login-theme {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--pc-border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--pc-surface, #fff) 92%, transparent);
+  color: var(--pc-text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.pc-login-theme:hover {
+  border-color: var(--pc-blue);
+  color: var(--pc-blue);
+}
+
+.pc-login[data-theme="dark"] {
+  --pc-navy: #08111f;
+  --pc-blue: #60a5fa;
+  --pc-blue-soft: #0c1d33;
+  --pc-text: #e6edf7;
+  --pc-muted: #8fa0b8;
+  --pc-border: #1b2940;
+  --pc-bg: #070d19;
+  --pc-surface: #0c1627;
+}
+
+.pc-login[data-theme="dark"] .pc-login-main {
+  background:
+    radial-gradient(circle at 82% 18%, rgba(37, 99, 235, 0.12), transparent 32%),
+    var(--pc-bg);
+}
+
+.pc-login[data-theme="dark"] .pc-login-field label {
+  color: #cbd5e1;
+}
+
+.pc-login[data-theme="dark"] .pc-login-input {
+  background: #0c1627;
+  border-color: #1b2940;
+  color: #e6edf7;
+}
+
+.pc-login[data-theme="dark"] .pc-login-input::placeholder {
+  color: #64748b;
+}
+
+.pc-login[data-theme="dark"] .pc-login-submit {
+  background: #1d4ed8;
+}
+
+.pc-login[data-theme="dark"] .pc-login-submit:hover:not(:disabled) {
+  background: #1e40af;
+}
+
+.pc-login[data-theme="dark"] .pc-login-input-wrap > svg {
+  color: #64748b;
+}
+
+.pc-login[data-theme="dark"] .pc-login-eye {
+  color: #94a3b8;
+}
+
+.pc-login[data-theme="dark"] .pc-login-eye:hover {
+  background: #111f33;
+  color: #e6edf7;
+}
+
+.pc-login[data-theme="dark"] .pc-login-warning {
+  border-color: #5b4216;
+  background: #211a0c;
+  color: #fcd34d;
+}
+
+.pc-login[data-theme="dark"] .pc-login-security svg {
+  color: #4ade80;
+}
+
+.pc-login[data-theme="dark"] .pc-login-support,
+.pc-login[data-theme="dark"] .pc-login-footer {
+  color: #64748b;
+}
+
+.pc-login[data-theme="dark"] .pc-login-support a {
+  color: #93c5fd;
+}
+
+.pc-login[data-theme="dark"] .pc-login-mobile-brand .pc-login-mark {
+  border-color: #1e3a5f;
+  background: #0c1d33;
+}
+
+.pc-login[data-theme="dark"] .pc-login-mobile-brand .pc-login-name {
+  color: #e6edf7;
+}
+
+.pc-login[data-theme="dark"] .pc-login-mobile-brand .pc-login-sub {
+  color: #93c5fd;
 }
 
 .pc-login-brand {
@@ -338,7 +449,7 @@
 .pc-login-support {
   margin-top: 16px;
   font-size: 10.5px;
-  color: #94a3b8;
+  color: #5b6b80;
 }
 
 .pc-login-support a {
@@ -358,7 +469,7 @@
   gap: 8px;
   margin-top: 30px;
   font-size: 9.5px;
-  color: #94a3b8;
+  color: #5b6b80;
 }
 
 @media (max-width: 900px) {
@@ -437,8 +548,8 @@
   --pc-text-strong: #1e293b;
   --pc-text-2: #334155;
   --pc-text-3: #475569;
-  --pc-muted: #64748b;
-  --pc-muted-2: #94a3b8;
+  --pc-muted: #475569;
+  --pc-muted-2: #5b6b80;
   --pc-border: #e2e8f0;
   --pc-border-2: #cbd5e1;
   --pc-blue: #1d4ed8;
@@ -505,8 +616,8 @@
   --pc-text-strong: #f1f5f9;
   --pc-text-2: #cbd5e1;
   --pc-text-3: #9fb0c5;
-  --pc-muted: #8fa0b8;
-  --pc-muted-2: #6b7c95;
+  --pc-muted: #a3b2c7;
+  --pc-muted-2: #8496ad;
   --pc-border: #1b2940;
   --pc-border-2: #2a3b55;
   --pc-blue: #3b82f6;
@@ -1529,12 +1640,12 @@
 }
 
 .pc-btn-green {
-  background: var(--pc-green);
+  background: #15803d;
   color: #fff;
 }
 
 .pc-btn-green:hover:not(:disabled) {
-  background: var(--pc-green-strong);
+  background: #166534;
 }
 
 .pc-btn-amber {
@@ -1712,7 +1823,7 @@
 }
 
 .pc-action.orange {
-  color: var(--pc-amber);
+  color: #b45309;
 }
 
 .pc-action.yellow {
@@ -3345,6 +3456,39 @@
 }
 
 /* Tema escuro: ajustes de utilidades inline usadas no painel */
+.pc-workspace[data-theme="dark"] .pc-btn-primary,
+.pc-workspace[data-theme="dark"] .pc-manual-trigger,
+.pc-workspace[data-theme="dark"] .pc-action.primary {
+  background: #2563eb;
+}
+
+.pc-workspace[data-theme="dark"] .pc-btn-primary:hover:not(:disabled),
+.pc-workspace[data-theme="dark"] .pc-manual-trigger:hover,
+.pc-workspace[data-theme="dark"] .pc-action.primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.pc-workspace[data-theme="dark"] .pc-action.orange {
+  color: #fbbf24;
+}
+
+.pc-workspace[data-theme="dark"] .pc-btn-danger {
+  background: #b91c1c;
+}
+
+.pc-workspace[data-theme="dark"] .pc-btn-danger:hover:not(:disabled) {
+  background: #991b1b;
+}
+
+.pc-workspace[data-theme="dark"] .pc-btn-amber {
+  background: #b45309;
+}
+
+.pc-workspace[data-theme="dark"] .pc-top-avatar,
+.pc-workspace[data-theme="dark"] .pc-avatar {
+  color: #93c5fd;
+}
+
 .pc-workspace[data-theme="dark"] .text-slate-700,
 .pc-workspace[data-theme="dark"] .text-slate-600,
 .pc-workspace[data-theme="dark"] .text-slate-500,
@@ -3513,7 +3657,7 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 .pc-modal[data-theme="light"] {
   --pc-modal-bg: #ffffff;
   --pc-modal-text: #0f172a;
-  --pc-modal-muted: #64748b;
+  --pc-modal-muted: #475569;
   --pc-modal-border: #e2e8f0;
   --pc-modal-input: #f8fafc;
   background: var(--pc-modal-bg);

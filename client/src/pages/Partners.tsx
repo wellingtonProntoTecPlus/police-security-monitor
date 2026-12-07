@@ -325,13 +325,13 @@ export default function Partners() {
                     {partner.isActive ? "Ativa" : "Inativa"}
                   </Badge>
                   <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-amber-400 hover:text-amber-300" onClick={() => setSelectedPartnerId(partner.id)} title="Selecionar esta parceira para cadastrar Tático Móvel e feriados">
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300" onClick={() => setSelectedPartnerId(partner.id)} title="Selecionar esta parceira para cadastrar Tático Móvel e feriados">
                       <Shield className="h-3.5 w-3.5" />
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-400 hover:text-blue-300" onClick={() => openPartnerForm(partner)} title="Editar parceira">
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300" onClick={() => openPartnerForm(partner)} title="Editar parceira">
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-300" onClick={() => {
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300" onClick={() => {
                       if (confirm("Excluir esta parceira permanentemente?")) {
                         deletePartnerMut.mutate({ id: partner.id });
                       }
@@ -350,7 +350,7 @@ export default function Partners() {
             <Card className="border-primary/50 bg-primary/5">
               <CardContent className="p-4">
                 <div className="flex items-start gap-3">
-                  <Shield className="h-5 w-5 mt-0.5 text-amber-400 shrink-0" />
+                  <Shield className="h-5 w-5 mt-0.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   <div>
                     <p className="text-sm font-bold text-foreground">Configuração da Parceira</p>
                     {selectedPartner ? (
@@ -404,11 +404,11 @@ export default function Partners() {
                             <div>
                               <span className="text-sm font-medium">{h.name}</span>
                               <span className="text-xs text-muted-foreground ml-2">{h.date}</span>
-                              <span className={`text-xs ml-2 px-1.5 py-0.5 rounded ${h.type === 'nacional' ? 'bg-blue-500/20 text-blue-400' : 'bg-orange-500/20 text-orange-400'}`}>{h.type || 'municipal'}</span>
+                              <span className={`text-xs ml-2 px-1.5 py-0.5 rounded ${h.type === 'nacional' ? 'bg-blue-500/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400' : 'bg-orange-500/15 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400'}`}>{h.type || 'municipal'}</span>
                             </div>
                             <div className="flex gap-1">
-                              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-blue-400" onClick={() => setEditingHoliday({ ...h })} title="Editar feriado"><Pencil className="h-3 w-3" /></Button>
-                              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-red-400" onClick={() => { if (confirm("Excluir este feriado?")) deleteHolidayMut.mutate({ id: h.id }); }} title="Excluir feriado"><Trash2 className="h-3 w-3" /></Button>
+                              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-blue-600 dark:text-blue-400" onClick={() => setEditingHoliday({ ...h })} title="Editar feriado"><Pencil className="h-3 w-3" /></Button>
+                              <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-red-600 dark:text-red-400" onClick={() => { if (confirm("Excluir este feriado?")) deleteHolidayMut.mutate({ id: h.id }); }} title="Excluir feriado"><Trash2 className="h-3 w-3" /></Button>
                             </div>
                           </div>
                         ))
@@ -420,7 +420,7 @@ export default function Partners() {
             </Card>
             <Card>
               <CardContent className="p-5">
-                <div className="flex items-center gap-2 mb-1"><Shield className="h-5 w-5 text-amber-400" /><h3 className="font-bold text-foreground">Tático Móvel</h3></div>
+                <div className="flex items-center gap-2 mb-1"><Shield className="h-5 w-5 text-amber-600 dark:text-amber-400" /><h3 className="font-bold text-foreground">Tático Móvel</h3></div>
                 <p className="text-xs text-muted-foreground mb-4">Cadastre a equipe ou agente que atende as ocorrências desta parceira.</p>
                 {!selectedPartnerId ? <p className="text-sm text-muted-foreground">Selecione uma parceira para cadastrar o Tático Móvel</p> : <>
                   <div className="grid grid-cols-2 gap-2 mb-3">
@@ -432,7 +432,7 @@ export default function Partners() {
                     <Input className="col-span-2" placeholder="Observações" value={tacticalForm.notes} onChange={(e) => setTacticalForm({ ...tacticalForm, notes: e.target.value })} />
                   </div>
                   <Button size="sm" className="w-full mb-3" onClick={() => { if (!tacticalForm.name.trim()) { toast.error("Informe o nome da equipe ou agente"); return; } createTacticalMobile.mutate({ partnerCompanyId: selectedPartnerId, ...tacticalForm }); }}><Plus className="h-4 w-4 mr-1" /> Adicionar Tático</Button>
-                  <div className="space-y-2 max-h-[220px] overflow-auto">{tacticalMobiles.length === 0 ? <p className="text-xs text-muted-foreground">Nenhum Tático Móvel cadastrado</p> : tacticalMobiles.map((t: any) => <div key={t.id} className="flex justify-between gap-2 rounded bg-secondary/30 px-3 py-2"><div><p className="text-sm font-medium">{t.name}</p><p className="text-xs text-muted-foreground">{[t.vehicle, t.plate, t.phone || t.whatsapp].filter(Boolean).join(" · ") || "Sem dados adicionais"}</p></div><Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400" onClick={() => { if (confirm("Excluir este Tático Móvel?")) deleteTacticalMobile.mutate({ id: t.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button></div>)}</div>
+                  <div className="space-y-2 max-h-[220px] overflow-auto">{tacticalMobiles.length === 0 ? <p className="text-xs text-muted-foreground">Nenhum Tático Móvel cadastrado</p> : tacticalMobiles.map((t: any) => <div key={t.id} className="flex justify-between gap-2 rounded bg-secondary/30 px-3 py-2"><div><p className="text-sm font-medium">{t.name}</p><p className="text-xs text-muted-foreground">{[t.vehicle, t.plate, t.phone || t.whatsapp].filter(Boolean).join(" · ") || "Sem dados adicionais"}</p></div><Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-600 dark:text-red-400" onClick={() => { if (confirm("Excluir este Tático Móvel?")) deleteTacticalMobile.mutate({ id: t.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button></div>)}</div>
                 </>}
               </CardContent>
             </Card>

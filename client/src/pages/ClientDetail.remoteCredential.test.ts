@@ -22,7 +22,7 @@ describe("ClientDetail — persistência de credencial técnica", () => {
     expect(source).toContain("<strong>Última comunicação:</strong>");
     expect(source).toContain("<strong>Observação da manutenção:</strong>");
     expect(source).toContain("<strong>Frequência esperada:</strong>");
-    expect(source).toContain("!isPartner && <Button variant=\"ghost\" size=\"sm\" className=\"h-7 w-7 p-0 text-amber-300\"");
+    expect(source).toContain("!isPartner && <Button variant=\"ghost\" size=\"sm\" className=\"h-7 w-7 p-0 text-amber-700 dark:text-amber-300\"");
     expect(source).toContain("if (!isPartner) Object.assign(payload");
   });
 });

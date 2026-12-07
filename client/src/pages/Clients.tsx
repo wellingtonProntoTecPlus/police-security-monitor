@@ -477,7 +477,7 @@ export default function Clients() {
                 {!isPartner && <Card>
                   <CardContent className="p-5 space-y-3">
                     <div className="flex items-center gap-2">
-                      <Ban className="h-5 w-5 text-amber-400" />
+                      <Ban className="h-5 w-5 text-amber-600 dark:text-amber-400" />
                       <h3 className="font-bold text-foreground">Situação do Monitoramento</h3>
                     </div>
                     <Select value={form.monitoringStatus} onValueChange={(value) => setForm({ ...form, monitoringStatus: value as typeof form.monitoringStatus, monitoringStatusReason: value === "active" ? "" : form.monitoringStatusReason, monitoringStatusUntil: value === "suspended" ? form.monitoringStatusUntil : "" })}>
@@ -500,7 +500,7 @@ export default function Clients() {
                     </>}
                 <p className="text-xs text-muted-foreground">Bloqueio ou suspensão vigente impede novos atendimentos automáticos. Os eventos recebidos continuam no relatório; atendimentos já abertos não são apagados nem finalizados. A suspensão termina na data indicada e o bloqueio permanece até reativação.</p>
                 {editingClient && form.monitoringStatus !== "active" && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-                  <p className="font-semibold text-amber-200">Esta alteração será aplicada ao cliente {editingClient.name} e a todos os sistemas vinculados a ele.</p>
+                  <p className="font-semibold text-amber-800 dark:text-amber-200">Esta alteração será aplicada ao cliente {editingClient.name} e a todos os sistemas vinculados a ele.</p>
                   {affectedSystemsQuery.isLoading ? <p className="mt-2 text-muted-foreground">Conferindo sistemas vinculados…</p>
                     : affectedSystemsQuery.isError ? <p className="mt-2 text-destructive">Não foi possível confirmar a lista de sistemas. Tente novamente antes de salvar o bloqueio/suspensão.</p>
                       : affectedSystems.length > 0 ? <ul className="mt-2 list-inside list-disc space-y-1 text-foreground">{affectedSystems.map((system: any) => <li key={system.id}>Conta {system.account || "—"} · {system.brand || "Marca não informada"}{system.model ? ` · ${system.model}` : ""}</li>)}</ul>
@@ -666,17 +666,17 @@ export default function Clients() {
                 <span className="font-mono text-xs text-muted-foreground">{client.document || "—"}</span>
                 <div className="text-xs text-muted-foreground">
                   {client.phone && <span className="block">{client.phone}</span>}
-                  {client.whatsapp && <span className="block text-green-400">{client.whatsapp}</span>}
+                  {client.whatsapp && <span className="block text-green-700 dark:text-green-400">{client.whatsapp}</span>}
                 </div>
                 <span className="text-xs text-muted-foreground">{client.city ? `${client.city}/${client.state}` : "—"}</span>
                 <Badge title={[client.monitoringStatusReason, client.monitoringStatusUntil ? `Até ${new Date(client.monitoringStatusUntil).toLocaleString("pt-BR")}` : null].filter(Boolean).join(" · ") || undefined} variant={getEffectiveClientMonitoringStatus(client) !== "active" || !client.isActive ? "destructive" : "default"} className="text-xs justify-center">
                   {!client.isActive ? "Inativo" : getEffectiveClientMonitoringStatus(client) === "blocked" ? "Bloqueado" : getEffectiveClientMonitoringStatus(client) === "suspended" ? "Suspenso" : "Ativo"}
                 </Badge>
                 <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-400" onClick={() => openClientForm(client)} title="Editar cliente">
+                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-600 dark:text-blue-400" onClick={() => openClientForm(client)} title="Editar cliente">
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
-                  {!isPartner && <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-300" onClick={() => {
+                  {!isPartner && <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300" onClick={() => {
                     if (confirm("Excluir este cliente permanentemente?")) {
                       deleteMut.mutate({ id: client.id });
                     }

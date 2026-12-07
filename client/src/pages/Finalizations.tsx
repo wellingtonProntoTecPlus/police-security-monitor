@@ -110,7 +110,7 @@ export default function Finalizations() {
                     <Badge variant="outline" className="capitalize">{CATEGORIAS.find(c => c.valor === item.category)?.nome || item.category}</Badge>
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {item.isActive ? <Badge className="bg-green-500/20 text-green-400">Ativo</Badge> : <Badge variant="outline" className="text-muted-foreground">Inativo</Badge>}
+                    {item.isActive ? <Badge className="bg-green-500/15 text-green-700 dark:bg-green-500/20 dark:text-green-400">Ativo</Badge> : <Badge variant="outline" className="text-muted-foreground">Inativo</Badge>}
                   </td>
                   <td className="px-4 py-3 text-center">
                     <button onClick={() => abrirEditar(item)} className="text-primary hover:text-primary/80 mr-2"><Pencil className="h-4 w-4" /></button>

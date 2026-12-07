@@ -1,14 +1,16 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Shield, Monitor, Bell, Users, Radio } from "lucide-react";
+import { Shield, Monitor, Bell, Users, Radio, Moon, Sun } from "lucide-react";
 import { Redirect } from "wouter";
 import { useLocation } from "wouter";
 import { LogIn } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useEffect, useState } from "react";
+import { useTheme } from "@/contexts/ThemeContext";
 
 export default function Home() {
   const { user, isAuthenticated, loading } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [, navigate] = useLocation();
   const { data: branding } = trpc.publicBranding.get.useQuery(undefined, { retry: false });
   const [logoFailed, setLogoFailed] = useState(false);
@@ -53,7 +55,19 @@ export default function Home() {
             </div>
           )}
         </div>
-        <div className="flex gap-3">
+        <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => toggleTheme?.()}
+            aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+            title={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+            className="gap-2 font-semibold"
+          >
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {theme === "dark" ? "Tema claro" : "Tema escuro"}
+          </Button>
           <Button onClick={handleDirectAccess} variant="default" size="lg" className="font-bold">
             <LogIn className="w-5 h-5 mr-2" />
             ENTRAR NO SISTEMA

@@ -24,7 +24,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
-import { Activity, AlertTriangle, Bell, BellRing, Building2, CalendarClock, Camera, ChevronDown, ExternalLink, FileText, History, KeyRound, LayoutDashboard, LogOut, PanelLeft, Radio, Settings, Shield, ShieldCheck, UserRound, Users, Wifi, WifiOff, X } from "lucide-react";
+import { Activity, AlertTriangle, Bell, BellRing, Building2, CalendarClock, Camera, ChevronDown, ExternalLink, FileText, History, KeyRound, LayoutDashboard, LogOut, Moon, PanelLeft, Radio, Settings, Shield, ShieldCheck, Sun, UserRound, Users, Wifi, WifiOff, X } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
@@ -36,6 +36,7 @@ import { useSocket } from "@/hooks/useSocket";
 import OperatorScheduleDecisionDialog from "./OperatorScheduleDecisionDialog";
 import { getOperatorFacingIncidentNotes } from "@/lib/operatorFacingIncidentNotes";
 import { REPORT_SECTIONS, type ReportSection } from "@/lib/reportSections";
+import { useTheme } from "@/contexts/ThemeContext";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
@@ -169,6 +170,8 @@ function DashboardLayoutContent({
   workspaceMenuPlacement,
 }: DashboardLayoutContentProps) {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const themeToggleLabel = theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro";
   const queryClient = useQueryClient();
   const [failedQueryCount, setFailedQueryCount] = useState(0);
   const [location, setLocation] = useLocation();
@@ -554,6 +557,16 @@ function DashboardLayoutContent({
                 </button>
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => toggleTheme?.()}
+              title={themeToggleLabel}
+              aria-label={themeToggleLabel}
+              className="mb-2 flex min-h-9 w-full items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent/40 px-2 text-xs font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent"
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              <span className="group-data-[collapsible=icon]:hidden">{theme === "dark" ? "Tema claro" : "Tema escuro"}</span>
+            </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="flex items-center gap-3 rounded-lg px-1 py-1 hover:bg-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -710,14 +723,35 @@ function DashboardLayoutContent({
                 </div>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => toggleTheme?.()}
+              title={themeToggleLabel}
+              aria-label={themeToggleLabel}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+            </button>
           </div>
         )}
         {workspaceMenuPlacement === "global" && (
           <div className="flex h-12 shrink-0 items-center justify-end border-b border-primary/25 bg-card px-4">
-            <WorkspaceScreenMenu
-              label="Outras telas"
-              className="border-primary/60 bg-primary/10 font-semibold text-primary shadow-sm hover:bg-primary/20"
-            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => toggleTheme?.()}
+                title={themeToggleLabel}
+                aria-label={themeToggleLabel}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                {theme === "dark" ? <Sun className="h-3.5 w-3.5" aria-hidden="true" /> : <Moon className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span>{theme === "dark" ? "Tema claro" : "Tema escuro"}</span>
+              </button>
+              <WorkspaceScreenMenu
+                label="Outras telas"
+                className="border-primary/60 bg-primary/10 font-semibold text-primary shadow-sm hover:bg-primary/20"
+              />
+            </div>
           </div>
         )}
         <main className={`min-h-0 flex-1 overflow-hidden ${workspaceMenuPlacement === "global" ? "h-[calc(100dvh-6.5rem)] md:h-[calc(100dvh-3rem)]" : "h-[calc(100dvh-3.5rem)] md:h-[100dvh]"}`}>{scheduleConfirmed ? children : <div role="status" className="p-5 text-sm text-muted-foreground">Conferindo sua escala de trabalho...</div>}</main>

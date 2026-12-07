@@ -60,7 +60,7 @@ export default function OperatorShiftsPage() {
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Escalados para este turno</p>
                 {shiftWindow.expectedOperators.length ? <div className="space-y-2">{shiftWindow.expectedOperators.map((person: any) => <div key={person.userId} className="flex items-center justify-between rounded border border-border p-2 text-sm">
                   <div><span className="font-medium">{person.name}</span><span className="ml-2 text-xs text-muted-foreground">{ROLE_LABELS[person.role] || person.role}{person.isException ? " · troca pontual" : ""}</span></div>
-                  <span className={activeUserIdSet.has(person.userId) ? "text-emerald-400" : "text-amber-300"}>{activeUserIdSet.has(person.userId) ? "Conectado" : "Não conectado"}</span>
+                  <span className={activeUserIdSet.has(person.userId) ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-300"}>{activeUserIdSet.has(person.userId) ? "Conectado" : "Não conectado"}</span>
                 </div>)}</div> : <p className="text-sm text-muted-foreground">Nenhuma escala cadastrada para este turno.</p>}
               </div>
             </div>) : <p className="text-sm text-muted-foreground">Carregando os turnos atuais...</p>}
@@ -68,7 +68,7 @@ export default function OperatorShiftsPage() {
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sessões abertas</p>
               {active.length ? <div className="space-y-2">{active.map((entry) => <div key={entry.attendanceId} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border p-2 text-sm">
                 <span>{entry.operatorName} · entrou {dateDisplay(entry.loginAt)}</span>
-                <span className={entry.socketConnected ? "text-emerald-400" : "text-amber-300"}>{entry.socketConnected ? "Conectado agora" : "Sessão aberta, conexão ausente"}</span>
+                <span className={entry.socketConnected ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-300"}>{entry.socketConnected ? "Conectado agora" : "Sessão aberta, conexão ausente"}</span>
               </div>)}</div> : <p className="text-sm text-muted-foreground">Nenhum operador com conexão ativa detectada.</p>}
             </div>
           </CardContent>
@@ -85,7 +85,7 @@ export default function OperatorShiftsPage() {
               </label>
             </div>
             <div className="flex justify-end gap-2"><Button variant="outline" size="sm" disabled={!reportQuery.data || Boolean(reportQuery.error)} onClick={downloadReport}>Exportar CSV</Button><Button variant="outline" size="sm" onClick={() => void reportQuery.refetch()} disabled={reportQuery.isFetching}><RefreshCw className="mr-2 h-4 w-4" />Atualizar</Button></div>
-            {reportQuery.data?.resultLimitReached ? <p role="alert" className="text-xs text-amber-300">Exibindo até 2.000 sessões. Filtre um operador ou reduza o período para obter a relação completa.</p> : null}
+            {reportQuery.data?.resultLimitReached ? <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">Exibindo até 2.000 sessões. Filtre um operador ou reduza o período para obter a relação completa.</p> : null}
             <div className="max-h-[330px] overflow-auto rounded border border-border">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-muted"><tr><th className="p-2">Operador</th><th className="p-2">Login</th><th className="p-2">Logoff</th><th className="p-2">Situação</th><th className="p-2">Escala / motivo informado</th></tr></thead>
@@ -94,7 +94,7 @@ export default function OperatorShiftsPage() {
                   <td className="p-2">{dateDisplay(row.loginAt)}<span className="block text-muted-foreground">{row.shiftCode ? OPERATOR_SHIFT_LABELS[row.shiftCode as OperatorShiftCode] : "Sem turno vinculado"}</span></td>
                   <td className="p-2">{dateDisplay(row.logoutAt)}</td>
                   <td className="p-2">{row.logoutReason ? LOGOUT_LABELS[row.logoutReason] || row.logoutReason : "Sessão ativa"}</td>
-                  <td className="p-2">{row.scheduleStatus === "scheduled" ? "Escalado" : row.scheduleStatus === "outside_window" ? <><span className="block text-amber-300">Fora da escala</span><span className="text-muted-foreground">{row.outOfScheduleReason ? OPERATOR_SCHEDULE_REASON_LABELS[row.outOfScheduleReason] || row.outOfScheduleReason : "Aguardando justificativa"}</span></> : "Sem classificação"}</td>
+                  <td className="p-2">{row.scheduleStatus === "scheduled" ? "Escalado" : row.scheduleStatus === "outside_window" ? <><span className="block text-amber-700 dark:text-amber-300">Fora da escala</span><span className="text-muted-foreground">{row.outOfScheduleReason ? OPERATOR_SCHEDULE_REASON_LABELS[row.outOfScheduleReason] || row.outOfScheduleReason : "Aguardando justificativa"}</span></> : "Sem classificação"}</td>
                 </tr>) : <tr><td colSpan={5} className="p-5 text-center text-muted-foreground">Nenhum login registrado neste período.</td></tr>}</tbody>
               </table>
             </div>

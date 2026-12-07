@@ -43,6 +43,7 @@ import { getBulkFinalizationFeedback } from "@shared/incidentBulkFinalization";
 import { createIncidentAuditRequestId } from "@shared/incidentAudit";
 import { isConfirmedBulkSetEligible } from "@shared/bulkIncidentSummary";
 import { useSearch, useLocation } from "wouter";
+import { useTheme } from "@/contexts/ThemeContext";
 
 type QueueStatus = "waiting" | "attending" | "observing" | "tactical" | "maintenance";
 type RemoteCommandType = "arm" | "disarm" | "isolate_zone" | "restore_zone" | "activate_pgm";
@@ -176,10 +177,10 @@ const PRIORITY_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 const PRIORITY_TEXT_COLOR: Record<string, string> = {
-  critical: "text-red-400",
-  high: "text-yellow-400",
-  medium: "text-blue-400",
-  low: "text-green-400",
+  critical: "text-red-700 dark:text-red-400",
+  high: "text-amber-700 dark:text-yellow-400",
+  medium: "text-blue-700 dark:text-blue-400",
+  low: "text-green-700 dark:text-green-400",
 };
 
 const PRIORITY_BORDER: Record<string, string> = {
@@ -260,7 +261,7 @@ function Timer({ startTime }: { startTime: number }) {
   const m = Math.floor((elapsed % 3600000) / 60000);
   const s = Math.floor((elapsed % 60000) / 1000);
   return (
-    <span className="font-mono text-lg font-bold text-green-400 bg-green-500/10 border border-green-500/30 px-3 py-1 rounded">
+    <span className="font-mono text-lg font-bold text-green-800 dark:text-green-300 bg-green-500/10 border border-green-500/30 px-3 py-1 rounded">
       {String(h).padStart(2, '0')}:{String(m).padStart(2, '0')}:{String(s).padStart(2, '0')}
     </span>
   );
@@ -270,17 +271,7 @@ export default function Dashboard() {
   const { user } = useAuth();
   const search = useSearch();
   const [, setLocation] = useLocation();
-  const [workspaceTheme, setWorkspaceTheme] = useState<"light" | "dark">(() => {
-    if (typeof window === "undefined") return "light";
-    return window.localStorage.getItem("pc-workspace-theme") === "dark" ? "dark" : "light";
-  });
-  useEffect(() => {
-    window.localStorage.setItem("pc-workspace-theme", workspaceTheme);
-    document.documentElement.dataset.pcWorkspaceTheme = workspaceTheme;
-    return () => {
-      delete document.documentElement.dataset.pcWorkspaceTheme;
-    };
-  }, [workspaceTheme]);
+  const { theme, toggleTheme } = useTheme();
   const [queues, setQueues] = useState<QueueEvent[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<QueueEvent | null>(null);
   const selectedEventRef = useRef<QueueEvent | null>(selectedEvent);
@@ -2365,7 +2356,7 @@ export default function Dashboard() {
         ) : (
           <>
             {selectedEvent.queueStatus === "maintenance" && (
-              <div className="mt-3 rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-xs text-yellow-900">
+              <div className="mt-3 rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-xs text-yellow-900 dark:border-yellow-800 dark:bg-yellow-950/40 dark:text-yellow-200">
                 <strong>Sistema em manutenção.</strong> A ocorrência continua consultável, permite contatos, notas e finalização; retirar a manutenção do sistema é uma ação separada e não finaliza a ocorrência.
                 {selectedEvent.pauseReason && <span className="mt-1 block">Motivo: {selectedEvent.pauseReason}</span>}
                 <button className="pc-btn pc-btn-danger pc-btn-sm mt-2" onClick={() => void releaseMaintenance()} disabled={!canOperateSelected || endMaintenanceMut.isPending}>
@@ -2375,7 +2366,7 @@ export default function Dashboard() {
             )}
 
             {!canOperateSelected && (
-              <div role="status" className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+              <div role="status" className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
                 Modo consulta: nenhum controle operacional será enviado. Use Assumir atendimento se a ocorrência estiver pausada.
               </div>
             )}
@@ -2880,8 +2871,8 @@ export default function Dashboard() {
                   {(Object.keys(REMOTE_COMMAND_LABELS) as RemoteCommandType[]).filter((command) => selectedRemoteBrand === "COMPATEC" ? command === "arm" || command === "disarm" : selectedRemoteBrand === "INTELBRAS" ? command === "arm" || command === "disarm" : selectedRemoteBrand !== "VETTI" || command !== "restore_zone" || vettiTwentyFourHourZones.length > 0).map((command) => <Button key={command} type="button" variant={remoteCommandType === command ? "default" : "outline"} className="h-auto min-h-11 justify-start whitespace-normal text-left text-xs" onClick={() => setRemoteCommandType(command)}>{REMOTE_COMMAND_LABELS[command]}</Button>)}
                 </div>
                 {(remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && <label className="block text-sm font-medium text-foreground">{selectedRemoteBrand === "VETTI" && remoteCommandType === "restore_zone" ? "Zona 24 horas" : "Zona"}{selectedRemoteBrand === "VETTI" && remoteCommandType === "restore_zone" ? <select value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">Selecione a zona 24 horas</option>{vettiTwentyFourHourZones.map((zone: any) => <option key={zone.id} value={zone.zoneNumber}>Zona {zone.zoneNumber} · {zone.name}</option>)}</select> : selectedRemoteBrand === "COMPATEC" ? <select value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} disabled={remoteCompatecZonesLoading} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">{remoteCompatecZonesLoading ? "Carregando zonas..." : "Selecione uma zona ativa cadastrada"}</option>{remoteCompatecZones.filter((zone: any) => zone.isActive && zone.zoneNumber >= 1 && zone.zoneNumber <= 23).map((zone: any) => <option key={zone.id} value={zone.zoneNumber}>Zona {zone.zoneNumber} · {zone.name}</option>)}</select> : <input type="number" min="1" max={selectedRemoteBrand === "VETTI" ? "511" : "10"} value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder={selectedRemoteBrand === "VETTI" ? "De 1 a 511" : "De 1 a 10"} />}</label>}
-                {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && !remoteCompatecZonesLoading && remoteCompatecZones.filter((zone: any) => zone.isActive && zone.zoneNumber >= 1 && zone.zoneNumber <= 23).length === 0 && <p className="-mt-2 text-xs text-amber-100">Não há zonas ativas (1–23) cadastradas para esta central. Nenhum comando físico será habilitado.</p>}
-                {selectedRemoteBrand === "VETTI" && <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">Para zona comum: desarme, isole e arme novamente; o próximo Desarme a restaura. <strong className="text-amber-200">Restaurar Zona</strong> só é exibido para zonas 24 horas.</p>}
+                {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && !remoteCompatecZonesLoading && remoteCompatecZones.filter((zone: any) => zone.isActive && zone.zoneNumber >= 1 && zone.zoneNumber <= 23).length === 0 && <p className="-mt-2 text-xs text-amber-900 dark:text-amber-100">Não há zonas ativas (1–23) cadastradas para esta central. Nenhum comando físico será habilitado.</p>}
+                {selectedRemoteBrand === "VETTI" && <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">Para zona comum: desarme, isole e arme novamente; o próximo Desarme a restaura. <strong className="text-amber-800 dark:text-amber-200">Restaurar Zona</strong> só é exibido para zonas 24 horas.</p>}
                 {remoteCommandType === "activate_pgm" && <label className="block text-sm font-medium text-foreground">PGM <select value={remoteCommandPgm} onChange={(event) => setRemoteCommandPgm(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">Selecione a PGM</option>{remoteCommandPgms.map((pgm: any) => <option key={pgm.id} value={pgm.pgmNumber}>PGM {pgm.pgmNumber} · {pgm.name}</option>)}{remoteCommandPgms.length === 0 && Array.from({ length: selectedRemoteBrand === "VETTI" ? 32 : 16 }, (_, index) => <option key={index + 1} value={index + 1}>PGM {index + 1}</option>)}</select></label>}
                 {selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" ? <label className="block text-sm font-medium text-foreground">Base autorizadora do Arme
                   <select aria-label="Base autorizadora do Arme" value={remoteCommandArmAuthorizationBasis} onChange={(event) => setRemoteCommandArmAuthorizationBasis(event.target.value as CompatecArmAuthorizationBasis | "")} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
@@ -2892,15 +2883,15 @@ export default function Dashboard() {
                 <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50"><strong>Auditoria automática:</strong> operador, base quando aplicável e resposta da central ficam registrados. Não é necessário digitar solicitante ou descrição para Arme. {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") ? "A central confirma o recebimento, mas o estado final do setor deve ser conferido no painel." : "Os comandos físicos seguem as validações e confirmações do protocolo da central."}</div>
                 {!(selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone")) && <Button className="w-full bg-cyan-600 text-white hover:bg-cyan-700" disabled={simulateRemoteCommandMut.isPending || (selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" ? !remoteCommandArmAuthorizationBasis : remoteCommandReason.trim().length < 5)} onClick={submitRemoteCommandSimulation}>{simulateRemoteCommandMut.isPending ? "Registrando..." : `Confirmar simulação: ${REMOTE_COMMAND_LABELS[remoteCommandType]}`}</Button>}
                 {selectedRemoteBrand === "COMPATEC" && <p className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50">A configuração de setores fica no painel central desta ocorrência. Ela permite alterar vários setores em uma única solicitação e confirma o recebimento pela central; o estado final deve ser conferido no painel.</p>}
-                {selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" && <div className="rounded-md border border-amber-400/30 bg-amber-400/5 p-3"><label className="block text-sm font-medium text-foreground">Preparação do futuro Arme por partição / Stay<select value={remoteCommandPartition} onChange={(event) => setRemoteCommandPartition(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="1">Partição 1</option><option value="2">Partição 2</option><option value="3">Partição 3</option></select></label><Button type="button" variant="outline" className="mt-2 w-full" disabled>Arme por partição indisponível até homologação Compatec</Button><p className="mt-2 text-xs leading-relaxed text-amber-100">A Compatec informou que ainda não identifica o estado individual das partições. Os comandos AK4[9–11] são toggle; não serão enviados para evitar armar/desarmar sem saber o estado real.</p></div>}
+                {selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" && <div className="rounded-md border border-amber-400/30 bg-amber-400/5 p-3"><label className="block text-sm font-medium text-foreground">Preparação do futuro Arme por partição / Stay<select value={remoteCommandPartition} onChange={(event) => setRemoteCommandPartition(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="1">Partição 1</option><option value="2">Partição 2</option><option value="3">Partição 3</option></select></label><Button type="button" variant="outline" className="mt-2 w-full" disabled>Arme por partição indisponível até homologação Compatec</Button><p className="mt-2 text-xs leading-relaxed text-amber-900 dark:text-amber-100">A Compatec informou que ainda não identifica o estado individual das partições. Os comandos AK4[9–11] são toggle; não serão enviados para evitar armar/desarmar sem saber o estado real.</p></div>}
                 {selectedRemoteBrand === "COMPATEC" && <><Button className="w-full border border-emerald-400/60 bg-emerald-500/15 text-emerald-50 hover:bg-emerald-500/25" disabled={selectedSystem?.brand !== "COMPATEC" || selectedSystem.isActive === false || armCompatecAllMut.isPending || !remoteCommandArmAuthorizationBasis} onClick={submitCompatecBenchArmAll}>{armCompatecAllMut.isPending ? "Enviando Arme..." : "Armar central Compatec (MB=AK4[4])"}</Button><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchStatusQuery}>{queryBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar central de bancada (MB=AK0)"}</Button><Button className="w-full border border-violet-400/50 bg-violet-500/10 text-violet-100 hover:bg-violet-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchSectorsMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchSectorsQuery}>{queryBenchSectorsMut.isPending ? "Consultando setores..." : "Consultar setores da bancada (MB=AK1)"}</Button><Button className="w-full border border-red-400/60 bg-red-500/15 text-red-50 hover:bg-red-500/25" disabled={disarmBenchAllMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchDisarmAll}>{disarmBenchAllMut.isPending ? "Enviando Desarme..." : "Desarmar central Compatec (MB=AK4[12])"}</Button><p className="text-center text-[11px] text-muted-foreground">O Arme só é habilitado após a seleção de uma das bases permitidas; o Desarme conserva o campo de descrição. Inibir/Restaurar Zona utiliza somente AK2→AK1. KA1 informa recebimento, não o estado final.</p></>}
                 {selectedRemoteBrand === "VETTI" && <><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={queryVettiBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitVettiBenchStatusQuery}>{queryVettiBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar status da central de testes (VSec 0x14)"}</Button><Button className="w-full border border-red-400/60 bg-red-500/15 text-red-50 hover:bg-red-500/25" disabled={disarmVettiBenchMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitVettiBenchDisarm}>{disarmVettiBenchMut.isPending ? "Enviando Desarme..." : "Desarmar central de testes (VSec 0x43)"}</Button><p className="text-center text-[11px] text-muted-foreground">Na bancada Vetti 0336, a consulta `0x14` e o Desarme `0x43` exigem modo de bancada ativo, login remoto, auditoria e resposta da central. Arme, Zona e PGM continuam somente em simulação.</p></>}
                 {selectedRemoteBrand === "INTELBRAS" && <div className="space-y-2">
-                  <div role="alert" className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs leading-relaxed text-amber-100">{INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE} A Senha Master é diferente da senha de configuração/acesso remoto.</div>
-                  {INTELBRAS_PHYSICAL_COMMAND_ENABLED && !selectedIntelbrasPhysicalEnabled && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-100">O comando físico está disponível somente para uma AMT-8000 ativa com MAC cadastrado.</div>}
-                  {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && !selectedIntelbrasBenchEnabled && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-100">Comandos bloqueados. Um administrador deve habilitar a bancada AMT-8000 no cadastro desta central.</div>}
-                  {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && !selectedIntelbrasPasswordConfigured && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-100">Cadastre a Senha Master da central AMT-8000.</div>}
-                  {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && selectedIntelbrasPasswordConfigured && !selectedIntelbrasOnline && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-100">A central está sem sessão ativa no receptor. O comando não será guardado para envio tardio.</div>}
+                  <div role="alert" className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs leading-relaxed text-amber-900 dark:text-amber-100">{INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE} A Senha Master é diferente da senha de configuração/acesso remoto.</div>
+                  {INTELBRAS_PHYSICAL_COMMAND_ENABLED && !selectedIntelbrasPhysicalEnabled && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">O comando físico está disponível somente para uma AMT-8000 ativa com MAC cadastrado.</div>}
+                  {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && !selectedIntelbrasBenchEnabled && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">Comandos bloqueados. Um administrador deve habilitar a bancada AMT-8000 no cadastro desta central.</div>}
+                  {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && !selectedIntelbrasPasswordConfigured && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">Cadastre a Senha Master da central AMT-8000.</div>}
+                  {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && selectedIntelbrasPasswordConfigured && !selectedIntelbrasOnline && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">A central está sem sessão ativa no receptor. O comando não será guardado para envio tardio.</div>}
                   {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasAction === "arm" ? (
                     <Button className="w-full border border-emerald-400/60 bg-emerald-500/15 text-emerald-50 hover:bg-emerald-500/25" disabled={sendIntelbrasPhysicalMut.isPending || remoteCommandReason.trim().length < 5} onClick={() => submitIntelbrasPhysical("arm")}>
                       {sendIntelbrasPhysicalMut.isPending ? "Aguardando..." : "ARMAR central Intelbras"}
@@ -2910,7 +2901,7 @@ export default function Dashboard() {
                       {sendIntelbrasPhysicalMut.isPending ? "Aguardando..." : "DESARMAR central Intelbras"}
                     </Button>
                   ) : (
-                    INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && selectedIntelbrasPasswordConfigured && selectedIntelbrasOnline && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-100">O comando fica bloqueado até haver um estado Armado ou Desarmado confirmado para esta central.</div>
+                    INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && selectedIntelbrasPasswordConfigured && selectedIntelbrasOnline && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">O comando fica bloqueado até haver um estado Armado ou Desarmado confirmado para esta central.</div>
                   )}
                   <p className="text-center text-[11px] text-muted-foreground">Nenhum quadro físico será enviado nesta versão. O comando só será reabilitado após implementar e validar autenticação com senha de usuário/Master e o comando de Arme/Desarme documentado para AMT-8000.</p>
                 </div>}
@@ -2936,7 +2927,7 @@ export default function Dashboard() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">Conta {selectedEvent.account} · {selectedEvent.systemModel}</p>
                 <h3 className="mt-1 flex items-center gap-2 text-lg font-bold text-foreground">
-                  {treatmentPanel === "contacts" ? <Phone className="h-5 w-5 text-emerald-400" /> : treatmentPanel === "users" ? <Users className="h-5 w-5 text-blue-400" /> : treatmentPanel === "cameras" ? <Camera className="h-5 w-5 text-cyan-300" /> : <History className="h-5 w-5 text-cyan-300" />}
+                  {treatmentPanel === "contacts" ? <Phone className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /> : treatmentPanel === "users" ? <Users className="h-5 w-5 text-blue-600 dark:text-blue-400" /> : treatmentPanel === "cameras" ? <Camera className="h-5 w-5 text-cyan-700 dark:text-cyan-300" /> : <History className="h-5 w-5 text-cyan-700 dark:text-cyan-300" />}
                   {treatmentPanel === "contacts" ? "Contatos para atendimento" : treatmentPanel === "users" ? "Usuários programados no painel" : treatmentPanel === "cameras" ? "Câmeras do cliente" : "Últimos eventos do cliente"}
                 </h3>
               </div>
@@ -2952,16 +2943,16 @@ export default function Dashboard() {
                     const whatsappDigits = String(whatsapp).replace(/\D/g, "");
                     const whatsappInternational = whatsappDigits.startsWith("55") ? whatsappDigits : `55${whatsappDigits}`;
                     return <div key={contact.id} className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-bold text-foreground">{contact.name}</p><p className="mt-0.5 text-sm text-muted-foreground">{contact.role || "Contato do sistema"}</p></div><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void recordAuditAction({ action: "contact_selected", targetId: contact.id })}>Selecionar contato</Button>{phone && <Button size="sm" variant="outline" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_call_clicked", contact.id, `tel:${digits}`)} className="border-emerald-500/45 text-emerald-300">Ligar</Button>}{whatsappDigits && <Button size="sm" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_whatsapp_clicked", contact.id, `https://wa.me/${whatsappInternational}`)} className="bg-emerald-500 text-emerald-950 hover:bg-emerald-400">WhatsApp</Button>}</div></div>
-                      <div className="mt-3 grid gap-1.5 text-sm"><p className="font-mono text-emerald-300">{phone || whatsapp || "Telefone não informado"}</p>{contact.email && <p className="text-muted-foreground">{contact.email}</p>}</div>
-                      {(contact.password || contact.counterPassword || contact.coercionPassword) && <div className="mt-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-3"><p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-amber-200"><Shield className="h-3.5 w-3.5" /> Credenciais de segurança</p><div className="grid gap-2 text-xs sm:grid-cols-3"><p>Senha: <strong className="font-mono text-amber-100">{contact.password || "—"}</strong></p><p>Contra senha: <strong className="font-mono text-amber-100">{contact.counterPassword || "—"}</strong></p><p>Coação: <strong className="font-mono text-amber-100">{contact.coercionPassword || "—"}</strong></p></div></div>}
+                      <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-bold text-foreground">{contact.name}</p><p className="mt-0.5 text-sm text-muted-foreground">{contact.role || "Contato do sistema"}</p></div><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void recordAuditAction({ action: "contact_selected", targetId: contact.id })}>Selecionar contato</Button>{phone && <Button size="sm" variant="outline" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_call_clicked", contact.id, `tel:${digits}`)} className="border-emerald-500/45 text-emerald-700 dark:text-emerald-300">Ligar</Button>}{whatsappDigits && <Button size="sm" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_whatsapp_clicked", contact.id, `https://wa.me/${whatsappInternational}`)} className="bg-emerald-500 text-emerald-950 hover:bg-emerald-400">WhatsApp</Button>}</div></div>
+                      <div className="mt-3 grid gap-1.5 text-sm"><p className="font-mono text-emerald-700 dark:text-emerald-300">{phone || whatsapp || "Telefone não informado"}</p>{contact.email && <p className="text-muted-foreground">{contact.email}</p>}</div>
+                      {(contact.password || contact.counterPassword || contact.coercionPassword) && <div className="mt-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-3"><p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-200"><Shield className="h-3.5 w-3.5" /> Credenciais de segurança</p><div className="grid gap-2 text-xs sm:grid-cols-3"><p>Senha: <strong className="font-mono text-amber-900 dark:text-amber-100">{contact.password || "—"}</strong></p><p>Contra senha: <strong className="font-mono text-amber-900 dark:text-amber-100">{contact.counterPassword || "—"}</strong></p><p>Coação: <strong className="font-mono text-amber-900 dark:text-amber-100">{contact.coercionPassword || "—"}</strong></p></div></div>}
                     </div>;
                   })}
                   {treatmentContacts.length === 0 && <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Nenhum contato cadastrado para esta central.</p>}
                 </div>
               ) : treatmentPanel === "users" ? (
                 <div className="space-y-3">
-                  {treatmentAlarmUsers.map((panelUser: any) => <div key={panelUser.id} className="rounded-lg border border-blue-500/25 bg-blue-500/5 p-4"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="rounded-md bg-blue-500/15 px-2 py-1 font-mono font-bold tracking-[0.15em] text-blue-300">{String(panelUser.userNumber).padStart(2, "0")}</span><div><p className="font-bold text-foreground">{panelUser.name}</p><p className="mt-0.5 text-sm text-muted-foreground">{panelUser.phone || "Telefone não informado"}</p></div></div><span className={panelUser.isActive === false ? "text-sm text-red-300" : "text-sm text-emerald-300"}>{panelUser.isActive === false ? "Inativo" : "Ativo"}</span></div>{(panelUser.password || panelUser.counterPassword || panelUser.coercionPassword) && <div className="mt-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-3"><p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-amber-200"><Shield className="h-3.5 w-3.5" /> Credenciais do usuário</p><div className="grid gap-2 text-xs sm:grid-cols-3"><p>Senha: <strong className="font-mono text-amber-100">{panelUser.password || "—"}</strong></p><p>Contra senha: <strong className="font-mono text-amber-100">{panelUser.counterPassword || "—"}</strong></p><p>Coação: <strong className="font-mono text-amber-100">{panelUser.coercionPassword || "—"}</strong></p></div></div>}</div>)}
+                  {treatmentAlarmUsers.map((panelUser: any) => <div key={panelUser.id} className="rounded-lg border border-blue-500/25 bg-blue-500/5 p-4"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="rounded-md bg-blue-500/15 px-2 py-1 font-mono font-bold tracking-[0.15em] text-blue-700 dark:text-blue-300">{String(panelUser.userNumber).padStart(2, "0")}</span><div><p className="font-bold text-foreground">{panelUser.name}</p><p className="mt-0.5 text-sm text-muted-foreground">{panelUser.phone || "Telefone não informado"}</p></div></div><span className={panelUser.isActive === false ? "text-sm text-red-700 dark:text-red-300" : "text-sm text-emerald-700 dark:text-emerald-300"}>{panelUser.isActive === false ? "Inativo" : "Ativo"}</span></div>{(panelUser.password || panelUser.counterPassword || panelUser.coercionPassword) && <div className="mt-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-3"><p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-200"><Shield className="h-3.5 w-3.5" /> Credenciais do usuário</p><div className="grid gap-2 text-xs sm:grid-cols-3"><p>Senha: <strong className="font-mono text-amber-900 dark:text-amber-100">{panelUser.password || "—"}</strong></p><p>Contra senha: <strong className="font-mono text-amber-900 dark:text-amber-100">{panelUser.counterPassword || "—"}</strong></p><p>Coação: <strong className="font-mono text-amber-900 dark:text-amber-100">{panelUser.coercionPassword || "—"}</strong></p></div></div>}</div>)}
                   {treatmentAlarmUsers.length === 0 && <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">Nenhum usuário programado para esta central.</p>}
                 </div>
               ) : selectedEvent.incidentId ? (
@@ -2988,7 +2979,7 @@ export default function Dashboard() {
           <div className={`max-h-[92dvh] w-full overflow-y-auto rounded-xl border border-emerald-400/35 bg-card p-5 shadow-2xl ${standaloneRemoteMode === "zones" ? "max-w-3xl" : "max-w-lg"}`} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-300">Solicitação operacional</p>
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-300">Solicitação operacional</p>
                 <h3 className="mt-1 text-lg font-bold text-foreground">Comando sem ocorrência</h3>
                 <p className="mt-1 text-sm text-muted-foreground">Use quando não existir alarme aberto. Arme exige uma das três bases autorizadas. A solicitação não cria evento Contact ID nem cartão na fila.</p>
               </div>
@@ -3020,7 +3011,7 @@ export default function Dashboard() {
                   onSubmitted={() => { setStandaloneRemoteRequest(null); setStandaloneRemoteMode("total"); }}
                 />
                 <div className="flex justify-end"><Button variant="outline" onClick={() => setStandaloneRemoteRequest(null)}>Cancelar</Button></div>
-              </div> : <p role="alert" className="mt-4 rounded-md border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">Não foi possível carregar a central cadastrada. Nenhum comando está habilitado.</p>
+              </div> : <p role="alert" className="mt-4 rounded-md border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-900 dark:text-amber-100">Não foi possível carregar a central cadastrada. Nenhum comando está habilitado.</p>
             ) : <>
               {standaloneRemoteMode === "total" && <p role="status" className="mt-4 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">
                 Estado na lista: <strong>{standaloneRemoteRequest.commandType === "arm" ? "DESARMADO" : "ARMADO"}</strong>. Esta opção permite somente <strong>{standaloneRemoteRequest.commandType === "arm" ? "ARMAR" : "DESARMAR"} total</strong>.
@@ -3034,7 +3025,7 @@ export default function Dashboard() {
                 </label> : <label className="block text-sm font-medium text-foreground">Descrição / motivo (mínimo 5 caracteres)
                   <Textarea className="mt-1 min-h-24" value={standaloneRemoteReason} onChange={(event) => setStandaloneRemoteReason(event.target.value)} placeholder="Ex.: Desarmado para entrada de funcionários." />
                 </label>}
-                {standaloneRemoteRequest.commandType === "disarm" && standaloneRemoteReason.trim().length < 5 && <p className="text-xs text-amber-200">Digite um motivo com pelo menos 5 caracteres para liberar a confirmação.</p>}
+                {standaloneRemoteRequest.commandType === "disarm" && standaloneRemoteReason.trim().length < 5 && <p className="text-xs text-amber-800 dark:text-amber-200">Digite um motivo com pelo menos 5 caracteres para liberar a confirmação.</p>}
                 <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50"><strong>Auditoria automática:</strong> o operador e a base autorizadora do Arme (ou descrição do Desarme) ficarão no histórico. A confirmação da central será registrada separadamente.</div>
               </div>
               <div className="mt-5 flex justify-end gap-2">
@@ -3048,7 +3039,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="pc-workspace" data-theme={workspaceTheme}>
+      <div className="pc-workspace" data-theme={theme}>
         <header className="pc-topbar">
           <div className="pc-brand">
             <ShieldCheck aria-hidden="true" />
@@ -3121,11 +3112,11 @@ export default function Dashboard() {
             <button
               type="button"
               className="pc-icon-btn pc-theme-toggle"
-              onClick={() => setWorkspaceTheme((current) => current === "light" ? "dark" : "light")}
-              title={workspaceTheme === "light" ? "Ativar tema escuro" : "Ativar tema claro"}
-              aria-label={workspaceTheme === "light" ? "Ativar tema escuro" : "Ativar tema claro"}
+              onClick={() => toggleTheme?.()}
+              title={theme === "light" ? "Ativar tema escuro" : "Ativar tema claro"}
+              aria-label={theme === "light" ? "Ativar tema escuro" : "Ativar tema claro"}
             >
-              {workspaceTheme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
             <div className="pc-top-user">
               <div className="pc-top-avatar">{String(user?.name || "OP").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "OP"}</div>
@@ -3283,10 +3274,10 @@ export default function Dashboard() {
       {/* Observação temporizada: a ocorrência volta ao atendimento ao chegar no prazo. */}
       {observationOpen && selectedEvent && (
         <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center" onClick={() => setObservationOpen(false)}>
-          <div className="pc-modal bg-card border border-purple-500/40 rounded-lg w-[470px] p-5 shadow-2xl" data-theme={workspaceTheme} onClick={(event) => event.stopPropagation()}>
+          <div className="pc-modal bg-card border border-purple-500/40 rounded-lg w-[470px] p-5 shadow-2xl" data-theme={theme} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="font-bold text-lg text-purple-200">Colocar em Observação</h3>
+                <h3 className="font-bold text-lg text-purple-700 dark:text-purple-200">Colocar em Observação</h3>
                 <p className="text-xs text-muted-foreground">Apenas esta ocorrência ficará em observação; os demais eventos do sistema continuam chegando normalmente.</p>
               </div>
               <button onClick={() => setObservationOpen(false)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
@@ -3309,8 +3300,8 @@ export default function Dashboard() {
 
       {tacticalReasonOpen && selectedEvent && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 p-4" onClick={() => setTacticalReasonOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="tactical-reason-title" className="pc-modal w-full max-w-lg rounded-lg border border-orange-500/40 bg-card p-5 shadow-2xl" data-theme={workspaceTheme} onClick={(event) => event.stopPropagation()}>
-            <h3 id="tactical-reason-title" className="text-lg font-bold text-orange-200">Encaminhar ao Tático</h3>
+          <div role="dialog" aria-modal="true" aria-labelledby="tactical-reason-title" className="pc-modal w-full max-w-lg rounded-lg border border-orange-500/40 bg-card p-5 shadow-2xl" data-theme={theme} onClick={(event) => event.stopPropagation()}>
+            <h3 id="tactical-reason-title" className="text-lg font-bold text-orange-700 dark:text-orange-200">Encaminhar ao Tático</h3>
             <p className="mt-1 text-sm text-muted-foreground">Informe o motivo. O envio libera o painel após a confirmação do servidor.</p>
             <Textarea className="mt-3 min-h-24" value={tacticalReason} onChange={(event) => setTacticalReason(event.target.value)} placeholder="Motivo do acionamento tático (mínimo de 5 caracteres)" />
             <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={() => setTacticalReasonOpen(false)}>Cancelar</Button><Button className="bg-orange-600 hover:bg-orange-700" disabled={!canOperateSelected || tacticalReason.trim().length < 5 || updateIncidentMut.isPending} onClick={async () => { const result = await moveEvent(selectedEvent, tacticalReason); if (result) setTacticalReasonOpen(false); }}>Confirmar Tático</Button></div>
@@ -3320,8 +3311,8 @@ export default function Dashboard() {
 
       {pausePanelOpen && selectedEvent && (
         <div className="fixed inset-0 z-[86] flex items-center justify-center bg-black/70 p-4" onClick={() => setPausePanelOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="pause-panel-title" className="pc-modal w-full max-w-md rounded-lg border border-amber-500/40 bg-card p-5 shadow-2xl" data-theme={workspaceTheme} onClick={(event) => event.stopPropagation()}>
-            <h3 id="pause-panel-title" className="text-lg font-bold text-amber-200">Pausar atendimento</h3>
+          <div role="dialog" aria-modal="true" aria-labelledby="pause-panel-title" className="pc-modal w-full max-w-md rounded-lg border border-amber-500/40 bg-card p-5 shadow-2xl" data-theme={theme} onClick={(event) => event.stopPropagation()}>
+            <h3 id="pause-panel-title" className="text-lg font-bold text-amber-800 dark:text-amber-200">Pausar atendimento</h3>
             <p className="mt-1 text-sm text-muted-foreground">O painel só será fechado após o servidor confirmar a pausa. O motivo ficará registrado e a ocorrência seguirá na mesma fila.</p>
             <Textarea className="mt-3 min-h-24" autoFocus value={pausePanelReason} onChange={(event) => setPausePanelReason(event.target.value)} placeholder="Motivo da pausa (obrigatório, mínimo de 5 caracteres)" />
             <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={() => setPausePanelOpen(false)}>Continuar no painel</Button><Button className="bg-amber-600 text-black hover:bg-amber-500" disabled={pausePanelMut.isPending || pausePanelReason.trim().length < 5} onClick={() => void confirmPausePanel()}>{pausePanelMut.isPending ? "Pausando..." : "Confirmar pausa"}</Button></div>
@@ -3331,7 +3322,7 @@ export default function Dashboard() {
 
       {supervisorOpen && selectedEvent && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/50 p-4" onClick={() => setSupervisorOpen(false)}>
-          <div className="pc-modal w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-2xl" data-theme={workspaceTheme} onClick={(event) => event.stopPropagation()}>
+          <div className="pc-modal w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-2xl" data-theme={theme} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-sky-700">Apoio operacional</div>
@@ -3362,7 +3353,7 @@ export default function Dashboard() {
           <div className="bg-card border border-yellow-500/40 rounded-lg w-[500px] p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="font-bold text-lg text-yellow-200">Programar Manutenção do Sistema</h3>
+                <h3 className="font-bold text-lg text-yellow-800 dark:text-yellow-200">Programar Manutenção do Sistema</h3>
                 <p className="text-xs text-muted-foreground">Conta {selectedSystem.account}. No período informado, todos os eventos deste sistema serão finalizados automaticamente como “Sistema em manutenção”.</p>
               </div>
               <button onClick={() => setMaintenanceOpen(false)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
@@ -3415,7 +3406,7 @@ export default function Dashboard() {
               </label>
               {manualAccount.trim() && manualSystemMatches.length > 0 && (
                 <div className="space-y-2" role="group" aria-label="Centrais encontradas">
-                  <p className="text-xs text-amber-200">{manualSystemMatches.length > 1 ? "Selecione uma central/parceira:" : "Central encontrada:"}</p>
+                  <p className="text-xs text-amber-800 dark:text-amber-200">{manualSystemMatches.length > 1 ? "Selecione uma central/parceira:" : "Central encontrada:"}</p>
                   {manualSystemMatches.map((system: any) => {
                     const client = (clientData || []).find((item: any) => item.id === system.clientId);
                     const partner = (partnerCompanyData || []).find((item: any) => item.id === client?.partnerCompanyId);
@@ -3430,9 +3421,9 @@ export default function Dashboard() {
                 </div>
               )}
               {manualAccount.trim() && manualSystemMatches.length === 0 && (
-                <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
                   <p>Nenhuma central corresponde a esta busca. Conta do Sistema 0000 só é usada quando o campo fica vazio.</p>
-                  {canRegisterUnknownManualAccount ? <label className="mt-2 flex cursor-pointer items-start gap-2 text-amber-100">
+                  {canRegisterUnknownManualAccount ? <label className="mt-2 flex cursor-pointer items-start gap-2 text-amber-900 dark:text-amber-100">
                     <input type="checkbox" checked={manualUnknownAccountConfirmed} onChange={(event) => setManualUnknownAccountConfirmed(event.target.checked)} className="mt-0.5" />
                     <span>Registrar como conta avulsa “{manualAccount.trim()}”, sem associar central, cliente ou parceira.</span>
                   </label> : <p className="mt-2">Para conta avulsa, informe um identificador de até 10 letras ou números e confirme o registro.</p>}
@@ -3469,17 +3460,17 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-[90] bg-black/70 flex items-center justify-center" onClick={() => setBulkFinalizeOpen(false)}>
           <div className="bg-card border border-orange-500/40 rounded-lg w-[440px] p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-bold text-lg text-orange-300">Finalizar eventos em massa</h3>
+              <h3 className="font-bold text-lg text-orange-700 dark:text-orange-300">Finalizar eventos em massa</h3>
               <button onClick={() => setBulkFinalizeOpen(false)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
             </div>
             {isBulkPreviewFetching ? <p className="text-sm text-muted-foreground" role="status">Conferindo no banco os atendimentos desta central...</p>
               : bulkPreviewError ? <p className="text-sm text-red-300" role="alert">Não foi possível conferir o lote. Nenhum atendimento será finalizado sem essa consulta.</p>
               : bulkPreview && <div className="space-y-2 text-sm">
                 <p className="text-muted-foreground">Conta <strong className="text-foreground">{selectedEvent.account}</strong>: <strong className="text-foreground">{bulkPreview.totalCount} atendimentos</strong> persistidos nesta central.</p>
-                {bulkPreview.eventCount !== bulkPreview.totalCount && <p className="text-amber-300">São {bulkPreview.eventCount} eventos recebidos e {bulkPreview.totalCount} atendimentos, pois existem registros legados vinculados ao mesmo evento.</p>}
+                {bulkPreview.eventCount !== bulkPreview.totalCount && <p className="text-amber-800 dark:text-amber-300">São {bulkPreview.eventCount} eventos recebidos e {bulkPreview.totalCount} atendimentos, pois existem registros legados vinculados ao mesmo evento.</p>}
                 <p className="text-muted-foreground">Serão finalizados exatamente <strong className="text-foreground">{bulkPreview.eligibleCount} {bulkPreview.eligibleCount === 1 ? "atendimento" : "atendimentos"}</strong> elegíveis, incluindo observações automáticas sem operador. Cada registro terá seu relatório preservado, sem enviar notificações individuais.</p>
-                {bulkPreview.protectedCount > 0 && <p className="text-amber-300">{bulkPreview.protectedCount} registro(s) de outro operador ou em manutenção permanecerão na fila.</p>}
-                {bulkPreview.protectedRows.length > 0 && <details><summary className="cursor-pointer text-xs text-amber-200">Ver registros protegidos</summary><div className="mt-2 max-h-32 overflow-y-auto space-y-1 text-xs text-muted-foreground">{bulkPreview.protectedRows.map((row) => <p key={row.incidentId}>#{row.incidentId} — {row.reason}</p>)}</div></details>}
+                {bulkPreview.protectedCount > 0 && <p className="text-amber-800 dark:text-amber-300">{bulkPreview.protectedCount} registro(s) de outro operador ou em manutenção permanecerão na fila.</p>}
+                {bulkPreview.protectedRows.length > 0 && <details><summary className="cursor-pointer text-xs text-amber-800 dark:text-amber-200">Ver registros protegidos</summary><div className="mt-2 max-h-32 overflow-y-auto space-y-1 text-xs text-muted-foreground">{bulkPreview.protectedRows.map((row) => <p key={row.incidentId}>#{row.incidentId} — {row.reason}</p>)}</div></details>}
                 <p className="text-xs text-muted-foreground">Se algum dos IDs confirmados ficar indisponível ou passar a ser protegido, o lote não será fechado parcialmente: será necessário conferir novamente.</p>
               </div>}
             <div className="mt-5 flex justify-end gap-2">
@@ -3496,7 +3487,7 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-[60] bg-black/70 flex items-center justify-center" onClick={() => setConnectionStatusModal(null)}>
           <div className="bg-card border border-border rounded-lg w-[560px] max-h-[70vh] overflow-hidden shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className={`px-4 py-3 border-b border-border flex items-center justify-between ${connectionStatusModal === "online" ? "bg-green-500/10" : "bg-red-500/10"}`}>
-              <h3 className={`font-bold ${connectionStatusModal === "online" ? "text-green-400" : "text-red-400"}`}>
+              <h3 className={`font-bold ${connectionStatusModal === "online" ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-400"}`}>
                 {connectionStatusModal === "online" ? `Centrais Online (${onlineSystems.length})` : `Centrais Offline (${offlineSystems.length})`}
               </h3>
               <button onClick={() => setConnectionStatusModal(null)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
@@ -3518,7 +3509,7 @@ export default function Dashboard() {
                       <p className="text-[11px] text-cyan-300/80">Parceira: {system.partnerName || partnersById.get(client?.partnerCompanyId)?.name || "Sem parceira vinculada"}</p>
                     </div>
                     <div className="text-right">
-                      <Badge className={connectionStatusModal === "online" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"}>{connectionStatusModal === "online" ? "ONLINE" : "OFFLINE"}</Badge>
+                      <Badge className={connectionStatusModal === "online" ? "bg-green-500/20 text-green-700 dark:text-green-400" : "bg-red-500/20 text-red-700 dark:text-red-400"}>{connectionStatusModal === "online" ? "ONLINE" : "OFFLINE"}</Badge>
                       <p className="text-[11px] text-muted-foreground mt-1">{system.lastCommunication ? `Última comunicação: ${new Date(system.lastCommunication).toLocaleString("pt-BR")}` : "Sem comunicação registrada"}</p>
                     </div>
                   </div>
@@ -3535,7 +3526,7 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-[60] bg-black/70 flex items-center justify-center" onClick={() => setBlockedClientsModal(false)}>
           <div className="bg-card border border-amber-500/40 rounded-lg w-[600px] max-h-[70vh] overflow-hidden shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="px-4 py-3 border-b border-amber-500/30 flex items-center justify-between bg-amber-500/10">
-              <h3 className="font-bold text-amber-300">Clientes Bloqueados / Suspensos ({blockedClients.length})</h3>
+              <h3 className="font-bold text-amber-800 dark:text-amber-300">Clientes Bloqueados / Suspensos ({blockedClients.length})</h3>
               <button onClick={() => setBlockedClientsModal(false)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
             </div>
             <div className="p-3 border-b border-border bg-muted/20">
@@ -3555,7 +3546,7 @@ export default function Dashboard() {
                       <p className="text-xs text-muted-foreground">Conta {client.accounts?.length ? client.accounts.join(" · ") : "não cadastrada"}{client.monitoringStatusReason ? ` · ${client.monitoringStatusReason}` : ""}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <Badge className="bg-amber-500/20 text-amber-300">{status === "blocked" ? "BLOQUEADO" : "SUSPENSO"}</Badge>
+                      <Badge className="bg-amber-500/20 text-amber-800 dark:text-amber-300">{status === "blocked" ? "BLOQUEADO" : "SUSPENSO"}</Badge>
                       {status === "suspended" && client.monitoringStatusUntil && <p className="text-[11px] text-muted-foreground mt-1">Até {new Date(client.monitoringStatusUntil).toLocaleString("pt-BR")}</p>}
                     </div>
                   </div>
@@ -3571,7 +3562,7 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 p-3" onClick={() => setScheduleAlertsModal(false)}>
           <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-amber-500/30 bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-border bg-amber-500/10 px-4 py-3">
-              <div><h3 className="flex items-center gap-2 font-bold text-amber-200"><CalendarClock className="h-4 w-4" />Alertas da agenda ({scheduleAlerts.length})</h3><p className="mt-1 text-xs text-muted-foreground">Centrais que não seguiram os horários cadastrados. Prazo para atraso de Arme: 10 minutos.</p></div>
+              <div><h3 className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-200"><CalendarClock className="h-4 w-4" />Alertas da agenda ({scheduleAlerts.length})</h3><p className="mt-1 text-xs text-muted-foreground">Centrais que não seguiram os horários cadastrados. Prazo para atraso de Arme: 10 minutos.</p></div>
               <Button variant="ghost" size="icon" aria-label="Fechar alertas de agenda" onClick={() => setScheduleAlertsModal(false)}><X className="h-5 w-5" /></Button>
             </div>
             <div className="overflow-y-auto p-3">
@@ -3580,7 +3571,7 @@ export default function Dashboard() {
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-foreground">{alert.alertType === "unexpected_disarm" ? "DESARME fora do horário" : "ARME não realizado no horário"} · Conta {alert.account} · {alert.brand} {alert.model || ""}</p>
                     <p className="text-sm text-muted-foreground">{alert.fantasyName || alert.clientName || "Cliente não informado"}{alert.partnerName ? ` · Parceira: ${alert.partnerName}` : ""}</p>
-                    <p className="mt-1 text-xs text-amber-200">{alert.alertType === "unexpected_disarm" ? "O painel foi desarmado fora do horário esperado; a agenda previa que permanecesse armado." : "O painel continuava desarmado 10 minutos após o Arme programado."} {alert.expectedAt ? `Horário previsto: ${new Date(alert.expectedAt).toLocaleString("pt-BR")} · ` : ""}Detectado: {alert.detectedAt ? new Date(alert.detectedAt).toLocaleString("pt-BR") : "—"}</p>
+                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">{alert.alertType === "unexpected_disarm" ? "O painel foi desarmado fora do horário esperado; a agenda previa que permanecesse armado." : "O painel continuava desarmado 10 minutos após o Arme programado."} {alert.expectedAt ? `Horário previsto: ${new Date(alert.expectedAt).toLocaleString("pt-BR")} · ` : ""}Detectado: {alert.detectedAt ? new Date(alert.detectedAt).toLocaleString("pt-BR") : "—"}</p>
                   </div>
                   <Button size="sm" variant="outline" disabled={acknowledgeScheduleAlert.isPending} onClick={() => acknowledgeScheduleAlert.mutate({ id: alert.id })}>Ciente</Button>
                 </div>)}
@@ -3595,7 +3586,7 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center" onClick={() => setArmDisarmModal(null)}>
           <div className="bg-card border border-border rounded-lg w-[500px] max-h-[70vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className={`px-4 py-3 border-b border-border flex items-center justify-between ${armDisarmModal === 'armed' ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
-              <h3 className={`font-bold ${armDisarmModal === 'armed' ? 'text-green-400' : 'text-red-400'}`}>
+              <h3 className={`font-bold ${armDisarmModal === 'armed' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
                 {armDisarmModal === 'armed' ? `Clientes Armados (${armDisarmData?.armed?.length || 0})` : `Clientes Desarmados (${armDisarmData?.disarmed?.length || 0})`}
               </h3>
               <button onClick={() => setArmDisarmModal(null)} className="text-muted-foreground hover:text-foreground">
@@ -3617,13 +3608,13 @@ export default function Dashboard() {
                      <p className="text-[11px] text-cyan-300/80">Parceira: {item.partnerName || partnersById.get(clientsById.get(item.clientId)?.partnerCompanyId)?.name || "Sem parceira vinculada"}</p>
                    </div>
                   <div className="flex shrink-0 items-center gap-2 text-right">
-                    <Button size="sm" variant="outline" className="h-8 px-2 text-[11px] text-amber-200" disabled={!Number(item.alarmSystemId || item.systemId)} onClick={() => setQuickScheduleSystem({ id: Number(item.alarmSystemId || item.systemId), account: item.account, clientName: item.clientName, brand: item.brand, model: item.model })}>Alterar agenda</Button>
+                    <Button size="sm" variant="outline" className="h-8 px-2 text-[11px] text-amber-800 dark:text-amber-200" disabled={!Number(item.alarmSystemId || item.systemId)} onClick={() => setQuickScheduleSystem({ id: Number(item.alarmSystemId || item.systemId), account: item.account, clientName: item.clientName, brand: item.brand, model: item.model })}>Alterar agenda</Button>
                     {isStandalonePhysicalCommandSupported(item.brand) ? <Button size="sm" className={armDisarmModal === "disarmed" ? "h-8 bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700" : "h-8 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700"} onClick={() => openStandaloneCommandRequest(item, armDisarmModal === "disarmed" ? "arm" : "disarm")}>{armDisarmModal === "disarmed" ? "ARMAR" : "DESARMAR"}</Button> : <span className="text-[10px] text-muted-foreground">Comando não homologado</span>}
                      <div>
                      <p className="text-xs text-muted-foreground">
                        {item.lastEvent ? new Date(item.lastEvent).toLocaleString('pt-BR') : '-'}
                      </p>
-                     <Badge className={armDisarmModal === 'armed' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}>
+                     <Badge className={armDisarmModal === 'armed' ? 'bg-green-500/20 text-green-700 dark:text-green-400' : 'bg-red-500/20 text-red-700 dark:text-red-400'}>
                        {armDisarmModal === 'armed' ? 'ARMADO' : 'DESARMADO'}
                      </Badge>
                      </div>

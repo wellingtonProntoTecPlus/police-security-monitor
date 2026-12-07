@@ -12,14 +12,18 @@ import {
   LockKeyhole,
   LogIn,
   Mail,
+  Moon,
   Radio,
   Shield,
   ShieldCheck,
+  Sun,
   Users,
 } from "lucide-react";
 import { startLogin } from "@/const";
+import { useTheme } from "@/contexts/ThemeContext";
 
 export default function Login() {
+  const { theme, toggleTheme } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -47,7 +51,17 @@ export default function Login() {
   };
 
   return (
-    <div className="pc-login">
+    <div className="pc-login" data-theme={theme}>
+      <button
+        type="button"
+        className="pc-login-theme"
+        onClick={() => toggleTheme?.()}
+        title={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+        aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+      >
+        {theme === "dark" ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+        <span>{theme === "dark" ? "Tema claro" : "Tema escuro"}</span>
+      </button>
       <aside className="pc-login-brand" aria-label="Police Central — segurança e monitoramento">
         <div className="pc-login-brand-top">
           <div className="pc-login-mark" aria-hidden="true">

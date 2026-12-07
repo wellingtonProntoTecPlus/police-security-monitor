@@ -38,9 +38,9 @@ function sourceLabel(source?: "database" | "environment" | "none") {
 }
 
 function sourceClass(source?: "database" | "environment" | "none") {
-  if (source === "database") return "border-emerald-500/40 bg-emerald-500/10 text-emerald-300";
-  if (source === "environment") return "border-amber-500/40 bg-amber-500/10 text-amber-300";
-  return "border-red-500/40 bg-red-500/10 text-red-300";
+  if (source === "database") return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+  if (source === "environment") return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+  return "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300";
 }
 
 const TECHNICAL_EMAIL_ERROR = /Failed query|SQLSTATE|ER_[A-Z_]+|system_settings|Unknown column|doesn't exist|Duplicate entry/i;
@@ -137,11 +137,11 @@ export default function Settings() {
           </CardHeader>
           <CardContent className="space-y-4">
             {emailQuery.isLoading ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando configuração…</p> : null}
-            {emailQuery.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">
+            {emailQuery.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-200">
               <span>Não foi possível carregar a configuração de e-mail.</span>
               <Button size="sm" variant="outline" onClick={() => void emailQuery.refetch()}>Tentar novamente</Button>
             </div> : null}
-            {status?.passwordError ? <p className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">{status.passwordError}</p> : null}
+            {status?.passwordError ? <p className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-800 dark:text-red-200">{status.passwordError}</p> : null}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
@@ -185,7 +185,7 @@ export default function Settings() {
             </div>
 
             <div className="rounded-md border border-border p-3">
-              <p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-emerald-400" /> Testar envio</p>
+              <p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Testar envio</p>
               <p className="mt-1 text-xs text-muted-foreground">{emailConfigured ? "O teste usa a configuração já salva. Salve antes de testar se alterou algum campo." : "Salve a configuração acima para liberar o envio do teste."}</p>
               <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                 <Input type="email" aria-label="E-mail para teste" placeholder="seuemail@empresa.com.br" value={testTo} onChange={(event) => setTestTo(event.target.value)} />

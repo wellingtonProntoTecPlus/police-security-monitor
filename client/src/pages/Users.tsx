@@ -20,10 +20,10 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const ROLE_COLORS: Record<string, string> = {
-  admin: "bg-red-600",
-  supervisor: "bg-yellow-600",
-  operator: "bg-blue-600",
-  partner: "bg-green-600",
+  admin: "bg-red-600 text-white",
+  supervisor: "bg-amber-700 text-white",
+  operator: "bg-blue-600 text-white",
+  partner: "bg-green-700 text-white",
 };
 
 export default function UsersPage() {
@@ -232,7 +232,7 @@ export default function UsersPage() {
                       <td className="p-3">{new Date(u.lastSignedIn).toLocaleString("pt-BR")}</td>
                       <td className="p-3">
                         <div className="flex gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => openUserForm(u)} title="Editar usuário"><Pencil className="w-4 h-4 text-blue-400" /></Button>
+                          <Button variant="ghost" size="sm" onClick={() => openUserForm(u)} title="Editar usuário"><Pencil className="w-4 h-4 text-blue-600 dark:text-blue-400" /></Button>
                           <Button variant="ghost" size="sm" onClick={() => { if (confirm("Excluir este usuário?")) deleteMut.mutate({ id: u.id }); }} title="Excluir usuário"><Trash2 className="w-4 h-4 text-red-500" /></Button>
                         </div>
                       </td>
@@ -250,19 +250,19 @@ export default function UsersPage() {
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 text-sm">
             <div className="p-3 border rounded">
-              <Badge className="bg-red-600 mb-2">Administrador</Badge>
+              <Badge className="bg-red-700 text-white mb-2">Administrador</Badge>
               <p className="text-muted-foreground">Acesso total ao sistema. Gerencia usuários, empresas, configurações e relatórios.</p>
             </div>
             <div className="p-3 border rounded">
-              <Badge className="bg-yellow-600 mb-2">Supervisor</Badge>
+              <Badge className="bg-amber-800 text-white mb-2">Supervisor</Badge>
               <p className="text-muted-foreground">Monitora operadores, acessa relatórios e finalizações. Pode gerenciar cadastros.</p>
             </div>
             <div className="p-3 border rounded">
-              <Badge className="bg-blue-600 mb-2">Operador</Badge>
+              <Badge className="bg-blue-700 text-white mb-2">Operador</Badge>
               <p className="text-muted-foreground">Acesso ao dashboard de monitoramento. Atende eventos, despacha tático e finaliza ocorrências.</p>
             </div>
             <div className="p-3 border rounded">
-              <Badge className="bg-green-600 mb-2">Parceiro</Badge>
+              <Badge className="bg-green-700 text-white mb-2">Parceiro</Badge>
               <p className="text-muted-foreground">Acesso restrito aos clientes vinculados à sua empresa parceira, com consulta de ocorrências e cadastros autorizados.</p>
             </div>
           </div>

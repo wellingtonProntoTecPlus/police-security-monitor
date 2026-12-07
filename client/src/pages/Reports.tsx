@@ -116,9 +116,9 @@ function toServerFilters(kind: ReportKind, filters: FilterState) {
 }
 
 function statusClass(value: string) {
-  if (/incompleto|off-line|offline|inativa|não|bloqueado|suspenso|cancelad/i.test(value)) return "border-red-500/40 bg-red-500/10 text-red-300";
-  if (/pendente|aguardando|observa/i.test(value)) return "border-amber-500/40 bg-amber-500/10 text-amber-300";
-  if (/completo|on-line|online|ativa|sim|finalizada|fechad/i.test(value)) return "border-emerald-500/40 bg-emerald-500/10 text-emerald-300";
+  if (/incompleto|off-line|offline|inativa|não|bloqueado|suspenso|cancelad/i.test(value)) return "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300";
+  if (/pendente|aguardando|observa/i.test(value)) return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+  if (/completo|on-line|online|ativa|sim|finalizada|fechad/i.test(value)) return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
   return "border-border text-muted-foreground";
 }
 

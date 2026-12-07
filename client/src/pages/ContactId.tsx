@@ -141,8 +141,8 @@ export default function ContactId() {
         {fabricante === "UNIVERSAL" && universalCodes.length > 0 && (
           <div className="border border-blue-500/30 rounded-lg overflow-hidden">
             <div className="bg-blue-500/10 px-4 py-2 flex items-center gap-2">
-              <Globe className="h-4 w-4 text-blue-400" />
-              <span className="text-sm font-bold text-blue-400">Códigos Universais</span>
+              <Globe className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+              <span className="text-sm font-bold text-blue-700 dark:text-blue-400">Códigos Universais</span>
             </div>
             <table className="w-full text-sm">
               <thead className="bg-muted/50">
@@ -160,7 +160,7 @@ export default function ContactId() {
                 {universalCodes.map((ev: any) => (
                   <tr key={ev.id} className="border-t border-border hover:bg-muted/30">
                     <td className="px-4 py-2">
-                      <Badge className={ev.qualifier === 'E' ? 'bg-orange-500/20 text-orange-400' : ev.qualifier === 'R' ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-gray-400'}>
+                      <Badge className={ev.qualifier === 'E' ? 'bg-orange-500/15 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300' : ev.qualifier === 'R' ? 'bg-green-500/15 text-green-800 dark:bg-green-500/20 dark:text-green-300' : 'bg-slate-500/15 text-slate-800 dark:bg-gray-500/20 dark:text-gray-200'}>
                         {ev.qualifier === 'E' ? 'E (Evento)' : ev.qualifier === 'R' ? 'R (Restauro)' : 'Ambos'}
                       </Badge>
                     </td>
@@ -206,7 +206,7 @@ export default function ContactId() {
               {fabricanteCodes.map((ev: any) => (
                 <tr key={ev.id} className="border-t border-border hover:bg-muted/30">
                   <td className="px-4 py-3">
-                    <Badge className={ev.qualifier === 'E' ? 'bg-orange-500/20 text-orange-400' : ev.qualifier === 'R' ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-gray-400'}>
+                    <Badge className={ev.qualifier === 'E' ? 'bg-orange-500/15 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300' : ev.qualifier === 'R' ? 'bg-green-500/15 text-green-800 dark:bg-green-500/20 dark:text-green-300' : 'bg-slate-500/15 text-slate-800 dark:bg-gray-500/20 dark:text-gray-200'}>
                       {ev.qualifier === 'E' ? 'E' : ev.qualifier === 'R' ? 'R' : 'E/R'}
                     </Badge>
                   </td>
@@ -216,13 +216,13 @@ export default function ContactId() {
                     <div className="w-5 h-5 rounded-full mx-auto" style={{ backgroundColor: ev.cor }} />
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {ev.abreTela ? <Badge className="bg-green-500/20 text-green-400">SIM</Badge> : <Badge variant="outline">NÃO</Badge>}
+                    {ev.abreTela ? <Badge className="bg-green-500/15 text-green-800 dark:bg-green-500/20 dark:text-green-300">SIM</Badge> : <Badge variant="outline">NÃO</Badge>}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {ev.fechaAutomatico ? <Badge className="bg-yellow-500/20 text-yellow-400">SIM</Badge> : "-"}
+                    {ev.fechaAutomatico ? <Badge className="bg-amber-500/15 text-amber-800 dark:bg-yellow-500/20 dark:text-yellow-300">SIM</Badge> : "-"}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {ev.fechaComRestauracao ? <Badge className="bg-blue-500/20 text-blue-400">SIM</Badge> : "-"}
+                    {ev.fechaComRestauracao ? <Badge className="bg-blue-500/15 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300">SIM</Badge> : "-"}
                   </td>
                   <td className="px-4 py-3 text-center text-muted-foreground">{ev.tempoEsperaSegundos || "-"}</td>
                   <td className="px-4 py-3 text-center text-foreground font-bold">{ev.prioridade}</td>
