@@ -3417,7 +3417,7 @@ export default function Dashboard() {
                     <div><strong>{grouped.attending.length}</strong><span>Em atendimento</span></div>
                     <div><strong>{grouped.observing.length}</strong><span>Em observação</span></div>
                   </div>
-                  <button type="button" className="pc-btn pc-btn-primary" onClick={() => setQueueOpen(true)}>
+                  <button type="button" className="pc-btn pc-btn-primary pc-empty-queue-btn" onClick={() => setQueueOpen(true)}>
                     <Menu className="h-3.5 w-3.5" /> Abrir fila de ocorrências
                   </button>
                   <p className="mt-4 text-xs font-medium text-slate-600">Dica: use a busca no topo para localizar por conta, cliente ou código do evento.</p>

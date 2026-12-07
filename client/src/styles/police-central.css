@@ -2905,6 +2905,10 @@
   display: none;
 }
 
+.pc-empty-queue-btn {
+  display: none;
+}
+
 .pc-empty-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2955,6 +2959,10 @@
 @media (max-width: 1024px) {
   .pc-queue-toggle {
     display: inline-grid;
+  }
+
+  .pc-empty-queue-btn {
+    display: inline-flex;
   }
 }
 
