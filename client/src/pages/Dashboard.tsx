@@ -2372,10 +2372,17 @@ export default function Dashboard() {
           aria-label="Finalizar em massa"
           disabled={!canOperateSelected || selectedSameClientCount === 0}
           onClick={() => setBulkFinalizeOpen(true)}
-          title={selectedSameClientCount > 0 ? `Finalizar ${selectedSameClientCount} outra(s) ocorrência(s) deste cliente` : "Não há outras ocorrências deste cliente na fila"}
+          title={!canOperateSelected
+            ? "Abra ou assuma o atendimento para liberar a finalização em massa."
+            : selectedSameClientCount > 0
+              ? `Finalizar ${selectedSameClientCount} outra(s) ocorrência(s) desta conta/central na fila`
+              : "Não há outras ocorrências da mesma conta/central na fila. O lote não mistura centrais diferentes do mesmo cliente."}
         >
           <ListChecks aria-hidden="true" />
-          <span className="pc-critical-text"><strong>Finalizar em massa</strong><small>{selectedSameClientCount > 0 ? `${selectedSameClientCount} outra(s) deste cliente` : "Nenhuma outra deste cliente"}</small></span>
+          <span className="pc-critical-text">
+            <strong>Finalizar em massa</strong>
+            <small>{!canOperateSelected ? "Assuma o atendimento" : selectedSameClientCount > 0 ? `${selectedSameClientCount} outra(s) desta conta` : "Nenhuma outra desta conta"}</small>
+          </span>
         </button>
         <button
           type="button"
@@ -3677,6 +3684,11 @@ export default function Dashboard() {
                 <p className="text-muted-foreground">Conta <strong className="text-foreground">{selectedEvent.account}</strong>: <strong className="text-foreground">{bulkPreview.totalCount} atendimentos</strong> persistidos nesta central.</p>
                 {bulkPreview.eventCount !== bulkPreview.totalCount && <p className="text-amber-800 dark:text-amber-300">São {bulkPreview.eventCount} eventos recebidos e {bulkPreview.totalCount} atendimentos, pois existem registros legados vinculados ao mesmo evento.</p>}
                 <p className="text-muted-foreground">Serão finalizados exatamente <strong className="text-foreground">{bulkPreview.eligibleCount} {bulkPreview.eligibleCount === 1 ? "atendimento" : "atendimentos"}</strong> elegíveis, incluindo observações automáticas sem operador. Cada registro terá seu relatório preservado, sem enviar notificações individuais.</p>
+                {bulkPreview.eligibleCount === 0 && (
+                  <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-amber-900 dark:text-amber-200" role="alert">
+                    Nenhum atendimento pode ser finalizado em massa agora. As ocorrências em observação pertencem a outro operador ou estão em manutenção; abra e assuma cada uma individualmente, ou entre com o operador que as colocou em observação.
+                  </p>
+                )}
                 {bulkPreview.protectedCount > 0 && <p className="text-amber-800 dark:text-amber-300">{bulkPreview.protectedCount} registro(s) de outro operador ou em manutenção permanecerão na fila.</p>}
                 {bulkPreview.protectedRows.length > 0 && <details><summary className="cursor-pointer text-xs text-amber-800 dark:text-amber-200">Ver registros protegidos</summary><div className="mt-2 max-h-32 overflow-y-auto space-y-1 text-xs text-muted-foreground">{bulkPreview.protectedRows.map((row) => <p key={row.incidentId}>#{row.incidentId} — {row.reason}</p>)}</div></details>}
                 <p className="text-xs text-muted-foreground">Se algum dos IDs confirmados ficar indisponível ou passar a ser protegido, o lote não será fechado parcialmente: será necessário conferir novamente.</p>
