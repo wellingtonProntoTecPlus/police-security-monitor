@@ -1,6 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +37,8 @@ import OperatorScheduleDecisionDialog from "./OperatorScheduleDecisionDialog";
 import { getOperatorFacingIncidentNotes } from "@/lib/operatorFacingIncidentNotes";
 import { REPORT_SECTIONS, type ReportSection } from "@/lib/reportSections";
 import { useTheme } from "@/contexts/ThemeContext";
+import AvatarUploadField from "./AvatarUploadField";
+import { getAvatarInitials } from "@/lib/resizeAvatarImage";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
@@ -169,7 +171,7 @@ function DashboardLayoutContent({
   setSidebarWidth,
   workspaceMenuPlacement,
 }: DashboardLayoutContentProps) {
-  const { user, logout } = useAuth();
+  const { user, logout, refresh: refreshAuth } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const themeToggleLabel = theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro";
   const queryClient = useQueryClient();
@@ -204,6 +206,8 @@ function DashboardLayoutContent({
   const isMobile = useIsMobile();
   const visibleMenuItems = user ? menuItems.filter((item) => (ROLE_MENU_ITEMS[user.role] || ROLE_MENU_ITEMS.operator).includes(item.path)) : menuItems;
   const changeOwnPasswordMut = trpc.auth.changeOwnPassword.useMutation();
+  const uploadOwnAvatarMut = trpc.auth.uploadAvatar.useMutation();
+  const removeOwnAvatarMut = trpc.auth.removeAvatar.useMutation();
   const isOperational = Boolean(user && ["admin", "supervisor", "operator"].includes(user.role));
   const needsScheduleCheck = user?.role === "operator";
   const scheduleDecision = trpc.operatorShift.loginScheduleDecision.useQuery(undefined, { enabled: needsScheduleCheck, retry: false, refetchOnWindowFocus: true });
@@ -571,8 +575,11 @@ function DashboardLayoutContent({
               <DropdownMenuTrigger asChild>
                 <button className="flex items-center gap-3 rounded-lg px-1 py-1 hover:bg-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <Avatar className="h-11 w-11 border-2 border-primary/60 shadow-md shrink-0">
+                    {user?.avatarUrl ? (
+                      <AvatarImage src={user.avatarUrl} alt={`Foto de ${user.name || "atendente"}`} className="object-cover" />
+                    ) : null}
                     <AvatarFallback className="bg-primary text-primary-foreground text-sm font-bold">
-                      {user?.name?.charAt(0).toUpperCase()}
+                      {getAvatarInitials(user?.name)}
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0 group-data-[collapsible=icon]:hidden">
@@ -622,6 +629,23 @@ function DashboardLayoutContent({
                 <button onClick={() => setProfileOpen(false)} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Fechar perfil"><X className="h-5 w-5" /></button>
               </div>
               <div className="space-y-4 p-5">
+                <div className="rounded-lg border border-border bg-muted/30 p-4">
+                  <AvatarUploadField
+                    name={user?.name}
+                    value={user?.avatarUrl}
+                    title="Foto do atendente"
+                    onUpload={async (dataBase64, mimeType) => {
+                      const result = await uploadOwnAvatarMut.mutateAsync({ dataBase64, mimeType });
+                      await refreshAuth();
+                      return result.url;
+                    }}
+                    onRemove={async () => {
+                      await removeOwnAvatarMut.mutateAsync();
+                      await refreshAuth();
+                    }}
+                  />
+                  <p className="mt-2 text-xs text-muted-foreground">A foto aparece nos Avatares do sistema e na lista de usuários.</p>
+                </div>
                 <div className="rounded-lg bg-muted/50 p-3 text-sm">
                   <p><span className="text-muted-foreground">Função:</span> <span className="capitalize font-medium">{user?.role}</span></p>
                   <p className="mt-1 text-xs text-muted-foreground">Use a troca de usuário ao encerrar o turno. A tela volta ao login e as ocorrências abertas permanecem na fila.</p>

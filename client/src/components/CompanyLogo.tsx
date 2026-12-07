@@ -13,7 +13,7 @@ type CompanyLogoProps = {
 export default function CompanyLogo({
   src,
   alt,
-  className = "h-10 w-24",
+  className = "h-14 w-14",
   iconClassName = "h-5 w-5",
   onErrorChange,
 }: CompanyLogoProps) {
@@ -23,7 +23,7 @@ export default function CompanyLogo({
     setFailed(false);
   }, [src]);
 
-  const baseClassName = `flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-border p-1 ${className}`;
+  const baseClassName = `flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border p-1 ${className}`;
 
   if (!src || failed) {
     return (

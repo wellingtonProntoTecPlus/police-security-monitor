@@ -5182,7 +5182,7 @@ export async function updateUserLastSignedIn(userId: number) {
   await db.update(users).set({ lastSignedIn: new Date() } as any).where(eq(users.id, userId));
 }
 
-export async function updateSystemUser(id: number, data: { name?: string; email?: string; password?: string; role?: string; partnerId?: number | null; shiftAssignment?: Omit<ShiftAssignmentInput, "userId"> }) {
+export async function updateSystemUser(id: number, data: { name?: string; email?: string; password?: string; role?: string; partnerId?: number | null; avatarUrl?: string | null; shiftAssignment?: Omit<ShiftAssignmentInput, "userId"> }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
   const { shiftAssignment, ...userData } = data;

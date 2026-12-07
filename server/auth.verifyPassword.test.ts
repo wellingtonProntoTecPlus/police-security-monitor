@@ -15,7 +15,7 @@ function createAuthenticatedContext(): TrpcContext {
       role: "operator",
       createdAt: new Date(),
       updatedAt: new Date(),
-      lastSignedIn: new Date(),
+      lastSignedIn: new Date(), avatarUrl: null,
     },
     req: { protocol: "http", headers: {} } as TrpcContext["req"],
     res: {} as TrpcContext["res"],

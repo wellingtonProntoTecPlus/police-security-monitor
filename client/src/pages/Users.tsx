@@ -5,11 +5,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Users as UsersIcon, Plus, Trash2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import WorkspaceScreenMenu from "@/components/WorkspaceScreenMenu";
+import AvatarUploadField from "@/components/AvatarUploadField";
+import { getAvatarInitials } from "@/lib/resizeAvatarImage";
 import { OPERATOR_SHIFT_LABELS, type OperatorShiftCode, localDateKey } from "@shared/operatorShift";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -40,6 +43,7 @@ export default function UsersPage() {
   const [shiftChangeReason, setShiftChangeReason] = useState("");
   const [shiftScheduleDirty, setShiftScheduleDirty] = useState(false);
   const [editingUser, setEditingUser] = useState<any>(null);
+  const [avatarUrl, setAvatarUrl] = useState("");
 
   const { data: users = [], refetch } = trpc.systemUser.list.useQuery();
   const { data: shiftAssignments = [], refetch: refetchShifts } = trpc.systemUser.shiftAssignments.useQuery();
@@ -49,6 +53,7 @@ export default function UsersPage() {
       toast.success("Usuário criado com sucesso!");
       setShowForm(false);
       setName(""); setEmail(""); setPassword(""); setRole("operator");
+      setAvatarUrl("");
       setHasShiftSchedule(false); setShiftScheduleDirty(false); setShiftChangeReason("");
       refetch();
       void refetchShifts();
@@ -65,12 +70,15 @@ export default function UsersPage() {
       setShowForm(false);
       setEditingUser(null);
       setName(""); setEmail(""); setPassword(""); setRole("operator"); setPartnerId(undefined);
+      setAvatarUrl("");
       setHasShiftSchedule(false); setShiftScheduleDirty(false); setShiftChangeReason("");
       refetch();
       void refetchShifts();
     },
     onError: (e) => toast.error(e.message),
   });
+  const uploadAvatarMut = trpc.systemUser.uploadAvatar.useMutation();
+  const removeAvatarMut = trpc.systemUser.removeAvatar.useMutation();
 
   const openUserForm = (user?: any) => {
     setEditingUser(user || null);
@@ -79,6 +87,7 @@ export default function UsersPage() {
     setPassword("");
     setRole(user?.role || "operator");
     setPartnerId(user?.partnerId || undefined);
+    setAvatarUrl(user?.avatarUrl || "");
     const assignment = user ? shiftAssignments.find((entry: any) => entry.id === user.id)?.shiftAssignment : null;
     setHasShiftSchedule(user ? Boolean(assignment) : true);
     setShiftCode(assignment?.shiftCode || "first");
@@ -117,6 +126,28 @@ export default function UsersPage() {
         <Card>
           <CardHeader><CardTitle>{editingUser ? "Editar Usuário" : "Cadastrar Novo Usuário"}</CardTitle></CardHeader>
           <CardContent>
+            <div className="mb-5 rounded-lg border border-border bg-muted/20 p-4">
+              <AvatarUploadField
+                name={name}
+                value={avatarUrl}
+                title="Foto do atendente"
+                disabled={!editingUser}
+                disabledReason={!editingUser ? "Salve o usuário primeiro e depois edite para adicionar a foto." : undefined}
+                onUpload={async (dataBase64, mimeType) => {
+                  if (!editingUser) throw new Error("Salve o usuário antes de enviar a foto.");
+                  const result = await uploadAvatarMut.mutateAsync({ id: editingUser.id, dataBase64, mimeType });
+                  setAvatarUrl(result.url);
+                  void refetch();
+                  return result.url;
+                }}
+                onRemove={async () => {
+                  if (!editingUser) return;
+                  await removeAvatarMut.mutateAsync({ id: editingUser.id });
+                  setAvatarUrl("");
+                  void refetch();
+                }}
+              />
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
               <div>
                 <label className="text-sm text-muted-foreground">Nome</label>
@@ -221,7 +252,17 @@ export default function UsersPage() {
                 ) : (
                   users.map((u: any) => (
                     <tr key={u.id} className="border-b hover:bg-muted/50">
-                      <td className="p-3 font-medium">{u.name}</td>
+                      <td className="p-3 font-medium">
+                        <div className="flex items-center gap-2">
+                          <Avatar className="h-8 w-8 border border-border">
+                            {u.avatarUrl ? <AvatarImage src={u.avatarUrl} alt={`Foto de ${u.name}`} className="object-cover" /> : null}
+                            <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">
+                              {getAvatarInitials(u.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span>{u.name}</span>
+                        </div>
+                      </td>
                       <td className="p-3">{u.email}</td>
                       <td className="p-3">
                         <Badge className={ROLE_COLORS[u.role] || "bg-gray-600"}>

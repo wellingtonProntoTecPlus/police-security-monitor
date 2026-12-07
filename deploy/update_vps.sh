@@ -14,8 +14,10 @@ mysql police_monitor < deploy/upgrade_vps.sql
 mysql police_monitor < deploy/upgrade_client_monitoring_status.sql
 # Tabela chave-valor das configurações administrativas (SMTP, por exemplo).
 mysql police_monitor < deploy/upgrade_smtp_settings.sql
+# Foto do atendente exibida no Avatar (usuários já existentes continuam sem foto).
+mysql police_monitor < deploy/upgrade_user_avatar.sql
 # Logos e demais arquivos enviados ficam fora do Git, nesta pasta persistente.
-mkdir -p storage/company-logos
+mkdir -p storage/company-logos storage/user-avatars
 pnpm build
 pm2 restart police-central
 bash deploy/install_keepalive_disconnect_cron.sh

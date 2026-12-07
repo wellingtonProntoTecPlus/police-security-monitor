@@ -12,6 +12,8 @@ export const users = mysqlTable("users", {
   role: mysqlEnum("role", ["user", "admin", "supervisor", "operator", "partner"]).default("operator").notNull(),
   partnerId: int("partnerId"),
   password: varchar("password", { length: 255 }),
+  /** Foto do atendente exibida no Avatar. URL interna de /manus-storage. */
+  avatarUrl: varchar("avatarUrl", { length: 500 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),

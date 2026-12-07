@@ -316,7 +316,7 @@ export default function Partners() {
               ) : (
                 filteredPartners.map((partner: any) => (
                   <div key={partner.id} onClick={() => setSelectedPartnerId(partner.id)} className={`grid grid-cols-[64px_minmax(140px,1fr)_140px_112px_112px_80px_96px] gap-3 px-6 py-3 border-b border-border/50 hover:bg-secondary/30 transition-colors items-center cursor-pointer ${selectedPartnerId === partner.id ? 'bg-primary/10' : ''}`}>
-                    <CompanyLogo src={partner.logoUrl} alt={partner.name} className="h-9 w-16" />
+                    <CompanyLogo src={partner.logoUrl} alt={partner.name} />
                     <div className="min-w-0">
                       <span className="font-medium text-foreground leading-tight line-clamp-2">{partner.name}</span>
                     </div>

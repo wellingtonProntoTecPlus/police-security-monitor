@@ -14,6 +14,7 @@ import { buildVettiSimulationPayload, validateVettiSimulationTarget } from "./ve
 import { canRestoreVettiZone } from "@shared/vettiZoneRules";
 import { sendCompatecMw1PhysicalCommand, sendCompatecMw1StatusQuery } from "./receiver";
 import { uploadCompanyLogo } from "./companyLogo";
+import { uploadUserAvatar } from "./userAvatar";
 import { buildIntelbrasSimulationPayload, validateIntelbrasSimulationTarget } from "./intelbrasCommandSimulation";
 import { buildRemoteCommandRequestNote } from "./remoteCommandEventCorrelation";
 import { emitIncidentStateChanged } from "./_core/socketEvents";
@@ -364,7 +365,7 @@ export const appRouter = router({
       ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: AUTH_SESSION_LIFETIME_MS });
       // Update lastSignedIn
       await db.updateUserLastSignedIn(user.id);
-      return { success: true, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
+      return { success: true, user: { id: user.id, name: user.name, email: user.email, role: user.role, avatarUrl: user.avatarUrl } };
     }),
     verifyPassword: protectedProcedure.input(z.object({
       password: z.string().min(1),
@@ -388,6 +389,22 @@ export const appRouter = router({
       const valid = await bcrypt.compare(input.currentPassword, user.password);
       if (!valid) throw new TRPCError({ code: "UNAUTHORIZED", message: "Senha atual inválida" });
       await db.updateSystemUser(ctx.user.id, { password: await bcrypt.hash(input.newPassword, 10) });
+      return { success: true } as const;
+    }),
+    uploadAvatar: protectedProcedure.input(z.object({
+      dataBase64: z.string().min(1),
+      mimeType: z.string().min(1),
+    })).mutation(async ({ input, ctx }) => {
+      const uploaded = await uploadUserAvatar({
+        userId: ctx.user.id,
+        dataBase64: input.dataBase64,
+        mimeType: input.mimeType,
+      });
+      await db.updateSystemUser(ctx.user.id, { avatarUrl: uploaded.url });
+      return { url: uploaded.url } as const;
+    }),
+    removeAvatar: protectedProcedure.mutation(async ({ ctx }) => {
+      await db.updateSystemUser(ctx.user.id, { avatarUrl: null });
       return { success: true } as const;
     }),
   }),
@@ -2128,6 +2145,7 @@ export const appRouter = router({
       password: z.string().min(6).optional(),
       role: z.enum(["admin", "supervisor", "operator", "partner"]).optional(),
       partnerId: z.number().nullable().optional(),
+      avatarUrl: z.string().nullable().optional(),
       shiftAssignment: z.object({ shiftCode: z.enum(["first", "second", "third", "commercial"]), effectiveFromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), cycleAnchorDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), changeReason: z.string().trim().min(5).max(500) }).optional(),
     })).mutation(async ({ input, ctx }) => {
       const { id, password, ...data } = input;
@@ -2135,6 +2153,27 @@ export const appRouter = router({
       if (data.shiftAssignment && data.role === "partner") throw new TRPCError({ code: "BAD_REQUEST", message: "Usuário parceiro não recebe escala de operador" });
       const shiftAssignment = data.shiftAssignment ? { ...data.shiftAssignment, changedBy: ctx.user.id } : undefined;
       return db.updateSystemUser(id, { ...data, shiftAssignment, ...(password ? { password: await bcrypt.hash(password, 10) } : {}) });
+    }),
+    uploadAvatar: adminProcedure.input(z.object({
+      id: z.number().int().positive(),
+      dataBase64: z.string().min(1),
+      mimeType: z.string().min(1),
+    })).mutation(async ({ input }) => {
+      const user = await db.getUserById(input.id);
+      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado." });
+      const uploaded = await uploadUserAvatar({
+        userId: input.id,
+        dataBase64: input.dataBase64,
+        mimeType: input.mimeType,
+      });
+      await db.updateSystemUser(input.id, { avatarUrl: uploaded.url });
+      return { url: uploaded.url } as const;
+    }),
+    removeAvatar: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input }) => {
+      const user = await db.getUserById(input.id);
+      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado." });
+      await db.updateSystemUser(input.id, { avatarUrl: null });
+      return { success: true } as const;
     }),
     delete: adminProcedure.input(z.object({ id: z.number() })).mutation(({ input }) => db.deleteSystemUser(input.id)),
   }),

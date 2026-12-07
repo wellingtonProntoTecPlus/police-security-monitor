@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardLayout from "./DashboardLayout";
 import { buildRemoteCommandIncidentNotes, buildRemoteCommandRequestNote } from "../../../server/remoteCommandEventCorrelation";
 const mockState = vi.hoisted(() => ({
-  user: { id: 1, name: "Carlos", email: "carlos@example.com", role: "operator" },
+  user: { id: 1, name: "Carlos", email: "carlos@example.com", role: "operator", avatarUrl: null },
   logout: vi.fn(),
   refresh: vi.fn(),
   operatorNotices: [] as unknown[],
@@ -42,7 +42,11 @@ vi.mock("@/lib/trpc", () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn().mockResolvedValue(undefined), isPending: false, error: null });
   return {
     trpc: {
-      auth: { changeOwnPassword: { useMutation: mutation } },
+      auth: {
+        changeOwnPassword: { useMutation: mutation },
+        uploadAvatar: { useMutation: mutation },
+        removeAvatar: { useMutation: mutation },
+      },
       operatorShift: {
         loginScheduleDecision: { useQuery: () => ({ data: { required: false, scheduleStatus: "scheduled" }, isError: false, isFetching: false, error: null, refetch: vi.fn() }) },
         confirmLoginScheduleException: { useMutation: mutation },

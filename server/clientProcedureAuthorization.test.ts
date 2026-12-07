@@ -9,7 +9,7 @@ function context(role: "admin" | "supervisor" | "operator" | "partner", partnerI
       id: role === "admin" ? 1 : role === "operator" ? 2 : role === "supervisor" ? 3 : 4,
       openId: `${role}-user`, email: `${role}@test.invalid`, name: role, loginMethod: "test", role,
       ...(partnerId === undefined ? {} : { partnerId }),
-      createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(), password: "hash-secret",
+      createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(), avatarUrl: null, password: "hash-secret",
     } as any,
     req: { protocol: "https", headers: {} } as TrpcContext["req"],
     res: { clearCookie: () => undefined } as unknown as TrpcContext["res"],

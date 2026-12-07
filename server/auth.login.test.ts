@@ -20,7 +20,7 @@ describe("auth.login", () => {
       password: await bcrypt.hash(password, 4),
       createdAt: new Date(),
       updatedAt: new Date(),
-      lastSignedIn: new Date(),
+      lastSignedIn: new Date(), avatarUrl: null,
     } as any);
     vi.spyOn(db, "updateUserLastSignedIn").mockResolvedValue(undefined as any);
     vi.spyOn(db, "replaceActiveAuthSession").mockResolvedValue({ sessionId: 123, revokedSessionIds: [] });

@@ -44,6 +44,7 @@ import { createIncidentAuditRequestId } from "@shared/incidentAudit";
 import { isConfirmedBulkSetEligible } from "@shared/bulkIncidentSummary";
 import { useSearch, useLocation } from "wouter";
 import { useTheme } from "@/contexts/ThemeContext";
+import { getAvatarInitials } from "@/lib/resizeAvatarImage";
 
 type QueueStatus = "waiting" | "attending" | "observing" | "tactical" | "maintenance";
 type RemoteCommandType = "arm" | "disarm" | "isolate_zone" | "restore_zone" | "activate_pgm";
@@ -3119,7 +3120,13 @@ export default function Dashboard() {
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
             <div className="pc-top-user">
-              <div className="pc-top-avatar">{String(user?.name || "OP").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "OP"}</div>
+              <div className="pc-top-avatar">
+                {user?.avatarUrl ? (
+                  <img src={user.avatarUrl} alt={`Foto de ${user.name || "atendente"}`} className="h-full w-full object-cover" />
+                ) : (
+                  getAvatarInitials(user?.name)
+                )}
+              </div>
               <div className="min-w-0">
                 <strong className="truncate">{user?.name || "Operador"}</strong>
                 <span>{user?.role === "admin" ? "Administrador" : user?.role === "supervisor" ? "Supervisor" : "Operador"}</span>

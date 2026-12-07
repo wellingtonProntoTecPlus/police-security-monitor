@@ -12,6 +12,8 @@ vi.mock("@/lib/trpc", () => ({ trpc: {
     shiftAssignments: { useQuery: () => ({ data: [], refetch: vi.fn() }) },
     create: { useMutation: () => ({ mutate: create, isPending: false }) },
     update: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+    uploadAvatar: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
+    removeAvatar: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
     delete: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
   },
   partnerCompany: { list: { useQuery: () => ({ data: [] }) } },

@@ -6,7 +6,7 @@ import type { TrpcContext } from "./_core/context";
 function context(role: "admin" | "supervisor" | "operator"): TrpcContext {
   return {
     user: { id: 1, openId: `dvr-${role}`, email: "test@example.invalid", name: role, role, partnerId: null,
-      loginMethod: "test", createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(), password: null },
+      loginMethod: "test", createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(), avatarUrl: null, password: null },
     req: { protocol: "https", headers: {} }, res: { clearCookie: () => undefined },
     authSessionId: null, authSessionTokenHash: null, authSessionInvalid: false,
   } as unknown as TrpcContext;

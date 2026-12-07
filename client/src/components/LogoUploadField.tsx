@@ -33,9 +33,11 @@ export default function LogoUploadField({
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
+  const [legacyLayout, setLegacyLayout] = useState(false);
 
   useEffect(() => {
     setPreviewError(false);
+    setLegacyLayout(false);
   }, [value]);
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -76,11 +78,21 @@ export default function LogoUploadField({
       <Label>{title}</Label>
       <div className="mt-1 flex flex-wrap items-center gap-4">
         <div
-          className="flex h-24 w-40 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border p-2"
+          className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border p-2 shadow-sm"
           style={LOGO_CHECKERBOARD_STYLE}
+          title="Prévia do card quadrado usado na lista de empresas"
         >
           {value && !previewError ? (
-            <img src={value} alt={title} className="h-full w-full object-contain" onError={() => setPreviewError(true)} />
+            <img
+              src={value}
+              alt={title}
+              className="h-full w-full object-contain"
+              onLoad={(event) => {
+                const image = event.currentTarget;
+                setLegacyLayout(image.naturalWidth === 640 && image.naturalHeight === 256);
+              }}
+              onError={() => setPreviewError(true)}
+            />
           ) : (
             <Upload className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
           )}
@@ -92,10 +104,15 @@ export default function LogoUploadField({
             {uploading ? "Enviando..." : "Enviar logo"}
           </Button>
           <p className="text-xs text-muted-foreground">PNG, JPG ou WebP · até 8 MB</p>
-          <p className="text-xs text-muted-foreground">Ajuste automático para até 640 × 256 px, sem cortes.</p>
+          <p className="text-xs text-muted-foreground">Card quadrado: recorte das bordas vazias e ajuste para até 640 × 640 px, sem distorcer a arte.</p>
           {value && previewError && (
             <p className="text-xs font-medium text-red-700 dark:text-red-300">
               A logo salva não carregou. Envie o arquivo novamente ou informe outra URL.
+            </p>
+          )}
+          {value && legacyLayout && !previewError && (
+            <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+              Esta logo ainda está no formato antigo (640 × 256). Reenvie o arquivo para aplicar o card quadrado.
             </p>
           )}
           {uploadDisabledReason && <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{uploadDisabledReason}</p>}
