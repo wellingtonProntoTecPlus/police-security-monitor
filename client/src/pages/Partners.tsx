@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Plus, Search, Building2, Phone, Mail, MapPin, ArrowLeft, Save, Calendar, Trash2, Pencil, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { validateOptionalBrazilianDocument } from "@shared/documentValidation";
+import CompanyLogo from "@/components/CompanyLogo";
 import LogoUploadField from "@/components/LogoUploadField";
 import WorkspaceScreenMenu from "@/components/WorkspaceScreenMenu";
 
@@ -301,22 +302,23 @@ export default function Partners() {
         <div className="grid grid-cols-12 gap-6">
           <div className="col-span-8">
             <div className="bg-card border border-border rounded-lg overflow-hidden">
-              <div className="grid grid-cols-[1fr_160px_140px_140px_100px_116px] gap-4 px-6 py-3 bg-secondary/50 border-b border-border text-xs font-bold text-muted-foreground uppercase">
+              <div className="grid grid-cols-[64px_minmax(140px,1fr)_140px_112px_112px_80px_96px] gap-3 px-6 py-3 bg-secondary/50 border-b border-border text-xs font-bold text-muted-foreground uppercase">
+                <span>Logo</span>
                 <span>Razão Social</span>
                 <span>CNPJ</span>
                 <span>Telefone</span>
                 <span>Cidade/UF</span>
                 <span>Status</span>
-                <span>Configurar</span>
+                <span>Ações</span>
               </div>
               {filteredPartners.length === 0 ? (
                 <div className="text-center py-12 text-muted-foreground">Nenhuma empresa parceira encontrada</div>
               ) : (
                 filteredPartners.map((partner: any) => (
-                  <div key={partner.id} onClick={() => setSelectedPartnerId(partner.id)} className={`grid grid-cols-[1fr_160px_140px_140px_100px_116px] gap-4 px-6 py-3 border-b border-border/50 hover:bg-secondary/30 transition-colors items-center cursor-pointer ${selectedPartnerId === partner.id ? 'bg-primary/10' : ''}`}>
-                    <div className="flex items-center gap-2 min-w-0">
-                      {partner.logoUrl ? <img src={partner.logoUrl} alt="" className="h-7 w-7 rounded object-contain border border-border shrink-0" /> : <Building2 className="h-4 w-4 text-primary shrink-0" />}
-                      <span className="font-medium text-foreground truncate">{partner.name}</span>
+                  <div key={partner.id} onClick={() => setSelectedPartnerId(partner.id)} className={`grid grid-cols-[64px_minmax(140px,1fr)_140px_112px_112px_80px_96px] gap-3 px-6 py-3 border-b border-border/50 hover:bg-secondary/30 transition-colors items-center cursor-pointer ${selectedPartnerId === partner.id ? 'bg-primary/10' : ''}`}>
+                    <CompanyLogo src={partner.logoUrl} alt={partner.name} className="h-9 w-16" />
+                    <div className="min-w-0">
+                      <span className="font-medium text-foreground leading-tight line-clamp-2">{partner.name}</span>
                     </div>
                     <span className="font-mono text-xs text-muted-foreground">{partner.cnpj || "—"}</span>
                     <span className="text-sm text-muted-foreground">{partner.phone || "—"}</span>

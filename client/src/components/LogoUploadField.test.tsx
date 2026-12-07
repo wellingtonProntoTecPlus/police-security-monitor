@@ -55,5 +55,6 @@ describe("LogoUploadField", () => {
     expect(screen.queryByRole("img", { name: /logo da empresa/i })).toBeNull();
     expect(container.querySelector('input[type="file"]')).toBeTruthy();
     expect(screen.getByRole("button", { name: /enviar logo/i })).toBeTruthy();
+    expect(screen.getByText(/a logo salva não carregou/i)).toBeTruthy();
   });
 });

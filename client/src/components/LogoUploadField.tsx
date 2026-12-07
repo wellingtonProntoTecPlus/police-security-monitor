@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LOGO_CHECKERBOARD_STYLE } from "@/lib/logoPreview";
 import {
   LOGO_MAX_SOURCE_BYTES,
   LOGO_MAX_UPLOAD_BYTES,
@@ -11,17 +12,6 @@ import {
 } from "@/lib/resizeLogoImage";
 
 const ACCEPTED_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-
-const CHECKERBOARD_STYLE: CSSProperties = {
-  backgroundColor: "var(--logo-preview-bg, #f8fafc)",
-  backgroundImage:
-    "linear-gradient(45deg, var(--logo-preview-checker, rgba(100,116,139,0.18)) 25%, transparent 25%), " +
-    "linear-gradient(-45deg, var(--logo-preview-checker, rgba(100,116,139,0.18)) 25%, transparent 25%), " +
-    "linear-gradient(45deg, transparent 75%, var(--logo-preview-checker, rgba(100,116,139,0.18)) 75%), " +
-    "linear-gradient(-45deg, transparent 75%, var(--logo-preview-checker, rgba(100,116,139,0.18)) 75%)",
-  backgroundSize: "12px 12px",
-  backgroundPosition: "0 0, 0 6px, 6px -6px, -6px 0px",
-};
 
 type LogoUploadFieldProps = {
   value: string;
@@ -87,7 +77,7 @@ export default function LogoUploadField({
       <div className="mt-1 flex flex-wrap items-center gap-4">
         <div
           className="flex h-24 w-40 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border p-2"
-          style={CHECKERBOARD_STYLE}
+          style={LOGO_CHECKERBOARD_STYLE}
         >
           {value && !previewError ? (
             <img src={value} alt={title} className="h-full w-full object-contain" onError={() => setPreviewError(true)} />
@@ -103,13 +93,23 @@ export default function LogoUploadField({
           </Button>
           <p className="text-xs text-muted-foreground">PNG, JPG ou WebP · até 8 MB</p>
           <p className="text-xs text-muted-foreground">Ajuste automático para até 640 × 256 px, sem cortes.</p>
+          {value && previewError && (
+            <p className="text-xs font-medium text-red-700 dark:text-red-300">
+              A logo salva não carregou. Envie o arquivo novamente ou informe outra URL.
+            </p>
+          )}
           {uploadDisabledReason && <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{uploadDisabledReason}</p>}
         </div>
       </div>
-      <div className="mt-3">
-        <Label className="text-xs text-muted-foreground">URL externa alternativa (opcional)</Label>
-        <Input value={value} onChange={(event) => onChange(event.target.value)} placeholder="Use o envio acima sempre que possível" className="mt-1" />
-      </div>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+          Usar URL externa (opcional)
+        </summary>
+        <div className="mt-2">
+          <Label className="text-xs text-muted-foreground">Endereço da imagem</Label>
+          <Input value={value} onChange={(event) => onChange(event.target.value)} placeholder="Use o envio acima sempre que possível" className="mt-1" />
+        </div>
+      </details>
     </div>
   );
 }
