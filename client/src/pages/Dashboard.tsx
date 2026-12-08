@@ -13,13 +13,13 @@ import { useSocket, AlarmEvent } from "@/hooks/useSocket";
 import {
   Bell, Phone, PhoneCall, Shield, Camera, FileText, Truck, X, Search,
   CheckCircle2, AlertTriangle, Users, Eye, Wrench, ChevronLeft,
-  ChevronRight, Clock, Wifi, WifiOff, Send, Mail, Plus, MapPin, Maximize2,
+  ChevronRight, Clock, Wifi, WifiOff, Send, Mail, Plus, MapPin, Maximize2, Minimize2,
   LogOut, Volume2, VolumeX, CarFront, Headphones, CalendarClock, History,
   Building2, Radio, Clock3, ChevronDown, Menu, ClipboardCopy, Check,
   AlertCircle, PhoneOff, UserX, FileWarning, RefreshCw, ShieldCheck,
   MessageCircle, MessageSquare, ListChecks, ExternalLink, Moon, Sun, Info,
   Car, CalendarDays, ClipboardList, Cpu, Flag, Home, Layers, LayoutGrid,
-  LockKeyhole, MoveDiagonal, Navigation, Pencil, Play, Scissors, Settings,
+  LockKeyhole, Navigation, Pencil, Play, Scissors, Settings,
   Siren, UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -449,6 +449,92 @@ function OccurrenceSectorToggle({ dark, checked, onChange, label, disabled, titl
   );
 }
 
+function OccurrenceCameraCard({
+  camera,
+  index,
+  dark,
+  disabled,
+  compact = false,
+  onOpen,
+}: {
+  camera: any;
+  index: number;
+  dark: boolean;
+  disabled?: boolean;
+  compact?: boolean;
+  onOpen: () => void;
+}) {
+  const location = String(camera.location || "").trim();
+  const model = [camera.brand, camera.model].filter(Boolean).join(" · ");
+  const label = `Abrir Câmera ${index + 1} — ${camera.name}`;
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onOpen}
+        aria-label={label}
+        className={`flex w-full items-center gap-3 rounded-[10px] border-2 px-3 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+          dark
+            ? "border-sky-400/35 bg-[#0a2b4a] hover:border-sky-300 hover:bg-[#0d3559]"
+            : "border-sky-200 bg-white hover:border-sky-400 hover:bg-sky-50"
+        }`}
+      >
+        <span className={`grid h-12 w-16 shrink-0 place-items-center rounded-[8px] ${dark ? "bg-[#041426] text-sky-300" : "bg-slate-950 text-sky-200"}`}>
+          <Camera className="h-6 w-6" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <strong className={`block truncate text-[15px] font-extrabold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>
+            Câmera {index + 1} · {camera.name}
+          </strong>
+          <span className={`mt-0.5 flex items-center gap-1.5 text-[13px] ${dark ? "text-slate-300" : "text-slate-600"}`}>
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{location || "Local não informado"}</span>
+          </span>
+        </span>
+        <ChevronRight className={`h-4 w-4 shrink-0 ${dark ? "text-sky-300" : "text-sky-700"}`} />
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onOpen}
+      aria-label={label}
+      className={`group flex min-w-0 flex-col overflow-hidden rounded-[12px] border-2 text-left shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        dark
+          ? "border-sky-400/35 bg-[#0a2b4a] hover:border-sky-300 hover:bg-[#0d3559]"
+          : "border-sky-200 bg-white hover:border-sky-400 hover:bg-sky-50"
+      }`}
+    >
+      <span className={`relative flex aspect-video w-full items-center justify-center overflow-hidden ${dark ? "bg-[#041426]" : "bg-slate-950"}`}>
+        <span className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(56,189,248,0.18),transparent_65%)]" />
+        <Camera className="relative h-12 w-12 text-sky-300" strokeWidth={1.5} />
+        <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/50 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.12em] text-white">
+          CÂMERA {String(index + 1).padStart(2, "0")}
+        </span>
+        <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+          <span className="h-1.5 w-1.5 rounded-full bg-sky-300" /> Cadastrada
+        </span>
+        <span className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/75 to-transparent px-3 pb-2 pt-8 text-[12px] font-semibold text-slate-100">
+          Abrir visualização <Maximize2 className="h-4 w-4" />
+        </span>
+      </span>
+      <span className="flex min-w-0 flex-col gap-1 px-3.5 py-3">
+        <strong className={`truncate text-[17px] font-extrabold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{camera.name}</strong>
+        <span className={`flex min-w-0 items-center gap-1.5 text-[14px] ${dark ? "text-slate-300" : "text-slate-600"}`}>
+          <MapPin className="h-4 w-4 shrink-0 opacity-70" />
+          <span className="truncate">{location || "Local não informado"}</span>
+        </span>
+        {model && <span className={`truncate text-[12px] ${dark ? "text-slate-400" : "text-slate-500"}`}>{model}</span>}
+      </span>
+    </button>
+  );
+}
+
 function OccurrenceWhatsAppIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -517,6 +603,7 @@ export default function Dashboard() {
   const [panelTransitionBusy, setPanelTransitionBusy] = useState(false);
   const finalizationInFlightRef = useRef(false);
   const [attendingNotes, setAttendingNotes] = useState("");
+  const [notesExpanded, setNotesExpanded] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<"cameras" | "contacts" | "zones">("cameras");
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -633,6 +720,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     setDetailTab("panel");
+    setNotesExpanded(false);
     setContactSearch("");
     setUserSearch("");
     setPatrolSearch("");
@@ -1946,6 +2034,10 @@ export default function Dashboard() {
     { clientId: selectedClient?.id || 0 },
     { enabled: !!selectedClient?.id }
   );
+  const activeClientCameras = useMemo(
+    () => (clientCameras || []).filter((camera: any) => camera.isActive !== false),
+    [clientCameras],
+  );
 
   // Finalizar evento - salvar ocorrência no banco
   const finalizeEvent = useCallback((ev: QueueEvent) => {
@@ -2996,17 +3088,35 @@ export default function Dashboard() {
                   disabled={!canOperateSelected}
                   aria-label="Registro do atendimento"
                   placeholder="Registro do atendimento, contatos realizados e providências..."
-                  className={`min-h-[96px] w-full resize-none bg-transparent p-4 text-[15px] leading-relaxed outline-none sm:min-h-[110px] sm:text-[16px] ${occurrenceDark ? "text-white placeholder:text-slate-400" : "text-slate-900 placeholder:text-slate-500"}`}
+                  className={`w-full resize-none bg-transparent p-4 text-[15px] leading-relaxed outline-none sm:text-[16px] ${notesExpanded ? "min-h-[220px] sm:min-h-[280px]" : "min-h-[96px] sm:min-h-[110px]"} ${occurrenceDark ? "text-white placeholder:text-slate-400" : "text-slate-900 placeholder:text-slate-500"}`}
                 />
-                <div className={`flex flex-wrap items-center justify-between gap-2 px-4 pb-3 ${occurrenceDark ? "text-slate-300" : "text-slate-700"}`}>
-                  <div className="flex items-center gap-2 text-[15px] sm:text-[16px]">
-                    <UserRound className="h-5 w-5" /> Atendente: <strong className={occurrenceDark ? "text-white" : "text-slate-900"}>{user?.name || "Operador"}</strong>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-[13px]">
-                    <label className="flex items-center gap-1.5"><input type="checkbox" disabled={!canOperateSelected} checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} /> <Mail className="h-3.5 w-3.5" /> E-mail</label>
-                    <label className="flex items-center gap-1.5"><input type="checkbox" disabled={!canOperateSelected} checked={sendPush} onChange={(event) => setSendPush(event.target.checked)} /> <Send className="h-3.5 w-3.5" /> Push</label>
-                    <MoveDiagonal className={`h-4 w-4 ${occurrenceDark ? "text-slate-400" : "text-slate-500"}`} />
-                  </div>
+                <div className={`flex flex-wrap items-center justify-end gap-2 px-4 pb-3 ${occurrenceDark ? "text-slate-200" : "text-slate-700"}`}>
+                  <label className={`inline-flex items-center gap-2 rounded-[8px] border-2 px-3 py-2 text-[14px] font-bold shadow-sm transition ${
+                    sendEmail
+                      ? occurrenceDark ? "border-sky-400 bg-sky-500/25 text-white" : "border-sky-600 bg-sky-100 text-sky-950"
+                      : occurrenceDark ? "border-slate-500 bg-slate-800 text-white hover:border-sky-400 hover:bg-slate-700" : "border-slate-400 bg-white text-slate-900 hover:border-sky-500 hover:bg-sky-50"
+                  } ${!canOperateSelected ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                    <input type="checkbox" className="h-[18px] w-[18px] accent-sky-600" disabled={!canOperateSelected} checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} />
+                    <Mail className="h-4 w-4" /> E-mail
+                  </label>
+                  <label className={`inline-flex items-center gap-2 rounded-[8px] border-2 px-3 py-2 text-[14px] font-bold shadow-sm transition ${
+                    sendPush
+                      ? occurrenceDark ? "border-sky-400 bg-sky-500/25 text-white" : "border-sky-600 bg-sky-100 text-sky-950"
+                      : occurrenceDark ? "border-slate-500 bg-slate-800 text-white hover:border-sky-400 hover:bg-slate-700" : "border-slate-400 bg-white text-slate-900 hover:border-sky-500 hover:bg-sky-50"
+                  } ${!canOperateSelected ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                    <input type="checkbox" className="h-[18px] w-[18px] accent-sky-600" disabled={!canOperateSelected} checked={sendPush} onChange={(event) => setSendPush(event.target.checked)} />
+                    <Send className="h-4 w-4" /> Push
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setNotesExpanded((current) => !current)}
+                    aria-label={notesExpanded ? "Reduzir registro do atendimento" : "Expandir registro do atendimento"}
+                    aria-pressed={notesExpanded}
+                    title={notesExpanded ? "Reduzir registro do atendimento" : "Expandir registro do atendimento"}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-[8px] border-2 shadow-sm transition ${occurrenceDark ? "border-slate-500 bg-slate-800 text-sky-200 hover:border-sky-400 hover:bg-slate-700" : "border-slate-400 bg-white text-slate-800 hover:border-sky-500 hover:bg-sky-50"}`}
+                  >
+                    {notesExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -3015,31 +3125,39 @@ export default function Dashboard() {
               <div className="pt-4">
                 {detailTab === "cameras" && (
                   <section className={`rounded-[10px] border-2 ${occurrenceDark ? "border-sky-400/25 bg-[#061a33]/70" : "border-sky-200 bg-white/85 shadow-sm"}`}>
-                    <div className={`border-b px-4 py-3 ${occurrenceDark ? "border-sky-400/20" : "border-sky-100"}`}>
-                      <h2 className={`text-[22px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>Câmeras</h2>
+                    <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 ${occurrenceDark ? "border-sky-400/20" : "border-sky-100"}`}>
+                      <div className="flex items-center gap-2">
+                        <Camera className={`h-5 w-5 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+                        <h2 className={`text-[22px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>Câmeras</h2>
+                      </div>
+                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-extrabold ${occurrenceDark ? "border-sky-400/40 bg-sky-500/10 text-sky-200" : "border-sky-200 bg-sky-50 text-sky-800"}`}>
+                        <Camera className="h-3.5 w-3.5" />
+                        {activeClientCameras.length === 1 ? "1 câmera" : `${activeClientCameras.length} câmeras`}
+                      </span>
                     </div>
-                    {clientCameras && clientCameras.some((camera: any) => camera.isActive !== false) && (
-                      <div className="grid auto-rows-fr gap-3 px-4 py-4 sm:grid-cols-2 xl:grid-cols-4">
-                        {(clientCameras || []).filter((camera: any) => camera.isActive !== false).map((camera: any, index: number) => (
-                          <button
+                    {activeClientCameras.length > 0 ? (
+                      <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        {activeClientCameras.map((camera: any, index: number) => (
+                          <OccurrenceCameraCard
                             key={camera.id}
-                            type="button"
+                            camera={camera}
+                            index={index}
+                            dark={occurrenceDark}
                             disabled={recordAuditActionMut.isPending || !!failedAuditAction}
-                            onClick={() => {
+                            onOpen={() => {
                               setExpandedCam((clientCameras || []).findIndex((item: any) => item.id === camera.id) + 1);
                               void recordAuditAction({ action: "camera_viewed", targetId: camera.id });
                             }}
-                            aria-label={`Abrir Câmera ${index + 1} — ${camera.name}`}
-                            className={`flex h-full min-h-24 items-center gap-3 rounded-[12px] border-2 px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] hover:bg-[#0d3559]" : "border-sky-300 bg-white hover:bg-sky-50"}`}
-                          >
-                            <Camera className={`h-7 w-7 shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
-                            <span className="min-w-0">
-                              <strong className={`block text-[17px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>Câmera {index + 1}</strong>
-                              <span className={`block truncate text-[15px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>{camera.name}</span>
-                            </span>
-                          </button>
+                          />
                         ))}
                       </div>
+                    ) : (
+                      <OccurrenceEmptyState
+                        dark={occurrenceDark}
+                        icon={<Camera className="h-5 w-5" />}
+                        title="Nenhuma câmera cadastrada"
+                        description="Cadastre as câmeras no cadastro do cliente para elas aparecerem aqui."
+                      />
                     )}
                   </section>
                 )}
@@ -3229,11 +3347,6 @@ export default function Dashboard() {
                   <div className="flex flex-col gap-4" data-testid="procedures-tab">
                     <OccurrencePanelHeading dark={occurrenceDark} icon={<ClipboardList className="h-8 w-8" />} title="Providências" subtitle="Protocolos e procedimentos que o operador deve seguir em cada tipo de evento." />
                     <OperationalProcedurePanel light clientIdentified={!!selectedClient?.id} eventType={treatmentProcedureData?.eventType} procedures={treatmentProcedures} hasSpecificProcedure={treatmentProcedureData?.hasSpecificProcedure} isLoading={treatmentProcedureQuery.isLoading} error={treatmentProcedureQuery.error} onRetry={() => void treatmentProcedureQuery.refetch()} onViewAll={() => setShowProceduresModal(true)} />
-                    {noSpecificProcedure && (
-                      <button type="button" className="pc-btn pc-btn-amber w-full" onClick={() => setSupervisorOpen(true)}>
-                        <Headphones className="h-4 w-4" /> Solicitar orientação ao supervisor
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -3588,23 +3701,23 @@ export default function Dashboard() {
 
       {selectedEvent && (
         <footer className="pc-footer">
-          <div className="pc-footer-note">
-            <AlertCircle />
-            {isOtherOperatorObservation
-              ? "Ocorrência em observação por outro operador. Assuma o atendimento para liberar a finalização."
-              : isOtherOperatorAttendance
-                ? "Ocorrência em atendimento por outro operador. Assuma o atendimento para liberar a finalização."
-                : "A finalização exige o registro do atendimento. Comandos enviados ficam registrados na auditoria."}
-          </div>
+          {(isOtherOperatorObservation || isOtherOperatorAttendance) && (
+            <div className="pc-footer-note">
+              <AlertCircle />
+              {isOtherOperatorObservation
+                ? "Ocorrência em observação por outro operador. Assuma o atendimento para liberar a finalização."
+                : "Ocorrência em atendimento por outro operador. Assuma o atendimento para liberar a finalização."}
+            </div>
+          )}
           <div className="pc-footer-actions">
             <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => { setFinalizationSearch(""); setSelectedFinalization("open"); }}>
-              <FileText className="h-3.5 w-3.5" /> Finalização Rápida
+              <FileText className="h-4 w-4" /> Finalização Rápida
             </button>
             <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={openObservation} title="Colocar a ocorrência em intervalo" aria-label="INTERVALO">
-              <Clock className="h-3.5 w-3.5" /> INTERVALO
+              <Clock className="h-4 w-4" /> INTERVALO
             </button>
             <button type="button" className="pc-btn pc-btn-green" disabled={!canOperateSelected || createOccurrenceMut.isPending} onClick={() => finalizeEvent(selectedEvent)}>
-              <Check className="h-3.5 w-3.5" /> {createOccurrenceMut.isPending ? "Finalizando..." : "Finalizar atendimento"}
+              <Check className="h-4 w-4" /> {createOccurrenceMut.isPending ? "Finalizando..." : "Finalizar atendimento"}
             </button>
           </div>
         </footer>
@@ -3755,7 +3868,25 @@ export default function Dashboard() {
               <button type="button" onClick={() => setTreatmentPanel(null)} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Fechar painel"><X className="h-5 w-5" /></button>
             </div>
             <div className="max-h-[68vh] overflow-y-auto p-5">
-              {treatmentPanel === "cameras" ? <div className="grid gap-3 sm:grid-cols-2">{(clientCameras || []).filter((camera: any) => camera.isActive !== false).map((camera: any, index: number) => <Button key={camera.id} variant="outline" className="h-auto min-h-24 justify-start whitespace-normal text-left" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => { setExpandedCam((clientCameras || []).findIndex((item: any) => item.id === camera.id) + 1); void recordAuditAction({ action: "camera_viewed", targetId: camera.id }); }} aria-label={`Abrir Câmera ${index + 1} — ${camera.name}`}><Camera className="mr-3 h-6 w-6 shrink-0" /><span><strong className="block">Câmera {index + 1}</strong>{camera.name}</span></Button>)}{!clientCameras?.some((camera: any) => camera.isActive !== false) && <p className="text-sm text-foreground">Nenhuma câmera ativa cadastrada para este cliente.</p>}</div> : treatmentPanel === "contacts" ? (
+              {treatmentPanel === "cameras" ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {activeClientCameras.map((camera: any, index: number) => (
+                    <OccurrenceCameraCard
+                      key={camera.id}
+                      camera={camera}
+                      index={index}
+                      dark={occurrenceDark}
+                      compact
+                      disabled={recordAuditActionMut.isPending || !!failedAuditAction}
+                      onOpen={() => {
+                        setExpandedCam((clientCameras || []).findIndex((item: any) => item.id === camera.id) + 1);
+                        void recordAuditAction({ action: "camera_viewed", targetId: camera.id });
+                      }}
+                    />
+                  ))}
+                  {activeClientCameras.length === 0 && <p className="text-sm text-foreground">Nenhuma câmera ativa cadastrada para este cliente.</p>}
+                </div>
+              ) : treatmentPanel === "contacts" ? (
                 <div className="space-y-3">
                   {treatmentContacts.map((contact: any) => {
                     const phone = contact.phone || "";

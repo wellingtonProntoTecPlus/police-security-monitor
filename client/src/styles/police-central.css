@@ -2504,7 +2504,7 @@
 /* O protocolo é lido durante o atendimento; não pode usar a tipografia
    compacta dos cartões laterais. */
 .pc-procedure-panel {
-  padding: 16px 18px;
+  padding: 18px 20px;
 }
 
 .pc-procedure-panel .pc-card-head {
@@ -2513,53 +2513,67 @@
 }
 
 .pc-procedure-panel .pc-card-head h3 {
-  font-size: 17px;
+  font-size: 18px;
   line-height: 1.25;
 }
 
 .pc-procedure-panel .pc-card-head .pc-hint {
   margin-top: 3px;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--pc-text-3);
 }
 
 .pc-procedure-panel .pc-card-head .pc-card-action {
-  font-size: 12px;
+  font-size: 13px;
+}
+
+.pc-procedure-view-all {
+  min-height: 36px;
+  border: 1.5px solid var(--pc-blue-strong) !important;
+  background: var(--pc-surface) !important;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--pc-blue-strong) !important;
+}
+
+.pc-procedure-view-all:hover {
+  background: var(--pc-blue-soft) !important;
 }
 
 .pc-procedure-panel .pc-procedure-alert {
   margin-top: 0;
-  padding: 12px 14px;
-  font-size: 14px;
+  padding: 14px 16px;
+  font-size: 15px;
   font-weight: 500;
-  line-height: 1.65;
+  line-height: 1.7;
   color: var(--pc-amber-text-strong);
 }
 
 .pc-procedure-panel .pc-procedure-item {
   margin-top: 0;
-  padding: 12px 14px;
+  padding: 14px 16px;
   background: var(--pc-surface-2);
 }
 
 .pc-procedure-panel .pc-procedure-item .pc-procedure-type {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   color: var(--pc-blue-strong);
 }
 
 .pc-procedure-panel .pc-procedure-item h4 {
   margin-top: 4px;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.35;
   color: var(--pc-text);
 }
 
 .pc-procedure-panel .pc-procedure-item p {
-  margin-top: 5px;
-  font-size: 14px;
-  line-height: 1.65;
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.7;
   color: var(--pc-text-2);
 }
 
@@ -2612,11 +2626,12 @@
 .pc-footer {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   border-top: 1px solid var(--pc-border);
   background: var(--pc-surface);
-  padding: 9px 20px;
+  padding: 10px 20px;
 }
 
 .pc-footer-note {
@@ -2636,13 +2651,21 @@
 
 .pc-footer-actions {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
   margin-left: auto;
 }
 
 .pc-footer .pc-btn {
-  padding: 9px 13px;
-  font-size: 10.5px;
+  min-height: 40px;
+  padding: 10px 16px;
+  font-size: 14px;
+}
+
+.pc-footer .pc-btn-secondary {
+  border-color: var(--pc-border-2);
+  color: var(--pc-text);
 }
 
 @media (min-width: 1700px) {
@@ -4161,7 +4184,7 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 }
 
 .pc-footer .pc-btn {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .pc-chip {

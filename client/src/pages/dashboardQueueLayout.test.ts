@@ -75,7 +75,7 @@ describe("layout operacional da fila de ocorrências", () => {
 
   it("mostra o responsável e permite assumir a mesma ocorrência em observação", () => {
     expect(source).toContain("incidentOperatorName");
-    expect(source).toContain("Atendente:");
+    expect(source).not.toContain("Atendente:");
     expect(source).toContain("isOtherOperatorObservation");
     expect(source).toContain("Assumir atendimento");
     expect(source).not.toContain("Será criado um segundo registro vinculado a esta ocorrência");
@@ -121,5 +121,13 @@ describe("layout operacional da fila de ocorrências", () => {
   it("permite abrir outra tela sem fechar o atendimento atual", () => {
     expect(source).toContain("WorkspaceScreenMenu");
     expect(source).toContain("Abrir outra tela sem fechar este atendimento");
+  });
+
+  it("usa o mural de câmeras com prévia e remove a nota geral do rodapé", () => {
+    expect(source).toContain("OccurrenceCameraCard");
+    expect(source).toContain("aspect-video");
+    expect(source).toContain("Nenhuma câmera cadastrada");
+    expect(source).not.toContain("A finalização exige o registro do atendimento. Comandos enviados ficam registrados na auditoria.");
+    expect(source).not.toContain("Solicitar orientação ao supervisor");
   });
 });

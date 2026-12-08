@@ -8,7 +8,7 @@ export default function OperationalProcedurePanel({ eventType = "general", proce
   return <section aria-label="Protocolo de atendimento" className={light ? "pc-card pc-procedure-panel" : "rounded-lg border border-primary/30 bg-primary/5 p-4"}>
     <div className={light ? "pc-card-head" : "flex items-start justify-between gap-3"}>
       <div><h3 className={light ? "" : "text-base font-bold text-foreground"}>Providências operacionais</h3><p className={light ? "pc-hint mt-0.5" : "mt-0.5 text-xs text-muted-foreground"}>Orientações cadastradas para este cliente — {PROCEDURE_TYPE_LABELS[eventType]}.</p></div>
-      {onViewAll && <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onViewAll}>Ver tudo</Button>}
+      {onViewAll && <Button variant="outline" size="sm" className="pc-procedure-view-all" onClick={onViewAll}>Ver tudo</Button>}
     </div>
     {!clientIdentified ? <p role="alert" className={light ? "pc-procedure-alert" : "mt-3 rounded-md border border-amber-500/40 p-3 text-sm text-amber-200"}>Cliente não identificado. Não é possível consultar seu protocolo de atendimento.</p>
       : isLoading ? <p role="status" className={light ? "pc-hint mt-2" : "mt-3 text-sm text-muted-foreground"}>Consultando protocolo de atendimento…</p>
