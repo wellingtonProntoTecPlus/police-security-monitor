@@ -25,6 +25,7 @@ import {
   MoveDiagonal,
   Navigation,
   Pencil,
+  Play,
   Plus,
   Radio,
   RefreshCw,
@@ -124,31 +125,33 @@ const patrolRows = {
   ],
 };
 
-const eventHistory = [
-  { time: "07/12 23:59", event: "E130 · Alarme de furto", place: "005 · Corredor Kids", status: "Recebido" },
-  { time: "07/12 23:58", event: "E147 · Falha de supervisão", place: "005 · Corredor Kids", status: "Recebido" },
-  { time: "07/12 21:29", event: "E130 · Alarme de furto", place: "005 · Corredor Kids", status: "Recebido" },
-  { time: "07/12 20:41", event: "E131 · Movimento", place: "03 · Antônio", status: "Recebido" },
-  { time: "07/12 18:04", event: "E401 · Abertura de portão", place: "01 · Padre João", status: "Recebido" },
-  { time: "07/12 18:02", event: "E400 · Arme de painel", place: "01 · Padre João", status: "Recebido" },
-  { time: "07/12 17:58", event: "E147 · Falha de supervisão", place: "003 · Escritório", status: "Normalizado" },
-  { time: "07/12 17:45", event: "E130 · Alarme de furto", place: "007 · Sala técnica", status: "Normalizado" },
-  { time: "07/12 16:20", event: "E401 · Abertura de portão", place: "02 · Marina", status: "Recebido" },
-  { time: "07/12 15:11", event: "E147 · Falha de supervisão", place: "004 · Depósito", status: "Normalizado" },
+const eventHistoryRows = [
+  { code: "E401", description: "Desarmado 04", user: "Edina", date: "08/10/2026", time: "02:48", tone: "green" },
+  { code: "E340", description: "Armado 04", user: "Edina", date: "07/10/2026", time: "16:00", tone: "red" },
+  { code: "E140", description: "Falha AC", user: "Zona 01", date: "07/10/2026", time: "06:39", tone: "amber" },
+  { code: "E401", description: "Armado 04", user: "Teia", date: "06/10/2026", time: "21:08", tone: "red" },
+  { code: "E130", description: "Alarme de furto", user: "Zona 05", date: "06/10/2026", time: "19:42", tone: "red" },
+  { code: "E401", description: "Desarmado 04", user: "Patricia", date: "06/10/2026", time: "18:10", tone: "green" },
+  { code: "E147", description: "Falha de supervisão", user: "Zona 02", date: "06/10/2026", time: "15:33", tone: "amber" },
+  { code: "E340", description: "Armado 04", user: "Carlos", date: "06/10/2026", time: "08:05", tone: "red" },
+  { code: "E401", description: "Desarmado 04", user: "Edina", date: "05/10/2026", time: "23:57", tone: "green" },
+  { code: "E131", description: "Movimento", user: "Zona 03", date: "05/10/2026", time: "22:14", tone: "blue" },
 ];
 
-const lastOccurrences = [
-  { time: "07/12 23:59", code: "E130", description: "Alarme de furto", client: "Antiga Gallotti", operator: "Wellington", status: "Em atendimento" },
-  { time: "07/12 21:29", code: "E130", description: "Alarme de furto", client: "Antiga Gallotti", operator: "Amanda", status: "Finalizada" },
-  { time: "07/12 20:41", code: "E131", description: "Movimento", client: "Antiga Gallotti", operator: "Amanda", status: "Finalizada" },
-  { time: "07/12 18:04", code: "E401", description: "Abertura de portão", client: "Antiga Gallotti", operator: "Wellington", status: "Finalizada" },
-  { time: "07/12 18:02", code: "E400", description: "Arme de painel", client: "Antiga Gallotti", operator: "Wellington", status: "Finalizada" },
-  { time: "07/12 17:58", code: "E147", description: "Falha de supervisão", client: "Antiga Gallotti", operator: "Amanda", status: "Finalizada" },
-  { time: "07/12 17:45", code: "E130", description: "Alarme de furto", client: "Antiga Gallotti", operator: "Amanda", status: "Finalizada" },
-  { time: "07/12 16:20", code: "E401", description: "Abertura de portão", client: "Antiga Gallotti", operator: "Wellington", status: "Finalizada" },
-  { time: "07/12 15:11", code: "E147", description: "Falha de supervisão", client: "Antiga Gallotti", operator: "Amanda", status: "Finalizada" },
-  { time: "07/12 14:02", code: "E130", description: "Alarme de furto", client: "Antiga Gallotti", operator: "Amanda", status: "Finalizada" },
+const occurrenceRows = [
+  { event: "Não Armado", date: "06/12/2026 - 20:02:23", operator: "-", status: "Aguardando atendimento" },
+  { event: "Painel desconectado", date: "04/12/2026 - 05:19:54", operator: "Luana Fernandes da Silva Matos", status: "Finalizada" },
+  { event: "Não Armado", date: "02/12/2026 - 20:02:16", operator: "Patricia", status: "Finalizada" },
+  { event: "Não Armado", date: "01/12/2026 - 20:02:11", operator: "Patricia", status: "Finalizada" },
+  { event: "Não Armado", date: "30/11/2026 - 21:08:26", operator: "Patricia", status: "Finalizada" },
 ];
+
+const eventTones: Record<string, string> = {
+  green: "bg-emerald-500",
+  red: "bg-red-600",
+  amber: "bg-amber-400",
+  blue: "bg-sky-500",
+};
 
 export default function OccurrenceMockup() {
   const { theme } = useTheme();
@@ -159,7 +162,7 @@ export default function OccurrenceMockup() {
   const [historyPage, setHistoryPage] = useState(1);
   const [occurrencePage, setOccurrencePage] = useState(1);
   const activeTab = tab ?? "cameras";
-  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address" || activeTab === "patrol";
+  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address" || activeTab === "patrol" || activeTab === "history" || activeTab === "occurrences";
 
   return (
     <div className={`relative flex h-screen flex-col overflow-hidden ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
@@ -895,77 +898,138 @@ function PatrolTab({ dark }: { dark: boolean }) {
   );
 }
 
+function HistoryHeading({ dark, icon, title }: { dark: boolean; icon: ReactNode; title: string }) {
+  return (
+    <div className="flex shrink-0 items-center gap-3">
+      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[10px] ${dark ? "border-2 border-sky-400/70 bg-[#0a2b4a] text-white shadow-[0_0_16px_rgba(56,189,248,0.35)]" : "bg-[#0b5c9e] text-white shadow-sm"}`}>{icon}</span>
+      <h2 className={`shrink-0 text-[28px] font-extrabold leading-none sm:text-[32px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{title}</h2>
+      <span className={`h-[3px] flex-1 rounded-full ${dark ? "bg-gradient-to-r from-sky-500 via-sky-500/60 to-sky-400/10" : "bg-gradient-to-r from-sky-500 via-sky-400/60 to-sky-200/30"}`} />
+    </div>
+  );
+}
+
 function HistoryTab({ dark, page, onPageChange }: { dark: boolean; page: number; onPageChange: (page: number) => void }) {
   return (
-    <Section dark={dark} title="Histórico de eventos" description="Últimos 100 eventos · 10 por página" action={<RefreshButton dark={dark} />}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-[13px]">
-          <thead className={`text-[12px] uppercase tracking-wide ${dark ? "bg-sky-500/10 text-slate-300" : "bg-sky-50 text-slate-600"}`}>
-            <tr><th className="px-4 py-2.5 font-bold">Data/hora</th><th className="px-4 py-2.5 font-bold">Evento</th><th className="px-4 py-2.5 font-bold">Zona/Usuário</th><th className="px-4 py-2.5 font-bold">Status</th></tr>
-          </thead>
-          <tbody>
-            {eventHistory.map((event, index) => (
-              <tr key={`${event.time}-${index}`} className={`border-t ${dark ? "border-sky-400/10 hover:bg-sky-500/5" : "border-sky-100 hover:bg-sky-50"}`}>
-                <td className={`whitespace-nowrap px-4 py-2.5 font-mono ${dark ? "text-slate-300" : "text-slate-600"}`}>{event.time}</td>
-                <td className={`px-4 py-2.5 font-semibold ${dark ? "text-white" : "text-slate-900"}`}>{event.event}</td>
-                <td className={`px-4 py-2.5 ${dark ? "text-slate-300" : "text-slate-600"}`}>{event.place}</td>
-                <td className="px-4 py-2.5"><Badge dark={dark} tone={event.status === "Normalizado" ? "green" : "blue"}>{event.status}</Badge></td>
+    <div className="flex h-full min-h-0 flex-col gap-4" data-testid="history-tab">
+      <HistoryHeading dark={dark} icon={<History className="h-7 w-7" />} title="Histórico de Eventos" />
+      <div className="min-h-0">
+        <div className={`max-h-full overflow-auto rounded-[14px] border-2 ${dark ? "border-sky-500/50" : "border-sky-200"}`}>
+          <table className="w-full min-w-[980px] border-collapse text-left">
+            <thead>
+              <tr className={dark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
+                <th className="w-[12%] whitespace-nowrap px-5 py-3.5 text-[18px] font-extrabold">Evento</th>
+                <th className="w-[30%] whitespace-nowrap px-5 py-3.5 text-[18px] font-extrabold">Descrição</th>
+                <th className="w-[28%] whitespace-nowrap px-5 py-3.5 text-[18px] font-extrabold">Usuário / Zona</th>
+                <th className="w-[16%] whitespace-nowrap px-5 py-3.5 text-[18px] font-extrabold">Data</th>
+                <th className="w-[10%] whitespace-nowrap px-5 py-3.5 text-[18px] font-extrabold">Hora</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {eventHistoryRows.map((event, index) => (
+                <tr key={`${event.code}-${event.date}-${event.time}`} className={dark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                  <td className="whitespace-nowrap px-5 py-2.5">
+                    <div className="flex items-center gap-4">
+                      <span className={`inline-block h-9 w-1.5 shrink-0 rounded-full ${eventTones[event.tone]}`} />
+                      <strong className={`text-[19px] font-extrabold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{event.code}</strong>
+                    </div>
+                  </td>
+                  <td className={`whitespace-nowrap px-5 py-2.5 text-[18px] ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{event.description}</td>
+                  <td className={`whitespace-nowrap px-5 py-2.5 text-[18px] ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{event.user}</td>
+                  <td className={`whitespace-nowrap px-5 py-2.5 text-[18px] ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{event.date}</td>
+                  <td className={`whitespace-nowrap px-5 py-2.5 text-[18px] ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{event.time}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <Pagination dark={dark} page={page} onPageChange={onPageChange} />
-    </Section>
+      <Pagination dark={dark} page={page} onPageChange={onPageChange} totalPages={10} totalRecords={100} />
+    </div>
   );
 }
 
 function OccurrencesTab({ dark, page, onPageChange }: { dark: boolean; page: number; onPageChange: (page: number) => void }) {
+  const [query, setQuery] = useState("");
+  const rows = occurrenceRows.filter((row) => `${row.event} ${row.operator} ${row.status}`.toLowerCase().includes(query.toLowerCase()));
+
   return (
-    <Section dark={dark} title="Últimas ocorrências" description="Ocorrências do dia · 10 por página · limite de 100" action={<RefreshButton dark={dark} />}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-[13px]">
-          <thead className={`text-[12px] uppercase tracking-wide ${dark ? "bg-sky-500/10 text-slate-300" : "bg-sky-50 text-slate-600"}`}>
-            <tr><th className="px-4 py-2.5 font-bold">Data/hora</th><th className="px-4 py-2.5 font-bold">Evento</th><th className="px-4 py-2.5 font-bold">Cliente</th><th className="px-4 py-2.5 font-bold">Operador</th><th className="px-4 py-2.5 font-bold">Status</th></tr>
-          </thead>
-          <tbody>
-            {lastOccurrences.map((occurrence, index) => (
-              <tr key={`${occurrence.time}-${index}`} className={`border-t ${dark ? "border-sky-400/10 hover:bg-sky-500/5" : "border-sky-100 hover:bg-sky-50"}`}>
-                <td className={`whitespace-nowrap px-4 py-2.5 font-mono ${dark ? "text-slate-300" : "text-slate-600"}`}>{occurrence.time}</td>
-                <td className={`px-4 py-2.5 ${dark ? "text-white" : "text-slate-900"}`}><span className="font-semibold">{occurrence.code}</span> · <span className={dark ? "text-slate-300" : "text-slate-600"}>{occurrence.description}</span></td>
-                <td className={`px-4 py-2.5 ${dark ? "text-slate-300" : "text-slate-600"}`}>{occurrence.client}</td>
-                <td className={`px-4 py-2.5 ${dark ? "text-slate-300" : "text-slate-600"}`}>{occurrence.operator}</td>
-                <td className="px-4 py-2.5"><Badge dark={dark} tone={occurrence.status === "Em atendimento" ? "amber" : "green"}>{occurrence.status}</Badge></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="flex h-full min-h-0 flex-col gap-4" data-testid="occurrences-tab">
+      <HistoryHeading dark={dark} icon={<History className="h-7 w-7" />} title="Histórico de Ocorrências" />
+      <div className="flex shrink-0 flex-wrap items-center gap-4">
+        <div className="relative w-full max-w-[900px] flex-1">
+          <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar ocorrências..." aria-label="Pesquisar ocorrências" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${dark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-[#0b5c9e]/50 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-[#0b5c9e]"}`} />
+        </div>
+        <button type="button" onClick={() => toast.info("Lista de ocorrências atualizada no mockup.")} className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[18px] font-extrabold text-white shadow-sm transition ${dark ? "border-sky-400 bg-gradient-to-b from-sky-500 to-blue-600 hover:from-sky-400" : "border-[#0b6cc9] bg-[#0b6cc9] hover:bg-[#0a5fb2]"}`}>
+          <RefreshCw className="h-6 w-6" /> Atualizar
+        </button>
       </div>
-      <Pagination dark={dark} page={page} onPageChange={onPageChange} />
-    </Section>
+      <div className="min-h-0">
+        <div className={`max-h-full overflow-auto rounded-[14px] border-2 ${dark ? "border-sky-500/50" : "border-sky-200"}`}>
+          <table className="w-full min-w-[1000px] border-collapse text-left">
+            <thead>
+              <tr className={dark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
+                <th className="w-[5%] px-3 py-3.5" />
+                <th className="w-[23%] whitespace-nowrap px-4 py-3.5 text-[18px] font-extrabold">Primeiro evento</th>
+                <th className="w-[21%] whitespace-nowrap px-4 py-3.5 text-[18px] font-extrabold">Data/Hora</th>
+                <th className="w-[27%] whitespace-nowrap px-4 py-3.5 text-[18px] font-extrabold">Operador</th>
+                <th className="w-[16%] whitespace-nowrap px-4 py-3.5 text-[18px] font-extrabold">Status</th>
+                <th className="w-[8%] whitespace-nowrap px-4 py-3.5 text-center text-[18px] font-extrabold">Ação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={`${row.event}-${row.date}`} className={dark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                  <td className="px-3 py-3">
+                    {dark ? <span className="grid h-8 w-8 place-items-center text-white"><Play className="h-4 w-4" fill="currentColor" /></span> : <span className="grid h-8 w-8 place-items-center rounded-[6px] bg-[#dcecfb] text-[#0b3d91]"><Play className="h-4 w-4" fill="currentColor" /></span>}
+                  </td>
+                  <td className={`whitespace-nowrap px-4 py-3 text-[19px] font-bold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{row.event}</td>
+                  <td className={`whitespace-nowrap px-4 py-3 text-[18px] ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{row.date}</td>
+                  <td className={`whitespace-nowrap px-4 py-3 text-[18px] ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{row.operator}</td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <span className={`inline-flex items-center rounded-full px-4 py-1.5 text-[15px] font-bold ${row.status === "Finalizada" ? (dark ? "bg-emerald-600 text-white" : "bg-emerald-200 text-emerald-900") : (dark ? "border border-amber-400/60 bg-amber-500/25 text-amber-200" : "bg-amber-200 text-amber-900")}`}>{row.status}</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-center">
+                      {dark ? (
+                        <button type="button" aria-label={`Consultar ${row.event}`} onClick={() => toast.info(`No mockup, este botão consulta a ocorrência ${row.event}.`)} className="grid h-10 w-10 place-items-center rounded-[8px] border-2 border-sky-400/70 text-sky-300 transition hover:bg-sky-500/10"><Search className="h-5 w-5" /></button>
+                      ) : (
+                        <button type="button" onClick={() => toast.info(`No mockup, este botão consulta a ocorrência ${row.event}.`)} className="inline-flex items-center gap-1.5 rounded-[8px] border-2 border-[#0b5c9e] px-3 py-1.5 text-[16px] font-bold text-[#0b5c9e] transition hover:bg-sky-50"><Search className="h-5 w-5" /> Consultar</button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <Pagination dark={dark} page={page} onPageChange={onPageChange} totalPages={19} totalRecords={75} />
+    </div>
   );
 }
 
-function RefreshButton({ dark }: { dark: boolean }) {
-  return (
-    <button type="button" onClick={() => toast.info("Lista atualizada no mockup.")} className={`inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-[13px] font-bold ${dark ? "border-sky-400/30 text-slate-200 hover:bg-sky-500/10" : "border-sky-200 bg-white text-slate-700 hover:bg-sky-50"}`}>
-      <RefreshCw className="h-4 w-4" /> Atualizar
-    </button>
-  );
-}
+function Pagination({ dark, page, onPageChange, totalPages, totalRecords }: { dark: boolean; page: number; onPageChange: (page: number) => void; totalPages: number; totalRecords: number }) {
+  const box = dark ? "border-sky-400/60 bg-[#071e38] text-white" : "border-[#0b5c9e]/60 bg-white text-[#0b2a5b]";
+  const pageButton = (item: number) => `grid h-11 min-w-11 place-items-center rounded-[8px] border-2 px-3 text-[17px] font-bold transition ${page === item ? "border-sky-500 bg-[#0b6cc9] text-white" : box}`;
+  const navButton = (isDisabled: boolean) => `grid h-11 min-w-11 place-items-center rounded-[8px] border-2 px-3 text-[17px] font-bold transition ${isDisabled ? (dark ? "border-sky-400/20 text-slate-600" : "border-slate-200 bg-slate-100 text-slate-400") : box}`;
 
-function Pagination({ dark, page, onPageChange }: { dark: boolean; page: number; onPageChange: (page: number) => void }) {
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 ${dark ? "border-sky-400/20" : "border-sky-100"}`}>
-      <p className={`text-[13px] ${dark ? "text-slate-300" : "text-slate-600"}`}>Página {page} de 10</p>
-      <div className="flex items-center gap-1">
-        <button type="button" disabled={page === 1} onClick={() => onPageChange(page - 1)} className={`grid h-8 w-8 place-items-center rounded-md border disabled:opacity-40 ${dark ? "border-sky-400/30 text-slate-200" : "border-sky-200 bg-white text-slate-700"}`} aria-label="Página anterior"><ChevronLeft className="h-4 w-4" /></button>
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 pt-1 pr-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`mr-1 text-[18px] font-semibold ${dark ? "text-slate-200" : "text-[#0b2a5b]"}`}>Página:</span>
+        <span className={`grid h-11 w-16 place-items-center rounded-[8px] border-2 text-[18px] font-extrabold ${box}`}>{page}</span>
+        <button type="button" disabled={page === 1} onClick={() => onPageChange(Math.max(1, page - 1))} aria-label="Página anterior" className={`${navButton(page === 1)} disabled:cursor-not-allowed`}><ChevronLeft className="h-5 w-5" /></button>
         {[1, 2, 3].map((item) => (
-          <button key={item} type="button" onClick={() => onPageChange(item)} className={`h-8 min-w-8 rounded-md border px-2 text-[13px] font-bold ${page === item ? "border-sky-600 bg-sky-600 text-white" : dark ? "border-sky-400/30 text-slate-200" : "border-sky-200 bg-white text-slate-700"}`}>{item}</button>
+          <button key={item} type="button" onClick={() => onPageChange(item)} className={pageButton(item)}>{item}</button>
         ))}
-        <span className={`px-1 text-[13px] ${dark ? "text-slate-400" : "text-slate-600"}`}>…</span>
-        <button type="button" onClick={() => onPageChange(10)} className={`h-8 min-w-8 rounded-md border px-2 text-[13px] font-bold ${page === 10 ? "border-sky-600 bg-sky-600 text-white" : dark ? "border-sky-400/30 text-slate-200" : "border-sky-200 bg-white text-slate-700"}`}>10</button>
-        <button type="button" disabled={page === 10} onClick={() => onPageChange(page + 1)} className={`grid h-8 w-8 place-items-center rounded-md border disabled:opacity-40 ${dark ? "border-sky-400/30 text-slate-200" : "border-sky-200 bg-white text-slate-700"}`} aria-label="Próxima página"><ChevronRight className="h-4 w-4" /></button>
+        <span className={`px-1 text-[18px] font-bold ${dark ? "text-slate-300" : "text-[#0b2a5b]"}`}>...</span>
+        <button type="button" onClick={() => onPageChange(totalPages)} className={pageButton(totalPages)}>{totalPages}</button>
+        <button type="button" disabled={page === totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} aria-label="Próxima página" className={`${navButton(page === totalPages)} disabled:cursor-not-allowed`}><ChevronRight className="h-5 w-5" /></button>
+      </div>
+      <div className="flex items-center gap-4">
+        <span className={`hidden h-10 w-px sm:block ${dark ? "bg-sky-400/30" : "bg-sky-300"}`} />
+        <span className={`text-[18px] ${dark ? "text-slate-200" : "text-[#0b2a5b]"}`}>Total de registros: <strong>{totalRecords}</strong></span>
       </div>
     </div>
   );
