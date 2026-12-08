@@ -945,7 +945,10 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(source).toContain('selectedArmDisarmState === "armed"');
     expect(source).toContain("DESARMAR");
     expect(source).toContain("ARMAR");
-    expect(source).toContain("Arme remoto ainda não homologado.");
+    expect(source).toContain("submitCompatecArmQuick");
+    expect(source).toContain("configureCompatecZonesMut.mutate");
+    expect(source).not.toContain("Clique no ícone para armar ou desarmar a central. O comando mantém o registro de auditoria.");
+    expect(source).not.toContain("Comando total Compatec disponível; cada envio fica registrado na auditoria.");
     expect(source).toContain("const finalObservations = attendingNotes.trim();");
     expect(source).not.toContain("selectedRemoteCommandNotes");
     expect(source).not.toContain("Ação remota registrada");

@@ -629,6 +629,7 @@ export default function Dashboard() {
   const [remoteCommandZoneLocked, setRemoteCommandZoneLocked] = useState(false);
   const [expandedOccurrenceId, setExpandedOccurrenceId] = useState<number | null>(null);
   const occurrenceScrollRef = useRef<HTMLDivElement | null>(null);
+  const previousArmDisarmStateRef = useRef<"armed" | "disarmed" | undefined>(undefined);
 
   useEffect(() => {
     setDetailTab("panel");
@@ -972,6 +973,18 @@ export default function Dashboard() {
     if ((armDisarmData?.disarmed || []).some(matchesSystem)) return "disarmed";
     return undefined;
   }, [selectedEvent?.alarmSystemId, selectedSystem?.id, armDisarmData]);
+  useEffect(() => {
+    if (selectedArmDisarmState === "armed") {
+      previousArmDisarmStateRef.current = "armed";
+      return;
+    }
+    if (selectedArmDisarmState === "disarmed") {
+      if (previousArmDisarmStateRef.current === "armed") {
+        setInhibitedTreatmentZones({});
+      }
+      previousArmDisarmStateRef.current = "disarmed";
+    }
+  }, [selectedArmDisarmState]);
   const selectedIncidentNotesForDisplay = useMemo(
     () => getOperatorFacingIncidentNotes(selectedEvent?.incidentNotes),
     [selectedEvent?.incidentNotes],
@@ -1713,7 +1726,8 @@ export default function Dashboard() {
     : armToggleAction === "arm"
       ? "ARMAR"
       : "ARMAR/DESARMAR";
-  const armToggleHint = commandBlockedShortReason || (armToggleAction ? `Central ${selectedArmDisarmState === "armed" ? "armada" : "desarmada"}` : "Estado não confirmado");
+  const armCommandPending = armCompatecAllMut.isPending || disarmBenchAllMut.isPending || configureCompatecZonesMut.isPending;
+  const armToggleHint = commandBlockedShortReason || (armCommandPending ? "Enviando..." : armToggleAction ? `Central ${selectedArmDisarmState === "armed" ? "armada" : "desarmada"}` : "Estado não confirmado");
   const armToggleTitle = [
     commandBlockedReason,
     selectedRemoteBrand === "INTELBRAS" ? INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE : "",
@@ -2423,64 +2437,98 @@ export default function Dashboard() {
   function submitCompatecBenchDisarmQuick() {
     if (!requireSelectedPanelForOperationalAction()) return;
     if (!selectedEvent?.alarmSystemId || !selectedCompatecDisarmEnabled || selectedArmDisarmState !== "armed") {
-      toast.error("O Desarme físico está disponível somente para uma central Compatec ativa e cadastrada.");
+      toast.error("A central precisa estar ativa e armada para desarmar.");
       return;
     }
     const reason = attendingNotes.trim() || `Desarme físico confirmado pelo operador durante o atendimento da conta ${selectedEvent.account}.`;
-    const confirmed = window.confirm(
-      `CONFIRMAR DESARME FÍSICO?\n\nConta ${selectedEvent.account} · ${selectedEvent.systemModel}\nMAC ${selectedSystem?.macAddress || "não informado"}\nDescrição / motivo: ${reason}\n\nEsta ação transmitirá o comando para esta central Compatec cadastrada.`,
-    );
-    if (!confirmed) return;
     disarmBenchAllMut.mutate({
       alarmSystemId: selectedEvent.alarmSystemId,
       incidentId: selectedEvent.incidentId,
       reason,
     }, {
       onSuccess: (result) => {
-        addLog("Desarme físico MicroBus confirmado pelo operador.");
-        toast.success(result.status === "sent" ? "DESARME enviado para a Compatec. Aguarde a confirmação da central." : result.message || "Desarme registrado e aguardando a conexão autenticada da central.");
+        if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) {
+          toast.error("Não foi possível desarmar a central. Tente novamente.");
+        } else {
+          addLog("Central desarmada com sucesso.");
+          toast.success(result.status === "sent" ? "Desarmado com sucesso." : "Comando enviado. A central será atualizada quando reconectar.");
+        }
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
         void utils.dashboard.armDisarmStatus.invalidate();
       },
-      onError: (error) => toast.error(error.message),
+      onError: () => toast.error("Não foi possível desarmar a central. Tente novamente."),
     });
   }
 
   function submitCompatecArmQuick() {
     if (!requireSelectedPanelForOperationalAction()) return;
     if (!selectedEvent?.alarmSystemId || !selectedCompatecDisarmEnabled || selectedArmDisarmState !== "disarmed") {
-      toast.error("O Arme físico exige uma central Compatec ativa e com estado desarmado confirmado."); return;
+      toast.error("A central precisa estar ativa e desarmada para armar."); return;
     }
     const physicalIdentifier = selectedSystem?.macAddress || selectedSystem?.serialNumber || selectedSystem?.imeiGprs || selectedSystem?.isepId;
     if (!physicalIdentifier || !selectedSystem?.receiverPort) {
-      toast.error("Arme bloqueado: confirme no cadastro a identidade física da central e a porta do receptor.");
+      toast.error("Não foi possível armar: a identificação da central está incompleta. Confira o cadastro.");
+      return;
+    }
+    const activeCompatecZones = activeTreatmentZones
+      .map((zone: any) => ({ ...zone, zoneNumber: Number(zone.zoneNumber) }))
+      .filter((zone: any) => Number.isInteger(zone.zoneNumber) && zone.zoneNumber >= 1 && zone.zoneNumber <= 23);
+    const selectedZoneIds = activeTreatmentZones.filter((zone: any) => Boolean(inhibitedTreatmentZones[zone.id]));
+    const selectedZones = activeCompatecZones.filter((zone: any) => Boolean(inhibitedTreatmentZones[zone.id]));
+    if (selectedZoneIds.length > selectedZones.length) {
+      toast.error("A central Compatec permite inibir setores de 1 a 23.");
+      return;
+    }
+    if (selectedZones.length > 0) {
+      const lease = panelLeaseRef.current;
+      if (!lease || lease.incidentId !== selectedEvent.incidentId || leaseBlocked) {
+        toast.error("Abra ou assuma novamente o atendimento para armar a central.");
+        return;
+      }
+      const zoneChanges = activeCompatecZones.map((zone: any) => ({
+        zoneNumber: zone.zoneNumber,
+        armState: "armed" as const,
+        bypassState: inhibitedTreatmentZones[zone.id] ? "annulled" as const : "restored" as const,
+      }));
+      const reason = `Arme com inibição dos setores ${selectedZones.map((zone: any) => String(zone.zoneNumber).padStart(3, "0")).join(", ")} durante o atendimento da conta ${selectedEvent.account}.`;
+      configureCompatecZonesMut.mutate({
+        alarmSystemId: selectedEvent.alarmSystemId,
+        incidentId: selectedEvent.incidentId,
+        leaseToken: lease.leaseToken,
+        reason,
+        zoneChanges,
+      }, {
+        onSuccess: (result) => {
+          if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) {
+            toast.error("Não foi possível armar a central. Tente novamente.");
+          } else {
+            addLog(`Central armada com ${selectedZones.length} setor(es) inibido(s).`);
+            toast.success(result.status === "sent" ? "Armado com sucesso." : "Comando enviado. A central será atualizada quando reconectar.");
+          }
+          void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+          void utils.dashboard.armDisarmStatus.invalidate();
+        },
+        onError: () => toast.error("Não foi possível armar a central. Tente novamente."),
+      });
       return;
     }
     const authorizationBasis: CompatecArmAuthorizationBasis = "customer_request";
-    const reason = getCompatecArmAuditReason(authorizationBasis);
-    const confirmed = window.confirm(
-      `CONFIRMAR ARME FÍSICO?\n\nConta ${selectedEvent.account} · ${selectedEvent.systemModel}\nCentral ${selectedSystem?.model || selectedEvent.systemModel}\nBase autorizadora: ${reason}\n\nEsta ação enviará o Arme total para a central Compatec. O operador autenticado será registrado automaticamente.`,
-    );
-    if (!confirmed) return;
     armCompatecAllMut.mutate({
       alarmSystemId: selectedEvent.alarmSystemId,
       incidentId: selectedEvent.incidentId,
       authorizationBasis,
     }, {
       onSuccess: (result) => {
-        addLog("Arme físico MicroBus confirmado pelo operador.");
         if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) {
-          const detail = result.message || "Confira o resultado do comando na central.";
-          toast.error(detail.includes("nova tentativa") ? detail : `${detail} Você já pode solicitar novamente.`);
+          toast.error("Não foi possível armar a central. Tente novamente.");
         } else {
-          toast.success(result.status === "sent"
-            ? "ARME enviado para a Compatec. Aguarde a confirmação da central."
-            : result.message || "Arme registrado e aguardando a conexão autenticada da central.");
+          addLog("Central armada com sucesso.");
+          toast.success(result.status === "sent" ? "Armado com sucesso." : "Comando enviado. A central será atualizada quando reconectar.");
         }
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
         void utils.dashboard.armDisarmStatus.invalidate();
       },
-      onError: (error) => toast.error(error.message),
+      onError: () => toast.error("Não foi possível armar a central. Tente novamente."),
     });
   }
   function openStandaloneCommandRequest(item: any, commandType: "arm" | "disarm") {
@@ -2770,7 +2818,7 @@ export default function Dashboard() {
               subtitle={armToggleHint}
               ariaLabel={armToggleAction === "disarm" ? "Desarmar central" : armToggleAction === "arm" ? "Armar central" : "Armar ou desarmar central"}
               onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
-              disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason)}
+              disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason) || armCommandPending}
             />
             <OccurrenceActionButton
               dark={occurrenceDark}
@@ -2967,21 +3015,11 @@ export default function Dashboard() {
               <div className="pt-4">
                 {detailTab === "cameras" && (
                   <section className={`rounded-[10px] border-2 ${occurrenceDark ? "border-sky-400/25 bg-[#061a33]/70" : "border-sky-200 bg-white/85 shadow-sm"}`}>
-                    <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 ${occurrenceDark ? "border-sky-400/20" : "border-sky-100"}`}>
-                      <div>
-                        <h2 className={`text-[22px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>Câmeras</h2>
-                        <p className={`text-[14px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Integração prevista para a etapa final do projeto.</p>
-                      </div>
-                      <span className={`inline-flex items-center rounded-full border px-3 py-0.5 text-[13px] font-bold ${occurrenceDark ? "border-amber-400/40 bg-amber-500/10 text-amber-300" : "border-amber-300 bg-amber-50 text-amber-800"}`}>Em breve</span>
+                    <div className={`border-b px-4 py-3 ${occurrenceDark ? "border-sky-400/20" : "border-sky-100"}`}>
+                      <h2 className={`text-[22px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>Câmeras</h2>
                     </div>
-                    <OccurrenceEmptyState
-                      dark={occurrenceDark}
-                      icon={<Camera className="h-5 w-5" />}
-                      title="Câmeras em breve"
-                      description={clientCameras && clientCameras.length > 0 ? `Este cliente possui ${clientCameras.length} câmera(s) cadastrada(s). A visualização completa de câmeras será implantada na etapa final do projeto.` : "A visualização de câmeras não faz parte desta etapa. O botão permanece fixo na tela para a futura implantação."}
-                    />
                     {clientCameras && clientCameras.some((camera: any) => camera.isActive !== false) && (
-                      <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">
+                      <div className="grid auto-rows-fr gap-3 px-4 py-4 sm:grid-cols-2 xl:grid-cols-4">
                         {(clientCameras || []).filter((camera: any) => camera.isActive !== false).map((camera: any, index: number) => (
                           <button
                             key={camera.id}
@@ -2992,7 +3030,7 @@ export default function Dashboard() {
                               void recordAuditAction({ action: "camera_viewed", targetId: camera.id });
                             }}
                             aria-label={`Abrir Câmera ${index + 1} — ${camera.name}`}
-                            className={`flex min-h-20 items-center gap-3 rounded-[12px] border-2 px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] hover:bg-[#0d3559]" : "border-sky-300 bg-white hover:bg-sky-50"}`}
+                            className={`flex h-full min-h-24 items-center gap-3 rounded-[12px] border-2 px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] hover:bg-[#0d3559]" : "border-sky-300 bg-white hover:bg-sky-50"}`}
                           >
                             <Camera className={`h-7 w-7 shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
                             <span className="min-w-0">
@@ -3099,26 +3137,32 @@ export default function Dashboard() {
                                   const inhibited = Boolean(inhibitedTreatmentZones[zone.id]);
                                   const silenced = Boolean(silencedTreatmentZones[zone.id]);
                                   return (
-                                    <tr key={zone.id} className={occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
-                                      <td className={`border-b border-r px-4 py-1 text-center text-[16px] font-extrabold sm:text-[17px] ${occurrenceDark ? "border-sky-500/20 text-white" : "border-sky-200 text-[#0b2a5b]"}`}>
+                                    <tr key={zone.id} className={isEventZone
+                                      ? occurrenceDark ? "bg-red-500/15" : "bg-red-50"
+                                      : occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                                      <td style={isEventZone ? { borderLeftColor: "#ef4444" } : undefined} className={`border-b border-r border-l-4 px-4 py-1 text-center text-[16px] font-extrabold sm:text-[17px] ${isEventZone ? "border-l-red-500 border-t-2 border-red-500/70 " : "border-l-transparent "}${occurrenceDark ? "border-sky-500/20 text-white" : "border-sky-200 text-[#0b2a5b]"}${isEventZone ? occurrenceDark ? " text-red-200" : " text-red-800" : ""}`}>
                                         {String(zone.zoneNumber).padStart(3, "0")}
-                                        {isEventZone && <span className={`mt-1 block text-[11px] font-bold ${occurrenceDark ? "text-amber-300" : "text-amber-700"}`}>Zona do evento</span>}
                                       </td>
-                                      <td className={`border-b border-r px-4 py-1 text-[15px] font-medium sm:text-[16px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-200 text-[#0b2a5b]"}`}>
+                                      <td className={`border-b border-r px-4 py-1 text-[15px] font-medium sm:text-[16px] ${isEventZone ? "border-t-2 border-red-500/70 " : ""}${isEventZone ? occurrenceDark ? "border-red-500/50 font-bold text-red-100" : "border-red-300 font-bold text-red-900" : occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-200 text-[#0b2a5b]"}`}>
                                         {zone.name}
-                                        {zone.partition && Number(zone.partition) !== Number(selectedEvent.partition || 1) ? <span className={`ml-2 text-[12px] ${occurrenceDark ? "text-slate-400" : "text-slate-500"}`}>Partição {zone.partition}</span> : null}
                                       </td>
-                                      <td className={`border-b border-r px-4 py-1 text-center ${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
+                                      <td className={`border-b border-r px-4 py-1 text-center ${isEventZone ? "border-t-2 border-red-500/70 " : ""}${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
                                         <OccurrenceSectorToggle
                                           dark={occurrenceDark}
                                           checked={inhibited}
-                                          disabled={!canOperateSelected}
+                                          disabled={!canOperateSelected || (selectedRemoteBrand === "COMPATEC" && (selectedArmDisarmState === "armed" || configureCompatecZonesMut.isPending))}
                                           label={`Inibir setor ${zone.zoneNumber}`}
-                                          title={`Inibir ou restaurar o setor ${zone.zoneNumber}; confirme o estado final na central`}
-                                          onChange={() => openRemoteCommand(inhibited ? "restore_zone" : "isolate_zone", Number(zone.zoneNumber), Number(zone.id))}
+                                          title={selectedRemoteBrand === "COMPATEC" ? `Inibir o setor ${zone.zoneNumber} ao armar a central` : `Inibir ou restaurar o setor ${zone.zoneNumber}; confirme o estado final na central`}
+                                          onChange={() => {
+                                            if (selectedRemoteBrand === "COMPATEC") {
+                                              setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: !current[zone.id] }));
+                                              return;
+                                            }
+                                            openRemoteCommand(inhibited ? "restore_zone" : "isolate_zone", Number(zone.zoneNumber), Number(zone.id));
+                                          }}
                                         />
                                       </td>
-                                      <td className={`border-b px-4 py-1 text-center ${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
+                                      <td className={`border-b px-4 py-1 text-center ${isEventZone ? "border-t-2 border-red-500/70 " : ""}${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
                                         <button
                                           type="button"
                                           disabled={!canOperateSelected}
@@ -3151,16 +3195,16 @@ export default function Dashboard() {
                       <div className="relative z-10 flex items-center gap-2 px-4 py-1.5 text-white sm:px-5">
                         <Shield className="h-6 w-6" /> <p className="text-[21px] font-extrabold">Comandos</p>
                       </div>
-                      <div className="relative flex min-h-[96px] flex-col items-center justify-center gap-3 overflow-hidden px-4 pb-2.5">
+                      <div className="relative flex min-h-[84px] flex-col items-center justify-center gap-3 overflow-hidden px-4 pb-3">
                         <span className="absolute left-0 top-0 h-[220%] w-24 -translate-y-10 -skew-x-12 bg-sky-400/10" />
                         <span className="absolute left-16 top-0 h-[220%] w-10 -translate-y-10 -skew-x-12 bg-sky-300/10" />
                         <span className="absolute right-0 top-0 h-[220%] w-28 -translate-y-10 -skew-x-12 bg-sky-400/10" />
                         <span className="absolute right-20 top-0 h-[220%] w-12 -translate-y-10 -skew-x-12 bg-sky-300/10" />
-                        <div className="relative z-10 flex flex-wrap items-center justify-center">
+                        <div className="relative z-10 flex items-center justify-center">
                           <button
                             type="button"
                             onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
-                            disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason)}
+                            disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason) || armCommandPending}
                             aria-label={armToggleAction === "disarm" ? "Desarmar central pelo ícone do painel" : armToggleAction === "arm" ? "Armar central pelo ícone do painel" : "Estado da central não confirmado"}
                             title={armToggleAction === "disarm" ? "Clique para desarmar a central" : armToggleAction === "arm" ? "Clique para armar a central" : "Consulte o painel para confirmar o estado da central"}
                             className={`relative flex items-center gap-2 rounded-[10px] border-2 px-4 py-2 transition disabled:cursor-not-allowed disabled:opacity-70 ${occurrenceDark ? "border-emerald-400/50 bg-[#071e38] hover:border-emerald-300 hover:bg-[#0a2b4a]" : "border-emerald-500 bg-white hover:border-emerald-600 hover:bg-emerald-50"}`}
@@ -3174,16 +3218,8 @@ export default function Dashboard() {
                               </span>
                             </span>
                           </button>
-                          <p className={`mt-2 basis-full text-center text-[12px] ${occurrenceDark ? "text-sky-100/80" : "text-sky-50/90"}`}>
-                            {armToggleAction ? "Clique no ícone para armar ou desarmar a central. O comando mantém o registro de auditoria." : "Estado não confirmado. Consulte o painel antes de enviar o comando."}
-                          </p>
                         </div>
                       </div>
-                      <p className="relative z-10 px-4 pb-3 text-center text-[13px] leading-relaxed text-sky-100/90">
-                        {selectedRemoteBrand === "COMPATEC"
-                          ? "Comando total Compatec disponível; cada envio fica registrado na auditoria."
-                          : "Arme remoto ainda não homologado. Os comandos desta marca continuam pendentes de homologação."}
-                      </p>
                     </div>
 
                   </div>
@@ -3369,8 +3405,8 @@ export default function Dashboard() {
                       <h2 className={`shrink-0 text-[28px] font-extrabold leading-none sm:text-[32px] ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>Patrulheiro</h2>
                       <span className={`h-[3px] flex-1 rounded-full ${occurrenceDark ? "bg-gradient-to-r from-sky-500 via-sky-500/60 to-sky-400/10" : "bg-gradient-to-r from-sky-500 via-sky-400/60 to-sky-200/30"}`} />
                     </div>
-                    <div className="flex flex-wrap items-center gap-4">
-                      <div className="relative w-full max-w-[560px] flex-1">
+                    <div className="flex items-center gap-3">
+                      <div className="relative min-w-0 flex-1">
                         <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
                         <input value={patrolSearch} onChange={(event) => setPatrolSearch(event.target.value)} placeholder="Pesquisar patrulheiro..." aria-label="Pesquisar patrulheiro" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${occurrenceDark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-sky-300 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-sky-500"}`} />
                       </div>
@@ -3382,32 +3418,32 @@ export default function Dashboard() {
                       <OccurrenceEmptyState dark={occurrenceDark} icon={<CarFront className="h-5 w-5" />} title="Nenhum patrulheiro cadastrado" description="O cadastro de Tático Móvel é feito na tela da empresa parceira. Sem esse cadastro, não há equipe para acionar." action={<button type="button" className="pc-btn pc-btn-primary" onClick={() => window.open("/partners", "_blank", "noopener,noreferrer")}><ExternalLink className="h-3.5 w-3.5" /> Abrir cadastro da parceira</button>} />
                     ) : (
                       <div className={`overflow-auto rounded-[12px] border-2 ${occurrenceDark ? "border-sky-500/40" : "border-sky-200"}`}>
-                        <table className="w-full min-w-[960px] border-collapse text-left">
+                        <table className="w-full min-w-[860px] border-collapse text-left">
                           <thead>
                             <tr className={occurrenceDark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
-                              <th className="w-[18%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Nome</th>
-                              <th className="w-[22%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Contato <span className="font-semibold">(Telefone/WhatsApp)</span></th>
-                              <th className="w-[18%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Modelo do Veículo</th>
-                              <th className="w-[11%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Placa</th>
-                              <th className="w-[9%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Status</th>
-                              <th className="w-[22%] whitespace-nowrap px-4 py-3 text-right text-[16px] font-extrabold">Ações</th>
+                              <th className="w-[16%] whitespace-nowrap px-3 py-2.5 text-[15px] font-extrabold">Nome</th>
+                              <th className="w-[20%] whitespace-nowrap px-3 py-2.5 text-[15px] font-extrabold">Contato</th>
+                              <th className="w-[14%] whitespace-nowrap px-3 py-2.5 text-[15px] font-extrabold">Moto/Carro</th>
+                              <th className="w-[10%] whitespace-nowrap px-3 py-2.5 text-[15px] font-extrabold">Placa</th>
+                              <th className="w-[10%] whitespace-nowrap px-3 py-2.5 text-[15px] font-extrabold">Status</th>
+                              <th className="w-[30%] whitespace-nowrap px-3 py-2.5 text-right text-[15px] font-extrabold">Ações</th>
                             </tr>
                           </thead>
                           <tbody>
                             {filteredTacticalMobiles.map((mobile: any, index: number) => (
                               <tr key={mobile.id} className={occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : "bg-white"}>
-                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
-                                  <div className="flex items-center gap-2.5"><UserRound className={`h-5 w-5 shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} fill="currentColor" /><strong className={`text-[17px] font-semibold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{mobile.name}</strong></div>
+                                <td className={`whitespace-nowrap border-b px-3 py-2.5 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <div className="flex items-center gap-2.5"><UserRound className={`h-5 w-5 shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} fill="currentColor" /><strong className={`text-[15px] font-semibold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{mobile.name}</strong></div>
                                 </td>
-                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
-                                  <div className="flex items-center gap-2"><OccurrenceWhatsAppIcon className="h-6 w-6 shrink-0 text-emerald-500" /><span className={`text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{mobile.whatsapp || mobile.phone || "Telefone não informado"}</span></div>
+                                <td className={`whitespace-nowrap border-b px-3 py-2.5 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <div className="flex items-center gap-2"><OccurrenceWhatsAppIcon className="h-5 w-5 shrink-0 text-emerald-500" /><span className={`text-[15px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{mobile.whatsapp || mobile.phone || "Telefone não informado"}</span></div>
                                 </td>
-                                <td className={`whitespace-nowrap border-b px-4 py-3 text-[17px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-100 text-[#0b2a5b]"}`}>{mobile.vehicle || "—"}</td>
-                                <td className={`whitespace-nowrap border-b px-4 py-3 text-[17px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-100 text-[#0b2a5b]"}`}>{mobile.plate || "—"}</td>
-                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}><span className={`inline-flex items-center rounded-full px-3 py-1 text-[14px] font-bold ${mobile.isActive === false ? (occurrenceDark ? "bg-slate-600 text-white" : "bg-slate-200 text-slate-700") : (occurrenceDark ? "bg-emerald-600 text-white" : "bg-emerald-200 text-emerald-900")}`}>{mobile.isActive === false ? "Inativo" : "Ativo"}</span></td>
-                                <td className={`whitespace-nowrap border-b px-4 py-3 text-right ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
-                                  <div className="flex flex-col items-end gap-1.5">
-                                    <button type="button" onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }} disabled={!canOperateSelected} className={`inline-flex items-center gap-2 rounded-[8px] px-3 py-2 text-[14px] font-extrabold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border border-sky-300 bg-gradient-to-b from-sky-500 to-blue-600 shadow-[0_0_12px_rgba(56,189,248,0.45)] hover:from-sky-400" : "bg-[#0b5c9e] hover:bg-[#0a4f88]"}`}><CarFront className="h-4 w-4" /> Acionar Tático</button>
+                                <td className={`whitespace-nowrap border-b px-3 py-2.5 text-[15px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-100 text-[#0b2a5b]"}`}>{mobile.vehicle || "—"}</td>
+                                <td className={`whitespace-nowrap border-b px-3 py-2.5 text-[15px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-100 text-[#0b2a5b]"}`}>{mobile.plate || "—"}</td>
+                                <td className={`whitespace-nowrap border-b px-3 py-2.5 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}><span className={`inline-flex items-center rounded-full px-3 py-1 text-[13px] font-bold ${mobile.isActive === false ? (occurrenceDark ? "bg-slate-600 text-white" : "bg-slate-200 text-slate-700") : (occurrenceDark ? "bg-emerald-600 text-white" : "bg-emerald-200 text-emerald-900")}`}>{mobile.isActive === false ? "Inativo" : "Ativo"}</span></td>
+                                <td className={`whitespace-nowrap border-b px-3 py-2.5 text-right ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <div className="flex items-center justify-end gap-2">
+                                    <button type="button" onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }} disabled={!canOperateSelected} className={`inline-flex items-center gap-2 rounded-[8px] px-3 py-1.5 text-[13px] font-extrabold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border border-sky-300 bg-gradient-to-b from-sky-500 to-blue-600 shadow-[0_0_12px_rgba(56,189,248,0.45)] hover:from-sky-400" : "bg-[#0b5c9e] hover:bg-[#0a4f88]"}`}><CarFront className="h-4 w-4" /> Acionar Tático</button>
                                     <button
                                       type="button"
                                       title="Localização em tempo real — em breve"
@@ -3425,7 +3461,6 @@ export default function Dashboard() {
                         </table>
                       </div>
                     )}
-                    <p className={`text-[13px] ${occurrenceDark ? "text-slate-400" : "text-slate-500"}`}>Cadastro de Tático Móvel da empresa parceira. O acionamento abre o registro de motivo obrigatório do atendimento.</p>
                   </div>
                 )}
 
@@ -3565,8 +3600,8 @@ export default function Dashboard() {
             <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => { setFinalizationSearch(""); setSelectedFinalization("open"); }}>
               <FileText className="h-3.5 w-3.5" /> Finalização Rápida
             </button>
-            <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={openObservation}>
-              <Clock className="h-3.5 w-3.5" /> Salvar e pausar
+            <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={openObservation} title="Colocar a ocorrência em intervalo" aria-label="INTERVALO">
+              <Clock className="h-3.5 w-3.5" /> INTERVALO
             </button>
             <button type="button" className="pc-btn pc-btn-green" disabled={!canOperateSelected || createOccurrenceMut.isPending} onClick={() => finalizeEvent(selectedEvent)}>
               <Check className="h-3.5 w-3.5" /> {createOccurrenceMut.isPending ? "Finalizando..." : "Finalizar atendimento"}
@@ -4065,17 +4100,6 @@ export default function Dashboard() {
           </span>
           <span className="pc-statusbar-updated">Atualização automática</span>
           <div className="pc-statusbar-right">
-            <button
-              type="button"
-              className="pc-statusbar-action"
-              onClick={() => window.dispatchEvent(new Event("policecentral:open-handoff-message"))}
-              title="Enviar mensagem para o próximo operador, um operador específico ou um grupo"
-              aria-label="Mensagem de passagem"
-            >
-              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="pc-statusbar-action-full">Mensagem de passagem</span>
-              <span className="pc-statusbar-action-short">Mensagem</span>
-            </button>
             <div className="pc-statusbar-keys" aria-label="Atalhos de teclado">
               <span><kbd>F2</kbd> Atender</span>
               <span><kbd>F3</kbd> Observar</span>

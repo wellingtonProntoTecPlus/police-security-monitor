@@ -17,11 +17,16 @@ describe("Desarme Compatec no atendimento", () => {
     expect(dashboardSource).toContain('"ARMAR"');
   });
 
-  it("confirma a ação antes de enviar e registra o operador sem exigir campos técnicos", () => {
-    expect(dashboardSource).toContain("CONFIRMAR DESARME FÍSICO?");
-    expect(dashboardSource).toContain("window.confirm");
-    expect(dashboardSource).toContain("disarmBenchAllMut.mutate");
-    expect(dashboardSource).toContain("Desarme físico confirmado pelo operador");
+  it("envia o Desarme direto pelo painel, sem modal, e registra o operador", () => {
+    const quickDisarm = dashboardSource.slice(
+      dashboardSource.indexOf("function submitCompatecBenchDisarmQuick"),
+      dashboardSource.indexOf("function submitCompatecArmQuick"),
+    );
+    expect(quickDisarm).toContain("disarmBenchAllMut.mutate");
+    expect(quickDisarm).toContain("Desarme físico confirmado pelo operador");
+    expect(quickDisarm).toContain("Desarmado com sucesso.");
+    expect(quickDisarm).not.toContain("window.confirm");
+    expect(quickDisarm).not.toContain("CONFIRMAR DESARME FÍSICO?");
   });
 
   it("mantém a proteção do servidor por marca, cadastro ativo e escopo do parceiro", () => {
@@ -30,6 +35,19 @@ describe("Desarme Compatec no atendimento", () => {
     expect(disarmRoute).toContain('system.brand !== "COMPATEC" || system.isActive === false');
     expect(disarmRoute).toContain('transportMode: "microbus_compatec"');
     expect(disarmRoute).not.toContain("isConfirmedCompatecBenchSystem(system)");
+  });
+
+  it("aplica as zonas marcadas no próprio Arme, sem modal nem confirmação intermediária", () => {
+    const quickArm = dashboardSource.slice(
+      dashboardSource.indexOf("function submitCompatecArmQuick"),
+      dashboardSource.indexOf("function openStandaloneCommandRequest"),
+    );
+    expect(quickArm).toContain("configureCompatecZonesMut.mutate");
+    expect(quickArm).toContain('armState: "armed"');
+    expect(quickArm).toContain("bypassState:");
+    expect(quickArm).toContain("Armado com sucesso.");
+    expect(quickArm).not.toContain("window.confirm");
+    expect(quickArm).not.toContain("CONFIRMAR ARME FÍSICO?");
   });
 });
 
