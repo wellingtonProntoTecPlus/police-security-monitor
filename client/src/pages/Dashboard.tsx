@@ -604,6 +604,7 @@ export default function Dashboard() {
   const finalizationInFlightRef = useRef(false);
   const [attendingNotes, setAttendingNotes] = useState("");
   const [notesExpanded, setNotesExpanded] = useState(false);
+  const [queueRefreshing, setQueueRefreshing] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<"cameras" | "contacts" | "zones">("cameras");
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -824,6 +825,28 @@ export default function Dashboard() {
       utils.dashboard.scheduleAlerts.invalidate(),
     ]);
   }, [utils]);
+
+  const refreshQueueManually = useCallback(async () => {
+    if (queueRefreshing) return;
+    setQueueRefreshing(true);
+    try {
+      const results = await Promise.allSettled([
+        utils.incident.openQueue.refetch(),
+        utils.incident.auditTrail.invalidate(),
+        utils.dashboard.armDisarmStatus.refetch(),
+        utils.dashboard.recentAutoFinalizedArmDisarm.refetch(),
+        utils.dashboard.connectionStatus.refetch(),
+        utils.dashboard.scheduleAlerts.refetch(),
+      ]);
+      const failed = results.some((result) => result.status === "rejected");
+      if (failed) toast.warning("Alguns dados não foram atualizados. Verifique a conexão.");
+      else toast.success("Fila e status atualizados.");
+    } catch {
+      toast.error("Não foi possível atualizar a fila. Tente novamente.");
+    } finally {
+      setQueueRefreshing(false);
+    }
+  }, [queueRefreshing, utils]);
 
   const quickFinalizationOptions = useMemo(
     () => getQuickFinalizationOptions(finalizacoes, finalizationSearch),
@@ -4047,7 +4070,8 @@ export default function Dashboard() {
             </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setBlockedClientsModal(true); }} title="Clientes bloqueados ou suspensos" aria-label={`Bloqueados/Suspensos (${blockedClients.length})`}>
               <span className="pc-status-dot blocked" aria-hidden="true" />
-              <span>Bloqueados/Suspensos</span>
+              <span className="pc-status-label-full">Bloqueados/Suspensos</span>
+              <span className="pc-status-label-short">Bloqueados</span>
               <strong>{blockedClients.length}</strong>
               <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
@@ -4102,12 +4126,12 @@ export default function Dashboard() {
 
         {recentAutoFinalizedArmDisarm?.[0] && (
           <div className="pc-auto-confirmation" aria-live="polite">
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
-            <span className="shrink-0 font-bold text-emerald-800">Última confirmação automática</span>
-            <span className="truncate text-emerald-900">
+            <CheckCircle2 className={`h-4 w-4 shrink-0 ${theme === "dark" ? "text-emerald-300" : "text-emerald-600"}`} aria-hidden="true" />
+            <span className={`shrink-0 font-bold ${theme === "dark" ? "text-emerald-200" : "text-emerald-800"}`}>Última confirmação automática</span>
+            <span className={`min-w-0 flex-1 leading-snug ${theme === "dark" ? "text-emerald-100" : "text-emerald-900"}`}>
               {recentAutoFinalizedArmDisarm[0].stateLabel} · Conta {recentAutoFinalizedArmDisarm[0].account} · {recentAutoFinalizedArmDisarm[0].brand} · {recentAutoFinalizedArmDisarm[0].description || `Evento ${recentAutoFinalizedArmDisarm[0].eventCode}`}
             </span>
-            <span className="ml-auto shrink-0 text-emerald-700">
+            <span className={`ml-auto shrink-0 ${theme === "dark" ? "text-emerald-300" : "text-emerald-700"}`}>
               {recentAutoFinalizedArmDisarm[0].receivedAt ? new Date(recentAutoFinalizedArmDisarm[0].receivedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""}
             </span>
           </div>
@@ -4119,11 +4143,11 @@ export default function Dashboard() {
             <div className="pc-queue-head">
               <div>
                 <h2>Fila de ocorrências</h2>
-                <small>{grouped.waiting.length} aguardando · {grouped.attending.length} em atendimento</small>
+                <small>{filteredGrouped.waiting.length} aguardando · {filteredGrouped.attending.length} em atendimento</small>
               </div>
               <div className="flex items-center gap-1.5">
-                <button type="button" className="pc-icon-btn" onClick={() => reconcileDashboardData()} title="Atualizar fila e status" aria-label="Atualizar fila e status">
-                  <RefreshCw className="h-3.5 w-3.5" />
+                <button type="button" className="pc-icon-btn" onClick={() => void refreshQueueManually()} disabled={queueRefreshing} title="Atualizar fila e status" aria-label="Atualizar fila e status">
+                  <RefreshCw className={`h-4 w-4 ${queueRefreshing ? "animate-spin" : ""}`} />
                 </button>
                 <button type="button" className="pc-icon-btn pc-queue-close" onClick={() => setQueueOpen(false)} aria-label="Fechar fila">
                   <X className="h-4 w-4" />
@@ -4182,6 +4206,10 @@ export default function Dashboard() {
                     <div className="pc-queue-empty-icon"><CheckCircle2 className="h-5 w-5" /></div>
                     <strong>{queueSearch.trim() ? "Nenhuma ocorrência encontrada" : "Nenhuma ocorrência aguardando"}</strong>
                     <p>{queueSearch.trim() ? "Ajuste a busca ou selecione outra situação." : "Novos eventos aparecem aqui automaticamente."}</p>
+                    <button type="button" className="pc-queue-empty-refresh" onClick={() => void refreshQueueManually()} disabled={queueRefreshing}>
+                      <RefreshCw className={`h-4 w-4 ${queueRefreshing ? "animate-spin" : ""}`} />
+                      {queueRefreshing ? "Atualizando..." : "Atualizar fila"}
+                    </button>
                   </div>
                 )
               ) : filteredGrouped[queueTab].length > 0 ? (
@@ -4193,13 +4221,17 @@ export default function Dashboard() {
                   <div className="pc-queue-empty-icon"><CheckCircle2 className="h-5 w-5" /></div>
                   <strong>Nenhuma ocorrência nesta situação</strong>
                   <p>{queueSearch.trim() ? "Nenhum resultado para a busca atual." : "A fila está limpa neste momento."}</p>
+                  <button type="button" className="pc-queue-empty-refresh" onClick={() => void refreshQueueManually()} disabled={queueRefreshing}>
+                    <RefreshCw className={`h-4 w-4 ${queueRefreshing ? "animate-spin" : ""}`} />
+                    {queueRefreshing ? "Atualizando..." : "Atualizar fila"}
+                  </button>
                 </div>
               )}
             </div>
             <div className="pc-queue-summary">
-              <span><strong>{grouped.waiting.length}</strong> aguardando</span>
-              <span><strong>{grouped.attending.length}</strong> em atendimento</span>
-              <span><strong>{grouped.observing.length}</strong> em observação</span>
+              <span className="pc-queue-summary-item"><strong>{filteredGrouped.waiting.length}</strong><small>Aguardando</small></span>
+              <span className="pc-queue-summary-item"><strong>{filteredGrouped.attending.length}</strong><small>Em atendimento</small></span>
+              <span className="pc-queue-summary-item"><strong>{filteredGrouped.observing.length}</strong><small>Em observação</small></span>
             </div>
           </aside>
 
@@ -4207,18 +4239,12 @@ export default function Dashboard() {
             {selectedEvent ? occurrenceTreatmentPanel : (
               <div className="pc-empty-workspace">
                 <div className="pc-empty-workspace-card">
-                  <div className="pc-empty-icon"><Headphones className="h-5 w-5" /></div>
+                  <div className="pc-empty-icon"><Headphones className="h-6 w-6" /></div>
                   <h2>Selecione uma ocorrência na fila</h2>
-                  <p>O painel mostra o evento, a zona, os contatos e as ações disponíveis sem esconder pendências de cadastro.</p>
-                  <div className="pc-empty-stats">
-                    <div><strong>{grouped.waiting.length}</strong><span>Aguardando</span></div>
-                    <div><strong>{grouped.attending.length}</strong><span>Em atendimento</span></div>
-                    <div><strong>{grouped.observing.length}</strong><span>Em observação</span></div>
-                  </div>
+                  <p>Selecione um evento na fila à esquerda para abrir o atendimento.</p>
                   <button type="button" className="pc-btn pc-btn-primary pc-empty-queue-btn" onClick={() => setQueueOpen(true)}>
-                    <Menu className="h-3.5 w-3.5" /> Abrir fila de ocorrências
+                    <Menu className="h-4 w-4" /> Abrir fila de ocorrências
                   </button>
-                  <p className="mt-4 text-xs font-medium text-slate-600">Dica: use a busca no topo para localizar por conta, cliente ou código do evento.</p>
                 </div>
               </div>
             )}
@@ -4230,6 +4256,11 @@ export default function Dashboard() {
             <span>{connected ? "Conectado em tempo real" : "Reconectando ao servidor..."}</span>
           </span>
           <span className="pc-statusbar-updated">Atualização automática</span>
+          <button type="button" className="pc-statusbar-action" onClick={() => void refreshQueueManually()} disabled={queueRefreshing}>
+            <RefreshCw className={`h-4 w-4 ${queueRefreshing ? "animate-spin" : ""}`} />
+            <span className="pc-statusbar-action-full">Atualizar agora</span>
+            <span className="pc-statusbar-action-short">Atualizar</span>
+          </button>
           <div className="pc-statusbar-right">
             <div className="pc-statusbar-keys" aria-label="Atalhos de teclado">
               <span><kbd>F2</kbd> Atender</span>
