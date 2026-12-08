@@ -156,7 +156,7 @@ const eventTones: Record<string, string> = {
 export default function OccurrenceMockup() {
   const { theme } = useTheme();
   const dark = theme === "dark";
-  const [tab, setTab] = useState<TabId | null>(null);
+  const [tab, setTab] = useState<TabId>("cameras");
   const [notes, setNotes] = useState("");
   const complete = true;
   const [historyPage, setHistoryPage] = useState(1);
@@ -165,7 +165,7 @@ export default function OccurrenceMockup() {
   const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address" || activeTab === "patrol" || activeTab === "history" || activeTab === "occurrences" || activeTab === "users";
 
   return (
-    <div className={`relative flex h-screen flex-col overflow-hidden ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
+    <div className={`relative flex h-screen flex-col overflow-y-auto overscroll-contain ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
       <Background dark={dark} />
 
       {!fullScreenTab && (
@@ -254,7 +254,7 @@ export default function OccurrenceMockup() {
         </>
       )}
 
-      <div className="relative z-10 mx-auto w-full max-w-[1520px] px-4 pt-4">
+      <div className={`sticky top-0 z-20 mx-auto w-full max-w-[1520px] px-4 pt-4 backdrop-blur-sm ${dark ? "bg-[#04101f]/95" : "bg-[#f3f8ff]/95"}`}>
         <div className={`overflow-x-auto rounded-[10px] border-2 ${dark ? "border-sky-400/30 bg-[#061a33]/80" : "border-sky-300 bg-white/85 shadow-sm"}`}>
           <div className="grid min-w-[1120px] grid-cols-9">
             {tabs.map((item) => {
@@ -282,7 +282,7 @@ export default function OccurrenceMockup() {
         </div>
       </div>
 
-      <main className={`relative z-10 mx-auto flex min-h-0 w-full max-w-[1520px] flex-1 flex-col px-4 pb-4 ${fullScreenTab ? "pt-3 pb-2" : "pt-4 pb-4"}`}>
+      <main className={`relative z-10 mx-auto flex min-h-0 w-full max-w-[1520px] flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4 ${fullScreenTab ? "pt-3 pb-2" : "min-h-[320px] pt-4 pb-4"}`}>
         {tab === "cameras" && <CamerasTab dark={dark} />}
         {tab === "panel" && <PanelTab dark={dark} />}
         {tab === "procedures" && <ProceduresTab dark={dark} />}
@@ -604,7 +604,7 @@ function ProceduresTab({ dark }: { dark: boolean }) {
         </button>
       </div>
       <div className={`overflow-hidden rounded-[16px] border-2 shadow-sm ${dark ? "border-sky-500/40" : "border-sky-200"}`}>
-        <div className="overflow-auto">
+        <div className="max-h-[calc(100vh-380px)] overflow-auto">
           <table className="w-full min-w-[900px] border-collapse text-left">
             <thead>
               <tr className={dark ? "bg-[#0a3a66] text-white" : "bg-[#0b3d91] text-white"}>
