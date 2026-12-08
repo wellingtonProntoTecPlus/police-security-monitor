@@ -4,12 +4,14 @@ import {
   CalendarDays,
   Camera,
   CarFront,
-  Check,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Clock,
   Cpu,
   Eye,
+  EyeOff,
+  FileText,
   Flag,
   HelpCircle,
   History,
@@ -18,20 +20,26 @@ import {
   ListChecks,
   LockKeyhole,
   MapPin,
-  MessageCircle,
   MessageSquare,
   MoveDiagonal,
   Navigation,
+  Pencil,
   Phone,
+  Plus,
   Radio,
   RefreshCw,
   Scissors,
+  Search,
   Settings,
   Shield,
+  ShieldCheck,
   Siren,
+  Trash2,
+  TriangleAlert,
   UserRound,
   Users,
   VolumeX,
+  Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -74,17 +82,26 @@ const sectors = [
   { number: "011", name: "Muro Fundo (Externo)" },
 ];
 
-const procedures = [
-  { step: "01", title: "Confirmar o disparo com o responsável", description: "Ligar para o responsável e perguntar se há pessoas ou movimentação no Corredor Kids." },
-  { step: "02", title: "Solicitar verificação do setor", description: "Pedir que o zelador verifique o Corredor Kids e informe o resultado." },
-  { step: "03", title: "Registrar o resultado e finalizar", description: "Descrever o contato, a verificação e a conclusão no registro do atendimento." },
+const contactCards = [
+  { name: "Ívete Vieira Guimaraes", phone: "55 34 99683-5426", relationship: "Titular" },
+  { name: "Gilberto Vieira", phone: "55 34 99123-4567", relationship: "Familiar" },
 ];
 
-const contacts = [
-  { initials: "JB", name: "Padre João Batista", role: "Responsável local", phone: "(11) 99876-4410" },
-  { initials: "MA", name: "Marina Alcance", role: "Secretaria", phone: "(11) 3344-2201" },
-  { initials: "AN", name: "Zelador — Sr. Antônio", role: "Abertura e fechamento", phone: "(11) 98765-1200" },
-];
+const procedureRows = {
+  light: [
+    { type: "Alarme", icon: Siren, tone: "red", description: "Verificar as câmeras do local, confirmar a violação, realizar contato..." },
+    { type: "Pânico", icon: TriangleAlert, tone: "orange", description: "Prioridade máxima. Acionar o responsável, verificar as câmeras..." },
+    { type: "Falhas", icon: Wrench, tone: "yellow", description: "Identificar a falha (energia, comunicação, equipamento), registrar..." },
+    { type: "Problemas", icon: Settings, tone: "blue", description: "Verificar a descrição do problema, confirmar impacto no sistema..." },
+    { type: "Desarme fora de hora", icon: LockKeyhole, tone: "green", description: "Confirmar com o responsável o motivo do desarme, verificar imagens..." },
+  ],
+  dark: [
+    { type: "Alarme", icon: Siren, tone: "red", description: "Verificar as câmeras do local, confirmar a violação e seguir o protocolo..." },
+    { type: "Pânico", icon: TriangleAlert, tone: "orange", description: "Prioridade máxima. Acionar o responsável e seguir o protocolo..." },
+    { type: "Problemas / Falhas", icon: Wrench, tone: "yellow", description: "Identificar a falha (energia, comunicação, equipamento) e registrar..." },
+    { type: "Desarme fora de hora", icon: LockKeyhole, tone: "green", description: "Confirmar com o responsável o motivo do desarme e registrar..." },
+  ],
+};
 
 const users = [
   { number: "01", name: "Padre João Batista", phone: "(11) 99876-4410", active: true },
@@ -128,12 +145,13 @@ export default function OccurrenceMockup() {
   const [historyPage, setHistoryPage] = useState(1);
   const [occurrencePage, setOccurrencePage] = useState(1);
   const activeTab = tab ?? "cameras";
+  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures";
 
   return (
     <div className={`relative flex h-screen flex-col overflow-hidden ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
       <Background dark={dark} />
 
-      {activeTab !== "panel" && (
+      {!fullScreenTab && (
         <>
       <div className={`relative z-10 border-b ${dark ? "border-sky-400/20" : "border-sky-200"}`}>
         <header className="mx-auto flex w-full max-w-[1240px] flex-wrap items-center justify-center gap-3 px-5 py-3 sm:gap-4 sm:px-6 sm:py-4">
@@ -247,11 +265,11 @@ export default function OccurrenceMockup() {
         </div>
       </div>
 
-      <main className={`relative z-10 mx-auto flex min-h-0 w-full max-w-[1520px] flex-1 flex-col px-4 pb-4 ${activeTab === "panel" ? "pt-3 pb-2" : "pt-4 pb-4"}`}>
+      <main className={`relative z-10 mx-auto flex min-h-0 w-full max-w-[1520px] flex-1 flex-col px-4 pb-4 ${fullScreenTab ? "pt-3 pb-2" : "pt-4 pb-4"}`}>
         {tab === "cameras" && <CamerasTab dark={dark} />}
         {tab === "panel" && <PanelTab dark={dark} />}
-        {tab === "procedures" && <ProceduresTab dark={dark} complete={complete} />}
-        {tab === "contacts" && <ContactsTab dark={dark} complete={complete} />}
+        {tab === "procedures" && <ProceduresTab dark={dark} />}
+        {tab === "contacts" && <ContactsTab dark={dark} />}
         {tab === "users" && <UsersTab dark={dark} complete={complete} />}
         {tab === "address" && <AddressTab dark={dark} complete={complete} />}
         {tab === "patrol" && <PatrolTab dark={dark} complete={complete} />}
@@ -493,50 +511,179 @@ function SectorToggle({ dark, checked, onChange, label }: { dark: boolean; check
   );
 }
 
-function ProceduresTab({ dark, complete }: { dark: boolean; complete: boolean }) {
+function PanelHeading({ dark, icon, title, subtitle }: { dark: boolean; icon: ReactNode; title: string; subtitle?: string }) {
   return (
-    <Section dark={dark} title="Providências" description={complete ? "Protocolo do cadastro do cliente · 3 etapas" : "Nenhuma providência cadastrada para esta central."}>
-      {complete ? (
-        <div>
-          {procedures.map((procedure) => (
-            <div key={procedure.step} className={`flex items-start gap-3 border-b px-4 py-3 last:border-0 ${dark ? "border-sky-400/10" : "border-sky-100"}`}>
-              <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md text-[13px] font-extrabold ${dark ? "bg-sky-500/10 text-sky-300" : "bg-sky-100 text-sky-700"}`}>{procedure.step}</span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-[14px] font-semibold ${dark ? "text-white" : "text-slate-900"}`}>{procedure.title}</p>
-                <p className={`text-[13px] leading-relaxed ${dark ? "text-slate-300" : "text-slate-600"}`}>{procedure.description}</p>
-              </div>
-              <button type="button" className={`grid h-7 w-7 shrink-0 place-items-center rounded-md border ${dark ? "border-sky-400/30 text-slate-300" : "border-sky-200 text-slate-600"}`}><Check className="h-4 w-4" /></button>
-            </div>
-          ))}
+    <div className="shrink-0">
+      <div className="flex items-center gap-3">
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[10px] ${dark ? "text-sky-300" : "text-[#0b3d91]"}`}>{icon}</span>
+        <h2 className={`shrink-0 text-[28px] font-extrabold leading-none sm:text-[32px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{title}</h2>
+        <span className={`h-[3px] flex-1 rounded-full ${dark ? "bg-gradient-to-r from-sky-500 via-sky-500/60 to-sky-400/10" : "bg-gradient-to-r from-sky-500 via-sky-400/60 to-sky-200/30"}`} />
+        <div className="flex shrink-0 gap-1.5">
+          <span className="h-6 w-2 -skew-x-12 bg-sky-500" />
+          <span className="h-6 w-2 -skew-x-12 bg-sky-500/60" />
+          <span className="h-6 w-2 -skew-x-12 bg-sky-500/30" />
         </div>
-      ) : (
-        <EmptyState dark={dark} icon={<ListChecks className="h-5 w-5" />} title="Nenhuma providência cadastrada" description="Sem um protocolo, o operador não sabe qual procedimento seguir. Cadastre as orientações deste cliente antes de finalizar o atendimento." />
-      )}
-    </Section>
+      </div>
+      {subtitle && <p className={`mt-2 text-[17px] leading-relaxed ${dark ? "text-slate-300" : "text-slate-700"}`}>{subtitle}</p>}
+    </div>
   );
 }
 
-function ContactsTab({ dark, complete }: { dark: boolean; complete: boolean }) {
+function WhatsAppIcon({ className }: { className?: string }) {
   return (
-    <Section dark={dark} title="Contatos" description={complete ? "Dados do cadastro do cliente · 3 contatos vinculados" : "Nenhum contato cadastrado para esta central."}>
-      {complete ? (
-        <div>
-          {contacts.map((contact) => (
-            <div key={contact.name} className={`flex flex-wrap items-center gap-3 border-b px-4 py-3 last:border-0 ${dark ? "border-sky-400/10" : "border-sky-100"}`}>
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[13px] font-extrabold ${dark ? "bg-sky-500/10 text-sky-300" : "bg-sky-100 text-sky-700"}`}>{contact.initials}</span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-[14px] font-semibold ${dark ? "text-white" : "text-slate-900"}`}>{contact.name}</p>
-                <p className={`text-[13px] ${dark ? "text-slate-300" : "text-slate-600"}`}>{contact.role} · {contact.phone}</p>
-              </div>
-              <button type="button" className={`inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-[13px] font-bold ${dark ? "border-sky-400/30 text-slate-200 hover:bg-sky-500/10" : "border-sky-200 bg-white text-slate-700 hover:bg-sky-50"}`}><Phone className="h-3.5 w-3.5" /> Ligar</button>
-              <button type="button" className={`inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-[13px] font-bold ${dark ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300" : "border-emerald-300 bg-emerald-50 text-emerald-800"}`}><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</button>
-            </div>
-          ))}
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2Zm0 18.15h-.01a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.11.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.25 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.7-.8-.23-.09-.4-.13-.56.12-.17.25-.64.8-.79.97-.15.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.15-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.15.17-.25.25-.42.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.4-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.86.84-.86 2.05 0 1.21.88 2.38 1 2.54.12.17 1.73 2.64 4.2 3.7.59.25 1.04.4 1.4.51.59.19 1.13.16 1.55.1.47-.07 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.11-.23-.17-.48-.29Z" />
+    </svg>
+  );
+}
+
+function PasswordField({ dark, label, icon, revealed, onToggle }: { dark: boolean; label: string; icon: ReactNode; revealed: boolean; onToggle: () => void }) {
+  return (
+    <div className={`flex items-center gap-3 px-4 py-2.5 sm:border-r sm:last:border-r-0 ${dark ? "border-sky-500/30" : "border-sky-200"}`}>
+      <span className={`shrink-0 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`}>{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className={`text-[16px] font-medium ${dark ? "text-slate-300" : "text-slate-600"}`}>{label}:</p>
+        <p className={`text-[20px] font-extrabold tracking-[0.18em] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{revealed ? "123456" : "••••••"}</p>
+      </div>
+      <button type="button" onClick={onToggle} aria-label={`${revealed ? "Ocultar" : "Mostrar"} ${label}`} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition ${dark ? "text-sky-300 hover:bg-sky-500/10" : "text-[#0b3d91] hover:bg-sky-100"}`}>
+        {revealed ? <EyeOff className="h-5 w-5" /> : <Eye className="h-6 w-6" />}
+      </button>
+    </div>
+  );
+}
+
+function ContactActionButton({ dark, icon, label }: { dark: boolean; icon: ReactNode; label: string }) {
+  return (
+    <button type="button" aria-label={label} onClick={() => toast.info(`No mockup, o botão ${label} do contato abre a ação correspondente.`)} className={`grid h-12 w-12 place-items-center rounded-[10px] border-2 transition ${dark ? "border-sky-400/50 text-sky-300 hover:bg-sky-500/10" : "border-sky-300 text-[#0b3d91] hover:bg-sky-50"}`}>
+      {icon}
+    </button>
+  );
+}
+
+const procedureTones: Record<string, string> = {
+  red: "bg-red-600",
+  orange: "bg-orange-500",
+  yellow: "bg-amber-400",
+  blue: "bg-blue-600",
+  green: "bg-emerald-600",
+};
+
+function ProceduresTab({ dark }: { dark: boolean }) {
+  const [query, setQuery] = useState("");
+  const rows = (dark ? procedureRows.dark : procedureRows.light).filter((row) => row.type.toLowerCase().includes(query.toLowerCase()));
+  const actionLabel = dark ? "Cadastrar Providência" : "Adicionar Providência";
+  const subtitle = dark ? "Protocolos e procedimentos que o operador deve seguir em cada tipo de evento." : "Cadastre e gerencie os protocolos (procedimentos) para cada tipo de evento.";
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4" data-testid="procedures-tab">
+      <PanelHeading dark={dark} icon={<ClipboardList className="h-8 w-8" />} title="Providências" subtitle={subtitle} />
+      <div className="flex shrink-0 flex-wrap items-center gap-4">
+        <div className="relative min-w-[260px] flex-1">
+          <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar por tipo de evento..." aria-label="Pesquisar por tipo de evento" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${dark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-sky-300 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-sky-500"}`} />
         </div>
-      ) : (
-        <EmptyState dark={dark} icon={<UserRound className="h-5 w-5" />} title="Nenhum contato cadastrado" description="Sem um responsável, não é possível confirmar o disparo com o cliente. Cadastre pelo menos um contato antes de orientar o atendimento." />
-      )}
-    </Section>
+        <button type="button" onClick={() => toast.info("No mockup, este botão abre o cadastro de providência.")} className={`inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[17px] font-extrabold shadow-sm transition ${dark ? "border-sky-400 bg-sky-600/20 text-white hover:bg-sky-600/30" : "border-sky-600 bg-sky-600 text-white hover:bg-sky-700"}`}>
+          <Plus className="h-6 w-6" /> {actionLabel}
+        </button>
+      </div>
+      <div className={`overflow-hidden rounded-[16px] border-2 shadow-sm ${dark ? "border-sky-500/40" : "border-sky-200"}`}>
+        <div className="overflow-auto">
+          <table className="w-full min-w-[900px] border-collapse text-left">
+            <thead>
+              <tr className={dark ? "bg-[#0a3a66] text-white" : "bg-[#0b3d91] text-white"}>
+                <th className="w-[32%] px-5 py-4 text-[19px] font-extrabold"><span className="flex items-center gap-2"><Layers className="h-6 w-6" /> Tipo de Evento</span></th>
+                <th className="px-5 py-4 text-[19px] font-extrabold"><span className="flex items-center gap-2"><FileText className="h-6 w-6" /> Como agir (Procedimento)</span></th>
+                <th className="w-[16%] px-5 py-4 text-center text-[18px] font-extrabold">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => {
+                const Icon = row.icon;
+                return (
+                  <tr key={row.type} className={dark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                    <td className={`border-b border-r px-5 py-4 ${dark ? "border-sky-500/20" : "border-sky-200"}`}>
+                      <div className="flex items-center gap-3">
+                        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[10px] ${procedureTones[row.tone]}`}>
+                          <Icon className="h-6 w-6 text-white" />
+                        </span>
+                        <strong className={`text-[19px] font-extrabold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{row.type}</strong>
+                      </div>
+                    </td>
+                    <td className={`border-b border-r px-5 py-5 text-[18px] leading-relaxed ${dark ? "border-sky-500/20 text-slate-100" : "border-sky-200 text-[#0b2a5b]"}`}>{row.description}</td>
+                    <td className={`border-b px-5 py-5 ${dark ? "border-sky-500/20" : "border-sky-200"}`}>
+                      <div className="flex items-center justify-center gap-2">
+                        <button type="button" aria-label={`Ver ${row.type}`} onClick={() => toast.info(`No mockup, este botão mostra o procedimento de ${row.type}.`)} className={`grid h-11 w-11 place-items-center rounded-[10px] border-2 transition ${dark ? "border-sky-400/50 text-sky-300 hover:bg-sky-500/10" : "border-sky-300 text-[#0b3d91] hover:bg-sky-50"}`}><Eye className="h-6 w-6" /></button>
+                        <button type="button" aria-label={`Editar ${row.type}`} onClick={() => toast.info(`No mockup, este botão edita o procedimento de ${row.type}.`)} className={`grid h-11 w-11 place-items-center rounded-[10px] border-2 transition ${dark ? "border-sky-400/50 text-sky-300 hover:bg-sky-500/10" : "border-sky-300 text-[#0b3d91] hover:bg-sky-50"}`}><Pencil className="h-6 w-6" /></button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ContactsTab({ dark }: { dark: boolean }) {
+  const [query, setQuery] = useState("");
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const rows = contactCards.filter((contact) => `${contact.name} ${contact.phone}`.toLowerCase().includes(query.toLowerCase()));
+  const toggle = (key: string) => setRevealed((current) => ({ ...current, [key]: !current[key] }));
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4" data-testid="contacts-tab">
+      <PanelHeading dark={dark} icon={<Users className="h-8 w-8" />} title="Contatos" />
+      <div className="flex shrink-0 flex-wrap items-center gap-4">
+        <div className="relative min-w-[260px] flex-1">
+          <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar contato por nome ou telefone..." aria-label="Pesquisar contato por nome ou telefone" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${dark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-sky-300 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-sky-500"}`} />
+        </div>
+        <button type="button" onClick={() => toast.info("No mockup, este botão abre o cadastro de um novo contato.")} className={`inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[17px] font-extrabold shadow-sm transition ${dark ? "border-sky-400 bg-sky-600/20 text-white hover:bg-sky-600/30" : "border-sky-600 bg-sky-600 text-white hover:bg-sky-700"}`}>
+          <Plus className="h-6 w-6" /> Adicionar Contato
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto pr-1">
+        {rows.map((contact) => (
+          <div key={contact.name} className={`rounded-[16px] border-2 p-4 shadow-sm ${dark ? "border-sky-500/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className={`grid h-20 w-20 shrink-0 place-items-center rounded-[14px] ${dark ? "bg-[#0b3a63] text-sky-200" : "bg-[#0b3d91] text-white"}`}>
+                <UserRound className="h-11 w-11" />
+              </div>
+              <span className={`hidden h-14 w-px sm:block ${dark ? "bg-sky-400/30" : "bg-sky-200"}`} />
+              <div className="min-w-0 flex-1">
+                <p className={`text-[27px] font-extrabold leading-tight ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{contact.name}</p>
+                <p className="mt-1 flex items-center gap-2 text-[21px] font-bold text-sky-600 dark:text-sky-300">
+                  <WhatsAppIcon className="h-6 w-6 text-emerald-500" /> {contact.phone}
+                </p>
+              </div>
+              <span className={`hidden h-14 w-px sm:block ${dark ? "bg-sky-400/30" : "bg-sky-200"}`} />
+              <div className="flex items-center gap-3">
+                <Users className={`h-8 w-8 shrink-0 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+                <div>
+                  <p className={`text-[16px] ${dark ? "text-slate-300" : "text-slate-600"}`}>Relacionamento:</p>
+                  <p className="text-[22px] font-extrabold text-sky-500">{contact.relationship}</p>
+                </div>
+              </div>
+              <div className="ml-auto flex gap-2">
+                <ContactActionButton dark={dark} icon={<Pencil className="h-6 w-6" />} label="Editar" />
+                <ContactActionButton dark={dark} icon={<Trash2 className="h-5 w-5" />} label="Excluir" />
+                <button type="button" aria-label="Abrir WhatsApp" onClick={() => toast.info(`No mockup, este botão abre o WhatsApp de ${contact.name}.`)} className={`grid h-12 w-12 place-items-center rounded-[10px] border-2 text-emerald-500 transition ${dark ? "border-emerald-400/60 bg-emerald-500/10 hover:bg-emerald-500/20" : "border-emerald-400 bg-emerald-50 hover:bg-emerald-100"}`}>
+                  <WhatsAppIcon className="h-6 w-6" />
+                </button>
+              </div>
+            </div>
+            <div className={`mt-4 grid overflow-hidden rounded-[12px] border-2 sm:grid-cols-3 ${dark ? "border-sky-500/30 bg-[#0a2540]" : "border-sky-200 bg-[#eef5fc]"}`}>
+              <PasswordField dark={dark} label="Senha" icon={<LockKeyhole className="h-6 w-6" />} revealed={Boolean(revealed[`${contact.name}-password`])} onToggle={() => toggle(`${contact.name}-password`)} />
+              <PasswordField dark={dark} label="Contra Senha" icon={<ShieldCheck className="h-6 w-6" />} revealed={Boolean(revealed[`${contact.name}-confirm`])} onToggle={() => toggle(`${contact.name}-confirm`)} />
+              <PasswordField dark={dark} label="Senha de Coação" icon={<Siren className="h-6 w-6" />} revealed={Boolean(revealed[`${contact.name}-duress`])} onToggle={() => toggle(`${contact.name}-duress`)} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
