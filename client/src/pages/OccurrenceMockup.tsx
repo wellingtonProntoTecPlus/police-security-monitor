@@ -445,8 +445,8 @@ function PanelTab({ complete, onToggleScenario, visibleZones, onToggleZones }: {
         <div className="rounded-md border border-border bg-card/40 p-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Estado da central</p>
           <div className="mt-1 flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${complete ? "bg-red-500" : "bg-amber-500"}`} />
-            <strong className={`whitespace-nowrap text-base font-extrabold ${complete ? "text-red-500" : "text-amber-500"}`}>{complete ? "Desarmada" : "Não confirmado"}</strong>
+            <span className={`h-2.5 w-2.5 rounded-full ${complete ? "bg-emerald-500" : "bg-red-500"}`} />
+            <strong className={`whitespace-nowrap text-base font-extrabold ${complete ? "text-emerald-500" : "text-red-500"}`}>{complete ? "Armada" : "Desarmada"}</strong>
           </div>
           <p className="mt-1 text-[10px] text-muted-foreground">Compatec · Modelo X</p>
         </div>
