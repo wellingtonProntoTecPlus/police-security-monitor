@@ -1421,6 +1421,27 @@ export default function Dashboard() {
     : !selectedRemoteBrand
       ? "Sem marca homologada"
       : "";
+  const armToggleAction: "arm" | "disarm" | undefined = selectedArmDisarmState === "armed"
+    ? "disarm"
+    : selectedArmDisarmState === "disarmed"
+      ? "arm"
+      : undefined;
+  const armToggleBlockedReason = armToggleAction === "disarm"
+    ? compatecDisarmBlockedReason
+    : armToggleAction === "arm"
+      ? compatecArmBlockedReason
+      : "O estado da central ainda não foi confirmado.";
+  const armToggleLabel = armToggleAction === "disarm"
+    ? "DESARMAR"
+    : armToggleAction === "arm"
+      ? "ARMAR"
+      : "ARMAR/DESARMAR";
+  const armToggleHint = commandBlockedShortReason || (armToggleAction ? `Central ${selectedArmDisarmState === "armed" ? "armada" : "desarmada"}` : "Estado não confirmado");
+  const armToggleTitle = [
+    commandBlockedReason,
+    selectedRemoteBrand === "INTELBRAS" ? INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE : "",
+    armToggleBlockedReason,
+  ].filter(Boolean).join(" ") || `${armToggleAction === "disarm" ? "Desarmar" : "Armar"} central ${selectedRemoteBrand || ""}`.trim();
   const zoneDisplay = eventZone
     ? `Zona ${String(eventZone.zoneNumber).padStart(3, "0")} · ${eventZone.name}`
     : eventZoneNumber
@@ -2386,30 +2407,16 @@ export default function Dashboard() {
         </button>
         <button
           type="button"
-          className={`pc-critical-action arm ${selectedArmDisarmState === "armed" ? "is-armed" : selectedArmDisarmState === "disarmed" ? "is-disarmed" : "is-unknown"}`}
-          aria-label="Armar central"
-          disabled={!canOperateSelected || Boolean(commandBlockedReason) || Boolean(compatecArmBlockedReason)}
-          onClick={openQuickArm}
-          title={[commandBlockedReason, selectedRemoteBrand === "INTELBRAS" ? INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE : "", compatecArmBlockedReason].filter(Boolean).join(" ") || `Armar central ${selectedRemoteBrand || ""}`.trim()}
+          className={`pc-critical-action arm-toggle ${selectedArmDisarmState === "armed" ? "is-armed" : selectedArmDisarmState === "disarmed" ? "is-disarmed" : "is-unknown"}`}
+          aria-label={armToggleAction === "disarm" ? "Desarmar central" : armToggleAction === "arm" ? "Armar central" : "Armar ou desarmar central"}
+          disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason)}
+          onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
+          title={armToggleTitle}
         >
           <Shield aria-hidden="true" />
           <span className="pc-critical-text">
-            <strong>ARMAR</strong>
-            <small>{commandBlockedShortReason || (selectedArmDisarmState === "armed" ? "Central armada" : selectedArmDisarmState === "disarmed" ? "Central desarmada" : compatecArmBlockedReason ? "Estado não confirmado" : selectedRemoteBrand || "Sem marca homologada")}</small>
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`pc-critical-action disarm ${selectedArmDisarmState === "armed" ? "is-armed" : selectedArmDisarmState === "disarmed" ? "is-disarmed" : "is-unknown"}`}
-          aria-label="Desarmar central"
-          disabled={!canOperateSelected || Boolean(commandBlockedReason) || Boolean(compatecDisarmBlockedReason)}
-          onClick={openQuickDisarm}
-          title={[commandBlockedReason, selectedRemoteBrand === "INTELBRAS" ? INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE : "", compatecDisarmBlockedReason].filter(Boolean).join(" ") || `Desarmar central ${selectedRemoteBrand || ""}`.trim()}
-        >
-          <Shield aria-hidden="true" />
-          <span className="pc-critical-text">
-            <strong>DESARMAR</strong>
-            <small>{commandBlockedShortReason || (selectedArmDisarmState === "armed" ? "Central armada" : selectedArmDisarmState === "disarmed" ? "Central desarmada" : compatecDisarmBlockedReason ? "Estado não confirmado" : selectedRemoteBrand || "Sem marca homologada")}</small>
+            <strong>{armToggleLabel}</strong>
+            <small>{armToggleHint}</small>
           </span>
         </button>
         <button

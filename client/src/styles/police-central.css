@@ -4151,16 +4151,10 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
   color: var(--pc-blue-strong);
 }
 
-.pc-critical-action.arm {
-  border-color: var(--pc-green-border);
-  background: var(--pc-green-soft);
-  color: var(--pc-green-text);
-}
-
-.pc-critical-action.disarm {
-  border-color: var(--pc-red-border);
-  background: var(--pc-red-soft);
-  color: var(--pc-red-strong);
+.pc-critical-action.arm-toggle {
+  border-color: var(--pc-border);
+  background: var(--pc-surface-2);
+  color: var(--pc-text-2);
 }
 
 .pc-critical-action.message {
@@ -4294,30 +4288,30 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 /* Ajustes de densidade para notebook 14" e tablet (sem zoom manual)          */
 /* ========================================================================== */
 
-/* O botão ARMAR funciona como indicador do estado atual da central. */
-.pc-critical-action.arm.is-disarmed {
+/* Um único botão alterna a ação: verde para desarmar e vermelho para armar. */
+.pc-critical-action.arm-toggle.is-armed {
   border-color: #15803d;
   background: #16a34a;
   color: #ffffff;
 }
 
-.pc-critical-action.arm.is-disarmed .pc-critical-text small {
+.pc-critical-action.arm-toggle.is-armed .pc-critical-text small {
   color: rgba(255, 255, 255, 0.84);
 }
 
-.pc-critical-action.arm.is-armed,
-.pc-critical-action.arm.is-armed:disabled {
+.pc-critical-action.arm-toggle.is-disarmed,
+.pc-critical-action.arm-toggle.is-disarmed:disabled {
   border-color: #b91c1c;
   background: #dc2626;
   color: #ffffff;
   opacity: 1;
 }
 
-.pc-critical-action.arm.is-armed .pc-critical-text small {
+.pc-critical-action.arm-toggle.is-disarmed .pc-critical-text small {
   color: rgba(255, 255, 255, 0.84);
 }
 
-.pc-critical-action.arm.is-unknown {
+.pc-critical-action.arm-toggle.is-unknown {
   border-color: var(--pc-amber-border);
   background: var(--pc-amber-soft);
   color: var(--pc-amber-text-strong);
