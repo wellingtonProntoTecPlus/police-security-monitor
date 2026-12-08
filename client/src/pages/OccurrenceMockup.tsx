@@ -5,29 +5,33 @@ import {
   Camera,
   CarFront,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Cpu,
   Eye,
   Flag,
+  HelpCircle,
   History,
+  Layers,
   LayoutGrid,
   ListChecks,
-  Lock,
+  LockKeyhole,
   MapPin,
   MessageCircle,
   MessageSquare,
   MoveDiagonal,
   Navigation,
   Phone,
+  Radio,
   RefreshCw,
   Scissors,
+  Settings,
   Shield,
   Siren,
-  Unlock,
   UserRound,
   Users,
+  VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -57,15 +61,17 @@ const tabs = [
   { id: "occurrences", label: "Últimas Ocorrências", icon: History },
 ] satisfies Array<{ id: TabId; label: string; icon: typeof Camera }>;
 
-const zones = [
-  { number: "005", name: "Corredor Kids", type: "Interna", connected: true, current: true, detail: "E130 · Alarme de furto · 23:59" },
-  { number: "001", name: "Portão principal", type: "Perímetro", connected: true, current: false, detail: "Aberto às 18:04" },
-  { number: "002", name: "Recepção", type: "Interna", connected: true, current: false, detail: "Sem evento recente" },
-  { number: "003", name: "Escritório", type: "Interna", connected: true, current: false, detail: "Armado às 18:02" },
-  { number: "004", name: "Depósito", type: "Interna", connected: true, current: false, detail: "Sem evento recente" },
-  { number: "006", name: "Estacionamento", type: "Perímetro", connected: true, current: false, detail: "Sem evento recente" },
-  { number: "007", name: "Sala técnica", type: "Interna", connected: true, current: false, detail: "Sem evento recente" },
-  { number: "008", name: "Área externa", type: "Perímetro", connected: false, current: false, detail: "Sem comunicação desde 21:10" },
+const sectors = [
+  { number: "001", name: "Portão Social" },
+  { number: "002", name: "Portão da Garagem" },
+  { number: "003", name: "DSE 1" },
+  { number: "004", name: "DSE 2" },
+  { number: "005", name: "DSE 3" },
+  { number: "006", name: "DSE 4" },
+  { number: "008", name: "Entrada Portões" },
+  { number: "009", name: "Quintal e Varanda" },
+  { number: "010", name: "Muro Lado Esquerdo (Externo)" },
+  { number: "011", name: "Muro Fundo (Externo)" },
 ];
 
 const procedures = [
@@ -118,19 +124,20 @@ export default function OccurrenceMockup() {
   const dark = theme === "dark";
   const [tab, setTab] = useState<TabId | null>(null);
   const [notes, setNotes] = useState("");
-  const [complete, setComplete] = useState(false);
-  const [visibleZones, setVisibleZones] = useState(5);
+  const complete = true;
   const [historyPage, setHistoryPage] = useState(1);
   const [occurrencePage, setOccurrencePage] = useState(1);
   const activeTab = tab ?? "cameras";
 
   return (
-    <div className={`relative flex min-h-screen flex-col overflow-hidden ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
+    <div className={`relative flex h-screen flex-col overflow-hidden ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
       <Background dark={dark} />
 
+      {activeTab !== "panel" && (
+        <>
       <div className={`relative z-10 border-b ${dark ? "border-sky-400/20" : "border-sky-200"}`}>
         <header className="mx-auto flex w-full max-w-[1240px] flex-wrap items-center justify-center gap-3 px-5 py-3 sm:gap-4 sm:px-6 sm:py-4">
-          <AlertTriangle className={`h-12 w-12 shrink-0 sm:h-14 sm:w-14 ${dark ? "text-red-500 drop-shadow-[0_0_14px_rgba(239,68,68,0.65)]" : "text-red-600"}`} />
+          <AlertTriangle className={`h-9 w-9 shrink-0 sm:h-11 sm:w-11 ${dark ? "text-red-500 drop-shadow-[0_0_14px_rgba(239,68,68,0.65)]" : "text-red-600"}`} />
           <div className="min-w-0 text-center">
             <p className={`text-[17px] font-extrabold uppercase tracking-[0.1em] sm:text-[20px] lg:text-[22px] ${dark ? "text-slate-100" : "text-slate-800"}`}>
               Atendimento de ocorrência <span className="text-sky-500">#10974</span>
@@ -209,6 +216,8 @@ export default function OccurrenceMockup() {
           <MoveDiagonal className={`absolute bottom-3 right-4 h-4 w-4 ${dark ? "text-slate-400" : "text-slate-500"}`} />
         </div>
       </div>
+        </>
+      )}
 
       <div className="relative z-10 mx-auto w-full max-w-[1520px] px-4 pt-4">
         <div className={`overflow-x-auto rounded-[10px] border-2 ${dark ? "border-sky-400/30 bg-[#061a33]/80" : "border-sky-300 bg-white/85 shadow-sm"}`}>
@@ -238,20 +247,9 @@ export default function OccurrenceMockup() {
         </div>
       </div>
 
-      <main className="relative z-10 mx-auto w-full max-w-[1520px] flex-1 px-4 pb-8 pt-4">
+      <main className={`relative z-10 mx-auto flex min-h-0 w-full max-w-[1520px] flex-1 flex-col px-4 pb-4 ${activeTab === "panel" ? "pt-3 pb-2" : "pt-4 pb-4"}`}>
         {tab === "cameras" && <CamerasTab dark={dark} />}
-        {tab === "panel" && (
-          <PanelTab
-            dark={dark}
-            complete={complete}
-            onToggleScenario={() => {
-              setComplete(!complete);
-              setVisibleZones(5);
-            }}
-            visibleZones={visibleZones}
-            onToggleZones={() => setVisibleZones(visibleZones === 5 ? zones.length : 5)}
-          />
-        )}
+        {tab === "panel" && <PanelTab dark={dark} />}
         {tab === "procedures" && <ProceduresTab dark={dark} complete={complete} />}
         {tab === "contacts" && <ContactsTab dark={dark} complete={complete} />}
         {tab === "users" && <UsersTab dark={dark} complete={complete} />}
@@ -293,7 +291,7 @@ function ActionButton({ dark, tone, icon, title, subtitle, onClick }: { dark: bo
     <button type="button" onClick={onClick} className={`flex h-[74px] w-full items-center gap-3 rounded-[10px] border-2 px-4 text-left transition sm:h-[82px] sm:px-5 ${tones[tone]}`}>
       <span className="shrink-0">{icon}</span>
       <span className="min-w-0">
-        <strong className="block truncate text-[19px] font-extrabold sm:text-[21px]">{title}</strong>
+        <strong className="block truncate text-[17px] font-extrabold sm:text-[18px]">{title}</strong>
         <small className="block truncate text-[15px] font-medium opacity-90 sm:text-[16px]">{subtitle}</small>
       </span>
     </button>
@@ -345,81 +343,153 @@ function CamerasTab({ dark }: { dark: boolean }) {
   );
 }
 
-function PanelTab({ dark, complete, onToggleScenario, visibleZones, onToggleZones }: { dark: boolean; complete: boolean; onToggleScenario: () => void; visibleZones: number; onToggleZones: () => void }) {
+function PanelTab({ dark }: { dark: boolean }) {
+  const [inhibited, setInhibited] = useState<Record<string, boolean>>({});
+  const [silenced, setSilenced] = useState<Record<string, boolean>>({});
+  const [armed, setArmed] = useState(false);
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={`text-[16px] font-extrabold ${dark ? "text-white" : "text-slate-900"}`}>Painel da central</h2>
-        <button type="button" onClick={onToggleScenario} className="text-[13px] font-bold text-sky-600 hover:underline dark:text-sky-300">
-          {complete ? "Ver exemplo sem cadastro" : "Ver exemplo com zonas cadastradas"}
-        </button>
+    <div className="flex h-full min-h-0 flex-col gap-3" data-testid="panel-tab">
+      <div className="flex shrink-0 items-center gap-3">
+        <span className={`h-[2px] flex-1 ${dark ? "bg-gradient-to-r from-transparent via-sky-500 to-sky-400" : "bg-gradient-to-r from-transparent via-sky-400 to-sky-500"}`} />
+        <h2 className={`shrink-0 text-[19px] font-extrabold sm:text-[21px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>Painel 1 / 1</h2>
+        <span className={`h-[2px] flex-1 ${dark ? "bg-gradient-to-l from-transparent via-sky-500 to-sky-400" : "bg-gradient-to-l from-transparent via-sky-400 to-sky-500"}`} />
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[190px_minmax(0,1fr)]">
-        <div className={`rounded-[10px] border-2 p-4 ${dark ? "border-sky-400/25 bg-[#061a33]/70" : "border-sky-200 bg-white/85"}`}>
-          <p className={`text-[12px] font-bold uppercase tracking-wide ${dark ? "text-slate-400" : "text-slate-600"}`}>Estado da central</p>
-          <div className="mt-1 flex items-center gap-2">
-            <span className={`h-3 w-3 rounded-full ${complete ? "bg-emerald-500" : "bg-red-500"}`} />
-            <strong className={`text-[19px] font-extrabold ${complete ? "text-emerald-500" : "text-red-500"}`}>{complete ? "Armada" : "Desarmada"}</strong>
-          </div>
-          <p className={`mt-1 text-[13px] ${dark ? "text-slate-400" : "text-slate-600"}`}>Compatec · Modelo X</p>
+      <div className={`flex shrink-0 flex-wrap items-center gap-3 rounded-[16px] border-2 px-4 py-2 shadow-sm sm:px-5 ${dark ? "border-sky-500/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
+        <div className={`grid h-14 w-14 shrink-0 place-items-center rounded-[14px] ${dark ? "border border-sky-400/50 bg-[#0b3a63] text-white" : "bg-[#0b3d91] text-white"}`}>
+          <Radio className="h-8 w-8" />
         </div>
-        <div className={`flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[10px] border-2 px-4 py-3 text-[14px] ${dark ? "border-sky-400/25 bg-[#061a33]/70" : "border-sky-200 bg-white/85"}`}>
-          <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Conexão: <strong className={dark ? "text-white" : "text-slate-900"}>Online</strong></span>
-          <span className={dark ? "text-slate-300" : "text-slate-600"}>Última comunicação: <strong className={dark ? "text-white" : "text-slate-900"}>21:33</strong></span>
-          <span className="inline-flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${complete ? "bg-emerald-500" : "bg-red-500"}`} /> Zonas: <strong className={dark ? "text-white" : "text-slate-900"}>{complete ? "8 de 8 ativas" : "0 cadastradas"}</strong></span>
-          <Badge dark={dark} tone={complete ? "green" : "red"}>{complete ? "Cadastro completo" : "Cadastro incompleto"}</Badge>
+        <span className={`inline-flex items-center gap-2 rounded-full px-3 py-0.5 text-[14px] font-bold ${dark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800"}`}>
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Conectado
+        </span>
+        <div className="min-w-0">
+          <p className={`text-[20px] font-extrabold leading-tight sm:text-[22px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>Ívete Vieira Guimaraes</p>
+          <p className="text-[15px] font-semibold text-sky-500 sm:text-[16px]">Active Full 32</p>
+          <p className={`text-[14px] font-semibold sm:text-[15px] ${dark ? "text-slate-200" : "text-[#0b2a5b]"}`}>JFL</p>
+        </div>
+        <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto sm:gap-3">
+          <SummaryCard dark={dark} icon={<Cpu className="h-7 w-7" />} label="Central" value="Active Full 32" />
+          <SummaryCard dark={dark} icon={<Settings className="h-7 w-7" />} label="Fabricante" value="JFL" />
+          <SummaryCard dark={dark} icon={<Layers className="h-7 w-7" />} label="Painel" value="1 / 1" />
         </div>
       </div>
 
-      {!complete && (
-        <div className={`flex flex-wrap items-center gap-2 rounded-[10px] border-2 px-4 py-3 ${dark ? "border-red-400/40 bg-red-500/5" : "border-red-300 bg-red-50"}`}>
-          <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
-          <p className={`min-w-0 flex-1 text-[13px] leading-relaxed ${dark ? "text-slate-300" : "text-slate-700"}`}><strong className="font-extrabold text-red-500">Cadastro incompleto.</strong> Sem zonas, contatos e usuários. Confirme os dados antes de orientar o atendimento.</p>
-          <button type="button" className="text-[13px] font-bold text-sky-600 hover:underline dark:text-sky-300">Atualizar cadastro</button>
-          <button type="button" className="text-[13px] font-bold text-amber-600 hover:underline dark:text-amber-300">Falar com supervisor</button>
+      <div className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-[16px] border-2 shadow-sm ${dark ? "border-sky-500/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
+        <div className={`flex shrink-0 items-center justify-between px-4 py-2 sm:px-5 ${dark ? "bg-gradient-to-r from-[#0a3d6e] to-[#0b5a9e]" : "bg-gradient-to-r from-[#0b3d91] to-[#0e4ea6]"}`}>
+          <p className="flex items-center gap-2 text-[20px] font-extrabold text-white"><Layers className="h-6 w-6" /> Setores</p>
+          <button type="button" aria-label="Ajuda sobre setores" className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#0b3d91] shadow-sm">
+            <HelpCircle className="h-5 w-5" />
+          </button>
         </div>
-      )}
-
-      <section className={`rounded-[10px] border-2 ${dark ? "border-sky-400/25 bg-[#061a33]/70" : "border-sky-200 bg-white/85"}`}>
-        <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 ${dark ? "border-sky-400/20" : "border-sky-100"}`}>
-          <div>
-            <h3 className={`text-[15px] font-extrabold ${dark ? "text-white" : "text-slate-900"}`}>Zonas e setores</h3>
-            <p className={`text-[13px] ${dark ? "text-slate-300" : "text-slate-600"}`}>{complete ? "8 zonas conectadas · última comunicação às 21:33" : "Nenhuma zona cadastrada para esta central"}</p>
-          </div>
-          {complete && (
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400"><span className="h-2 w-2 rounded-full bg-emerald-500" /> 8 conectadas</span>
-              <button type="button" className="rounded-md border border-amber-400/50 bg-amber-500/10 px-3 py-1.5 text-[13px] font-bold text-amber-700 dark:text-amber-300">Inibir todas</button>
-            </div>
-          )}
+        <div className="min-h-0 flex-1 overflow-auto">
+          <table className="w-full min-w-[760px] border-collapse text-left">
+            <thead>
+              <tr className={dark ? "bg-[#0a3a66] text-slate-100" : "bg-[#dbeafe] text-[#0b2a5b]"}>
+                <th className={`w-[240px] border-b border-r px-4 py-1 text-center text-[15px] font-extrabold sm:text-[16px] ${dark ? "border-sky-500/30" : "border-sky-200"}`}>Setor / Usuário</th>
+                <th className={`border-b border-r px-4 py-1 text-[15px] font-extrabold sm:text-[16px] ${dark ? "border-sky-500/30" : "border-sky-200"}`}>Descrição</th>
+                <th className={`w-[230px] border-b border-r px-4 py-1 text-center text-[15px] font-extrabold sm:text-[16px] ${dark ? "border-sky-500/30" : "border-sky-200"}`}>Inibir</th>
+                <th className={`w-[310px] border-b px-4 py-1 text-center text-[15px] font-extrabold sm:text-[16px] ${dark ? "border-sky-500/30" : "border-sky-200"}`}>Silenciar setor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sectors.map((sector, index) => (
+                <tr key={sector.number} className={dark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                  <td className={`border-b border-r px-4 py-1 text-center text-[16px] font-extrabold sm:text-[17px] ${dark ? "border-sky-500/20 text-white" : "border-sky-200 text-[#0b2a5b]"}`}>{sector.number}</td>
+                  <td className={`border-b border-r px-4 py-1 text-[15px] font-medium sm:text-[16px] ${dark ? "border-sky-500/20 text-slate-100" : "border-sky-200 text-[#0b2a5b]"}`}>{sector.name}</td>
+                  <td className={`border-b border-r px-4 py-1 text-center ${dark ? "border-sky-500/20" : "border-sky-200"}`}>
+                    <SectorToggle
+                      dark={dark}
+                      checked={Boolean(inhibited[sector.number])}
+                      onChange={() => setInhibited((current) => ({ ...current, [sector.number]: !current[sector.number] }))}
+                      label={`Inibir setor ${sector.number}`}
+                    />
+                  </td>
+                  <td className={`border-b px-4 py-1 text-center ${dark ? "border-sky-500/20" : "border-sky-200"}`}>
+                    <button
+                      type="button"
+                      onClick={() => setSilenced((current) => ({ ...current, [sector.number]: !current[sector.number] }))}
+                      className={`inline-flex w-full max-w-[190px] items-center justify-center gap-2 rounded-[10px] border-2 px-3 py-1.5 text-[15px] font-bold transition ${
+                        silenced[sector.number]
+                          ? dark
+                            ? "border-amber-400/60 bg-amber-500/15 text-amber-300"
+                            : "border-amber-400 bg-amber-50 text-amber-800"
+                          : dark
+                            ? "border-sky-400/50 bg-[#0a2b4a] text-white hover:bg-sky-500/10"
+                            : "border-sky-300 bg-white text-[#0b2a5b] hover:bg-sky-50"
+                      }`}
+                    >
+                      <VolumeX className="h-4 w-4" /> {silenced[sector.number] ? "Silenciado" : "Silenciar"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
+      </div>
 
-        {complete ? (
-          <div>
-            {zones.slice(0, visibleZones).map((zone) => (
-              <div key={zone.number} className={`flex flex-wrap items-center gap-3 border-b px-4 py-2.5 last:border-0 ${dark ? "border-sky-400/10" : "border-sky-100"}`}>
-                <span className={`h-3 w-3 shrink-0 rounded-full ${zone.connected ? "bg-emerald-500" : "bg-red-500"}`} />
-                <span className={`w-9 shrink-0 font-mono text-[13px] font-bold ${dark ? "text-slate-400" : "text-slate-600"}`}>{zone.number}</span>
-                <div className="min-w-0 flex-1">
-                  <p className={`text-[14px] font-semibold ${dark ? "text-white" : "text-slate-900"}`}>{zone.name} <span className={`text-[13px] font-normal ${dark ? "text-slate-400" : "text-slate-600"}`}>· {zone.type}</span></p>
-                  <p className={`text-[13px] ${zone.current ? "font-semibold text-red-500" : dark ? "text-slate-400" : "text-slate-600"}`}>{zone.detail}</p>
-                </div>
-                {zone.current && <Badge dark={dark} tone="red">Evento atual</Badge>}
-                <button type="button" className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[13px] font-bold ${dark ? "border-sky-400/30 bg-sky-500/5 text-slate-200 hover:bg-sky-500/10" : "border-sky-200 bg-white text-slate-700 hover:bg-sky-50"}`}>
-                  {zone.current ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} {zone.current ? "Restaurar" : "Inibir"}
-                </button>
-              </div>
-            ))}
-            <button type="button" onClick={onToggleZones} className="flex w-full items-center justify-center gap-1 border-t border-sky-400/20 px-4 py-2.5 text-[13px] font-bold text-sky-600 hover:bg-sky-500/5 dark:text-sky-300">
-              {visibleZones === 5 ? `Mostrar todas as ${zones.length} zonas` : "Mostrar menos"} <ChevronDown className={`h-4 w-4 transition ${visibleZones === 5 ? "" : "rotate-180"}`} />
-            </button>
-          </div>
-        ) : (
-          <EmptyState dark={dark} icon={<Shield className="h-5 w-5" />} title="Nenhuma zona cadastrada" description="Sem zonas, o operador não consegue identificar o setor do disparo. Cadastre as zonas da central antes de orientar o cliente." />
-        )}
-      </section>
+      <div className={`relative shrink-0 overflow-hidden rounded-[16px] border-2 ${dark ? "border-sky-500/40 bg-[#061a33]" : "border-sky-200 bg-[#0b3d91]"}`}>
+        <div className="relative z-10 flex items-center gap-2 px-4 py-1.5 text-white sm:px-5">
+          <Shield className="h-6 w-6" /> <p className="text-[21px] font-extrabold">Comandos</p>
+        </div>
+        <div className="relative flex min-h-[96px] items-center justify-center overflow-hidden px-4 pb-2.5">
+          <span className="absolute left-0 top-0 h-[220%] w-24 -translate-y-10 -skew-x-12 bg-sky-400/10" />
+          <span className="absolute left-16 top-0 h-[220%] w-10 -translate-y-10 -skew-x-12 bg-sky-300/10" />
+          <span className="absolute right-0 top-0 h-[220%] w-28 -translate-y-10 -skew-x-12 bg-sky-400/10" />
+          <span className="absolute right-20 top-0 h-[220%] w-12 -translate-y-10 -skew-x-12 bg-sky-300/10" />
+          <button
+            type="button"
+            onClick={() => setArmed(!armed)}
+            className={`relative z-10 flex items-center gap-3 rounded-[14px] border-2 px-4 py-2 text-left shadow-lg transition sm:gap-3 sm:px-5 ${
+              armed
+                ? dark
+                  ? "border-amber-400 bg-[#0a2540] shadow-amber-500/20"
+                  : "border-amber-500 bg-white shadow-amber-500/20"
+                : dark
+                  ? "border-emerald-400 bg-[#071e38] shadow-emerald-500/30"
+                  : "border-emerald-500 bg-white shadow-emerald-500/20"
+            }`}
+          >
+            <LockKeyhole className={`h-9 w-9 shrink-0 sm:h-11 sm:w-11 ${armed ? "text-amber-500" : dark ? "text-emerald-400" : "text-emerald-600"}`} />
+            <span className={`h-9 w-px sm:h-10 ${dark ? "bg-sky-400/30" : "bg-emerald-200"}`} />
+            <span className="min-w-0">
+              <strong className={`block truncate text-[17px] font-extrabold sm:text-[18px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>Ívete Vieira Guimaraes</strong>
+              <span className={`mt-1 inline-flex rounded-full px-3 py-0.5 text-[14px] font-bold sm:text-[14px] ${armed ? (dark ? "bg-amber-500/15 text-amber-300" : "bg-amber-100 text-amber-800") : dark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800"}`}>
+                {armed ? "Armada" : "Desarmada"}
+              </span>
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
+  );
+}
+
+function SummaryCard({ dark, icon, label, value }: { dark: boolean; icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className={`flex min-w-[150px] flex-1 items-center gap-2 rounded-[12px] border px-3 py-1 sm:flex-none ${dark ? "border-sky-500/40 bg-[#0a2b4a]" : "border-sky-200 bg-[#e8f1fb]"}`}>
+      <span className={dark ? "text-sky-300" : "text-[#0b3d91]"}>{icon}</span>
+      <span className="min-w-0">
+        <span className={`block text-[12px] font-semibold sm:text-[13px] ${dark ? "text-slate-300" : "text-[#0b2a5b]/70"}`}>{label}</span>
+        <strong className={`block truncate text-[15px] font-extrabold sm:text-[16px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{value}</strong>
+      </span>
+    </div>
+  );
+}
+
+function SectorToggle({ dark, checked, onChange, label }: { dark: boolean; checked: boolean; onChange: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      className={`relative inline-flex h-8 w-14 items-center rounded-full transition ${checked ? "bg-emerald-500" : dark ? "bg-slate-500" : "bg-slate-400"}`}
+    >
+      <span className={`inline-block h-7 w-7 rounded-full bg-white shadow transition ${checked ? "translate-x-[26px]" : "translate-x-0.5"}`} />
+    </button>
   );
 }
 
