@@ -4619,3 +4619,22 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
     overflow-x: visible;
   }
 }
+
+.pc-login-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 20px;
+  border: 1px solid #ef4444;
+  border-radius: 10px;
+  background: #fef2f2;
+  padding: 12px 13px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #991b1b;
+}
+.pc-login[data-theme="dark"] .pc-login-error {
+  border-color: #7f1d1d;
+  background: #2a1010;
+  color: #fca5a5;
+}

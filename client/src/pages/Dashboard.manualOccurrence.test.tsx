@@ -527,7 +527,8 @@ describe("Dashboard — Ocorrência Manual", () => {
     await user.click(await screen.findByText("Disparo de alarme"));
     expect((await screen.findAllByRole("alert")).some((element) => element.textContent?.includes("OCORRÊNCIA EM ATENDIMENTO POR Amanda"))).toBe(true);
     expect(screen.getByText(/Você pode consultar contatos, notas e logs/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Finalizar atendimento" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Finalizar atendimento" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Assuma o atendimento para liberar a finalização/)).toBeTruthy();
     expect(screen.queryByPlaceholderText("Registro do atendimento, contatos realizados e providências...")).toBeNull();
     expect(openPanelMutation.mutateAsync).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Consultar últimos eventos do cliente" }));

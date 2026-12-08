@@ -3543,11 +3543,15 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {!isOtherOperatorObservation && !isOtherOperatorAttendance && (
+      {selectedEvent && (
         <footer className="pc-footer">
           <div className="pc-footer-note">
             <AlertCircle />
-            A finalização exige o registro do atendimento. Comandos enviados ficam registrados na auditoria.
+            {isOtherOperatorObservation
+              ? "Ocorrência em observação por outro operador. Assuma o atendimento para liberar a finalização."
+              : isOtherOperatorAttendance
+                ? "Ocorrência em atendimento por outro operador. Assuma o atendimento para liberar a finalização."
+                : "A finalização exige o registro do atendimento. Comandos enviados ficam registrados na auditoria."}
           </div>
           <div className="pc-footer-actions">
             <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => { setFinalizationSearch(""); setSelectedFinalization("open"); }}>
@@ -4475,7 +4479,7 @@ export default function Dashboard() {
                 </button>
               ))}
               {quickFinalizationOptions.length === 0 && (
-                <p className="py-4 text-center text-muted-foreground">{finalizationSearch.trim() ? "Nenhuma finalização encontrada para essa busca." : "Nenhuma finalização cadastrada. Acesse o menu \"Finalizações\" para criar."}</p>
+                <p className="py-4 text-center text-muted-foreground">{finalizationSearch.trim() ? "Nenhuma finalização encontrada para essa busca." : "Nenhuma finalização cadastrada. Acesse Administrativo → Finalizações para criar."}</p>
               )}
             </div>
           </div>

@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   Eye,
@@ -27,17 +28,19 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState("");
   const [, navigate] = useLocation();
   const isShiftChange = new URLSearchParams(window.location.search).get("turno") === "1";
   const wasSessionReplaced = new URLSearchParams(window.location.search).get("motivo") === "sessao-substituida";
 
   const loginMut = trpc.auth.login.useMutation({
     onSuccess: (result) => {
+      setLoginError("");
       toast.success("Login realizado com sucesso!");
       window.location.href = result.user.role === "partner" ? "/clients" : "/dashboard";
     },
     onError: (err) => {
-      toast.error(err.message || "Email ou senha inválidos");
+      setLoginError(err.message || "Email ou senha inválidos");
     },
   });
 
@@ -47,6 +50,7 @@ export default function Login() {
       toast.error("Preencha email e senha");
       return;
     }
+    setLoginError("");
     loginMut.mutate({ email, password });
   };
 
@@ -136,6 +140,20 @@ export default function Login() {
               <button type="button" className="pc-btn pc-btn-secondary mt-2 w-full" onClick={startLogin}>
                 Entrar com conta corporativa
               </button>
+            </div>
+          )}
+
+          {loginError && (
+            <div className="pc-login-error" role="alert">
+              <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <div>
+                <span>{loginError}</span>
+                {loginError.includes("sessão anterior") && (
+                  <button type="button" className="pc-btn pc-btn-secondary mt-2 w-full" onClick={() => loginMut.mutate({ email, password })} disabled={loginMut.isPending}>
+                    {loginMut.isPending ? "Tentando..." : "Tentar entrar novamente"}
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

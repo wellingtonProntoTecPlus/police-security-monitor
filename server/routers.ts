@@ -18,7 +18,7 @@ import { uploadUserAvatar } from "./userAvatar";
 import { buildIntelbrasSimulationPayload, validateIntelbrasSimulationTarget } from "./intelbrasCommandSimulation";
 import { buildRemoteCommandRequestNote } from "./remoteCommandEventCorrelation";
 import { emitIncidentStateChanged } from "./_core/socketEvents";
-import { emitOperatorShiftNotice } from "./_core/operatorShiftRuntime";
+import { emitOperatorShiftNotice, isOperatorSessionSocketConnected } from "./_core/operatorShiftRuntime";
 import * as operatorShiftDb from "./operatorShiftDb";
 import { PROCEDURE_TYPES } from "../shared/operationalProcedures";
 import { COMPATEC_RECONCILIATION_OUTCOMES } from "../shared/compatecCommandReconciliation";
@@ -354,12 +354,44 @@ export const appRouter = router({
       if (!user.password) throw new Error("Usuário sem senha cadastrada");
       const valid = await bcrypt.compare(input.password, user.password);
       if (!valid) throw new Error("Email ou senha inválidos");
+      // Se o navegador foi fechado, o computador desligou ou faltou energia, a sessão
+      // anterior fica válida no banco mas sem socket conectado. Nesse caso o acesso é
+      // recuperado automaticamente e as ocorrências abertas voltam para a fila com registro.
+      if (["admin", "supervisor", "operator"].includes(user.role)) {
+        const activeSessionIds = await db.listActiveAuthSessionIds(user.id);
+        const previousStillConnected = activeSessionIds.some((sessionId) => isOperatorSessionSocketConnected(sessionId));
+        if (activeSessionIds.length > 0 && !previousStillConnected) {
+          const recovery = await db.releaseAbandonedOperatorSessions({
+            userId: user.id,
+            operatorName: user.name || `Operador ${user.id}`,
+          });
+          for (const incidentId of recovery.releasedIncidentIds) {
+            emitIncidentStateChanged({
+              incidentId, incidentStatus: "waiting", operatorId: null, operatorName: null, action: "status_changed",
+            });
+          }
+          if (recovery.releasedIncidentIds.length > 0) {
+            console.log(`[AUTH] Sessão recuperada para ${user.email}: ${recovery.releasedIncidentIds.length} ocorrência(s) devolvida(s) à fila`);
+          }
+        }
+      }
       const sessionToken = createAuthSessionToken();
-      const session = await db.replaceActiveAuthSession(
-        user.id,
-        hashAuthSessionToken(sessionToken),
-        new Date(Date.now() + AUTH_SESSION_LIFETIME_MS),
-      );
+      let session;
+      try {
+        session = await db.replaceActiveAuthSession(
+          user.id,
+          hashAuthSessionToken(sessionToken),
+          new Date(Date.now() + AUTH_SESSION_LIFETIME_MS),
+        );
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("ocorrências pendentes")) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Sua sessão anterior ainda está conectada e tem ocorrências abertas. Se o navegador foi fechado ou o computador desligou, aguarde até 1 minuto e clique em Entrar novamente: o sistema devolve as ocorrências à fila automaticamente. Se a outra sessão estiver em uso, finalize ou deixe as ocorrências em observação por lá antes de entrar neste computador.",
+          });
+        }
+        throw error;
+      }
       notifyAuthSessionsRevoked(session.revokedSessionIds);
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: AUTH_SESSION_LIFETIME_MS });

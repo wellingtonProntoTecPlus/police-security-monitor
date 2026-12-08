@@ -237,6 +237,96 @@ export async function replaceActiveAuthSession(userId: number, tokenHash: string
   });
 }
 
+/** Sessões ainda válidas do operador; usadas para saber se o login anterior pode ser recuperado. */
+export async function listActiveAuthSessionIds(userId: number, now = new Date()) {
+  const db = await getDb();
+  if (!db) return [] as number[];
+  const rows = await db.select({ id: authSessions.id }).from(authSessions).where(and(
+    eq(authSessions.userId, userId),
+    isNull(authSessions.revokedAt),
+    gt(authSessions.expiresAt, now),
+  ));
+  return rows.map((row) => Number(row.id));
+}
+
+/**
+ * Recupera o acesso quando o navegador foi fechado, o computador desligou ou faltou energia:
+ * encerra a sessão antiga, devolve as ocorrências sem pausa para a fila e registra a liberação
+ * no histórico. Nenhum evento é apagado e o atendimento pode ser retomado normalmente.
+ */
+export async function releaseAbandonedOperatorSessions(input: {
+  userId: number;
+  operatorName: string;
+  now?: Date;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível para recuperar a sessão");
+  const now = input.now || new Date();
+  return db.transaction(async (tx) => {
+    const userRows = await tx.select({ id: users.id, role: users.role, loginMethod: users.loginMethod })
+      .from(users).where(eq(users.id, input.userId)).for("update").limit(1);
+    const user = userRows[0];
+    if (!user) return { releasedIncidentIds: [] as number[], revokedSessionIds: [] as number[] };
+    const sessions = await tx.select({ id: authSessions.id, createdAt: authSessions.createdAt })
+      .from(authSessions).where(and(
+        eq(authSessions.userId, input.userId),
+        isNull(authSessions.revokedAt),
+        gt(authSessions.expiresAt, now),
+      )).for("update");
+    if (sessions.length === 0) return { releasedIncidentIds: [] as number[], revokedSessionIds: [] as number[] };
+    const sessionIds = sessions.map((session) => Number(session.id));
+    const openIncidents = await tx.select().from(incidents).where(and(
+      eq(incidents.operatorId, input.userId),
+      inArray(incidents.status, ["waiting", "attending", "observing", "dispatched", "maintenance"]),
+      or(isNull(incidents.pauseReason), eq(incidents.pauseReason, "")),
+    )).for("update").limit(500);
+    await tx.delete(incidentPanelLeases).where(inArray(incidentPanelLeases.authSessionId, sessionIds));
+    const releasedAt = now.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    const automaticNote = `[Liberação automática ${releasedAt}] O acesso anterior foi encerrado sem finalização (navegador fechado, computador desligado ou queda de energia). A ocorrência voltou para a fila e nenhum evento foi perdido.`;
+    for (const incident of openIncidents) {
+      const statusBefore = incident.status;
+      const statusAfter = ["waiting", "attending", "observing"].includes(statusBefore) ? "waiting" : statusBefore;
+      const previousNotes = incident.notes?.trim();
+      const combinedNotes = [previousNotes, automaticNote].filter(Boolean).join("\n");
+      const nextNotes = Buffer.byteLength(combinedNotes, "utf8") > 60000 ? combinedNotes.slice(-14000) : combinedNotes;
+      const changed = await tx.update(incidents).set({
+        status: statusAfter as typeof incident.status,
+        operatorId: null,
+        pauseReason: null,
+        claimedAt: statusAfter === "waiting" ? null : incident.claimedAt,
+        notes: nextNotes,
+        version: (incident.version || 0) + 1,
+      }).where(and(eq(incidents.id, incident.id), eq(incidents.version, incident.version || 0)));
+      if (Number(changed[0]?.affectedRows) !== 1) throw new Error(`A ocorrência #${incident.id} mudou durante a recuperação da sessão. Tente entrar novamente.`);
+      await tx.insert(incidentHistory).values({
+        incidentId: incident.id, parentIncidentId: incident.parentIncidentId,
+        operatorId: input.userId, operatorName: input.operatorName.slice(0, 255),
+        action: "auto_released", statusBefore, statusAfter, note: automaticNote,
+      });
+    }
+    for (const session of sessions) {
+      const [attendance] = await tx.select({ id: operatorAttendanceRecords.id, logoutAt: operatorAttendanceRecords.logoutAt })
+        .from(operatorAttendanceRecords).where(and(
+          eq(operatorAttendanceRecords.authSessionId, session.id),
+          eq(operatorAttendanceRecords.userId, input.userId),
+        )).limit(1);
+      if (attendance && !attendance.logoutAt) {
+        await tx.update(operatorAttendanceRecords).set({ logoutAt: now, logoutReason: "session_replaced" })
+          .where(and(eq(operatorAttendanceRecords.authSessionId, session.id), isNull(operatorAttendanceRecords.logoutAt)));
+      } else if (!attendance) {
+        await tx.insert(operatorAttendanceRecords).values({
+          authSessionId: Number(session.id), userId: input.userId, operatorName: input.operatorName.slice(0, 255),
+          role: user.role, loginMethod: user.loginMethod, loginAt: session.createdAt,
+          logoutAt: now, logoutReason: "session_replaced",
+        });
+      }
+      await tx.update(authSessions).set({ revokedAt: now })
+        .where(and(eq(authSessions.id, session.id), isNull(authSessions.revokedAt)));
+    }
+    return { releasedIncidentIds: openIncidents.map((incident) => Number(incident.id)), revokedSessionIds: sessionIds };
+  });
+}
+
 export async function getActiveAuthSessionByTokenHash(tokenHash: string, now = new Date()) {
   const db = await getDb();
   if (!db) return null;
