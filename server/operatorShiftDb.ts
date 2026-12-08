@@ -88,7 +88,7 @@ export async function getLoginScheduleDecision(input: { userId: number; authSess
   )).limit(1);
   if (!attendance) return { required: false, scheduleStatus: null, reason: null, attendanceId: null };
   return {
-    required: attendance.role === "operator" && attendance.scheduleStatus === "outside_window" && !attendance.outOfScheduleReason,
+    required: ["operator", "supervisor"].includes(attendance.role) && attendance.scheduleStatus === "outside_window" && !attendance.outOfScheduleReason,
     scheduleStatus: attendance.scheduleStatus || null,
     reason: attendance.outOfScheduleReason || null,
     attendanceId: Number(attendance.id),
@@ -112,7 +112,7 @@ export async function confirmLoginScheduleException(input: {
     const [attendance] = await tx.select().from(operatorAttendanceRecords).where(and(
       eq(operatorAttendanceRecords.authSessionId, input.authSessionId), eq(operatorAttendanceRecords.userId, input.userId),
     )).for("update").limit(1);
-    if (!attendance || attendance.role !== "operator" || attendance.scheduleStatus !== "outside_window") throw new Error("Esta sessão não possui uma decisão de escala pendente");
+    if (!attendance || !["operator", "supervisor"].includes(attendance.role) || attendance.scheduleStatus !== "outside_window") throw new Error("Esta sessão não possui uma autorização de acesso pendente");
     if (attendance.outOfScheduleReason) {
       if (attendance.outOfScheduleReason !== input.reason) throw new Error("O motivo desta sessão já foi registrado e não pode ser alterado");
       return { success: true, alreadyRecorded: true };

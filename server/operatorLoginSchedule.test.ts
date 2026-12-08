@@ -21,7 +21,7 @@ describe("auditoria do dia e horário no login", () => {
     expect(await getUserLoginScheduleStatus(db(true), 1, new Date("2026-11-07T15:00:00Z"), null)).toBe("outside_window");
   });
 
-  it("não acusa falta nem obriga motivo fictício quando não há escala vigente cadastrada", async () => {
-    expect(await getUserLoginScheduleStatus(db(false), 1, new Date("2026-11-07T15:00:00Z"), null)).toBeNull();
+  it("exige autorização quando o operador ou supervisor não está na base do turno", async () => {
+    expect(await getUserLoginScheduleStatus(db(false), 1, new Date("2026-11-07T15:00:00Z"), null)).toBe("outside_window");
   });
 });

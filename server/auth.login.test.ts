@@ -51,7 +51,7 @@ describe("auth.login", () => {
     expect(result).toMatchObject({ success: true, user: { id: 15, email: "operador@example.com" } });
     expect(cookieCalls).toHaveLength(1);
     expect(db.updateUserLastSignedIn).toHaveBeenCalledWith(15);
-    expect(db.replaceActiveAuthSession).toHaveBeenCalledWith(15, expect.any(String), expect.any(Date));
+    expect(db.replaceActiveAuthSession).toHaveBeenCalledWith(15, expect.any(String), expect.any(Date), expect.any(Date), { forceReplace: false });
   });
 
   it("devolve as ocorrências à fila e entra quando a sessão anterior ficou sem conexão", async () => {
@@ -67,6 +67,24 @@ describe("auth.login", () => {
     expect(result).toMatchObject({ success: true, user: { id: 15 } });
     expect(release).toHaveBeenCalledWith({ userId: 15, operatorName: "Operador" });
     expect(db.replaceActiveAuthSession).toHaveBeenCalled();
+  });
+
+  it("substitui imediatamente a sessão anterior do admin, mesmo com ocorrência aberta", async () => {
+    const password = "SenhaConfirmada123";
+    const { ctx } = loginContext();
+    await mockOperator(password);
+    vi.spyOn(db, "getUserByEmail").mockResolvedValue({
+      id: 1, openId: "admin", email: "admin@example.com", name: "Administrador", loginMethod: "local",
+      role: "admin", password: await bcrypt.hash(password, 4), createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(), avatarUrl: null,
+    } as any);
+    const list = vi.spyOn(db, "listActiveAuthSessionIds");
+    vi.spyOn(db, "replaceActiveAuthSession").mockResolvedValue({ sessionId: 125, revokedSessionIds: [99] });
+
+    const result = await appRouter.createCaller(ctx).auth.login({ email: "admin@example.com", password });
+
+    expect(result).toMatchObject({ success: true, user: { id: 1 } });
+    expect(list).not.toHaveBeenCalled();
+    expect(db.replaceActiveAuthSession).toHaveBeenCalledWith(1, expect.any(String), expect.any(Date), expect.any(Date), { forceReplace: true });
   });
 
   it("orienta a aguardar quando a sessão anterior ainda está conectada e tem ocorrências abertas", async () => {

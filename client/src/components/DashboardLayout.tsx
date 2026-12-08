@@ -248,7 +248,7 @@ function DashboardLayoutContent({
     return () => window.removeEventListener("policecentral:open-handoff-message", openHandoffMessage);
   }, [isOperational]);
 
-  const needsScheduleCheck = user?.role === "operator";
+  const needsScheduleCheck = user?.role === "operator" || user?.role === "supervisor";
   const scheduleDecision = trpc.operatorShift.loginScheduleDecision.useQuery(undefined, { enabled: needsScheduleCheck, retry: false, refetchOnWindowFocus: true });
   const scheduleConfirmed = !needsScheduleCheck || Boolean(scheduleDecision.data && !scheduleDecision.data.required && !scheduleDecision.isError);
   const logoutPreview = trpc.operatorShift.logoutPreview.useQuery(undefined, { enabled: logoutDialogOpen && isOperational && scheduleConfirmed, retry: false });

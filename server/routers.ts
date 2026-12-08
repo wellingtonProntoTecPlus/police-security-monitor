@@ -357,7 +357,8 @@ export const appRouter = router({
       // Se o navegador foi fechado, o computador desligou ou faltou energia, a sessão
       // anterior fica válida no banco mas sem socket conectado. Nesse caso o acesso é
       // recuperado automaticamente e as ocorrências abertas voltam para a fila com registro.
-      if (["admin", "supervisor", "operator"].includes(user.role)) {
+      const forceReplace = user.role === "admin" || user.role === "partner";
+      if (user.role === "operator" || user.role === "supervisor") {
         const activeSessionIds = await db.listActiveAuthSessionIds(user.id);
         const previousStillConnected = activeSessionIds.some((sessionId) => isOperatorSessionSocketConnected(sessionId));
         if (activeSessionIds.length > 0 && !previousStillConnected) {
@@ -382,6 +383,8 @@ export const appRouter = router({
           user.id,
           hashAuthSessionToken(sessionToken),
           new Date(Date.now() + AUTH_SESSION_LIFETIME_MS),
+          new Date(),
+          { forceReplace },
         );
       } catch (error) {
         if (error instanceof Error && error.message.includes("ocorrências pendentes")) {
@@ -2111,7 +2114,7 @@ export const appRouter = router({
       return operatorShiftDb.getLoginScheduleDecision({ userId: ctx.user.id, authSessionId: ctx.authSessionId });
     }),
     confirmLoginScheduleException: protectedProcedure.input(z.object({ reason: z.enum(["scale_swap", "double_shift", "vacation_coverage"]) })).mutation(async ({ input, ctx }) => {
-      if (ctx.user.role !== "operator") throw new TRPCError({ code: "FORBIDDEN", message: "Somente operadores precisam informar esta justificativa" });
+      if (!["operator", "supervisor"].includes(ctx.user.role)) throw new TRPCError({ code: "FORBIDDEN", message: "Somente operador ou supervisor precisa registrar esta autorização" });
       if (!ctx.authSessionId) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sessão operacional não identificada" });
       return operatorShiftDb.confirmLoginScheduleException({ userId: ctx.user.id, authSessionId: ctx.authSessionId, reason: input.reason });
     }),

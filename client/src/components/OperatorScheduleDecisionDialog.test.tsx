@@ -13,7 +13,7 @@ describe("modal obrigatório de escala do operador", () => {
     render(<OperatorScheduleDecisionDialog open operatorName="Amanda dos Santos" onRetry={vi.fn()} onChoose={onChoose} />);
 
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByText("Amanda dos Santos, hoje não é o seu dia de trabalho.")).toBeTruthy();
+    expect(screen.getByText("Amanda dos Santos, você não está na base/escala deste turno.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /fechar|close/i })).toBeNull();
     await user.click(screen.getByRole("button", { name: "EU TROQUEI MINHA ESCALA" }));
     expect(onChoose).toHaveBeenCalledWith("scale_swap");

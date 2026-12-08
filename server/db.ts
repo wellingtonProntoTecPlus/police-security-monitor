@@ -175,7 +175,13 @@ export async function getUserById(id: number) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function replaceActiveAuthSession(userId: number, tokenHash: string, expiresAt: Date, now = new Date()) {
+export async function replaceActiveAuthSession(
+  userId: number,
+  tokenHash: string,
+  expiresAt: Date,
+  now = new Date(),
+  options: { forceReplace?: boolean } = {},
+) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível para iniciar sessão");
   return db.transaction(async (tx) => {
@@ -187,7 +193,7 @@ export async function replaceActiveAuthSession(userId: number, tokenHash: string
       eq(authSessions.userId, userId),
       isNull(authSessions.revokedAt),
     ));
-    if (previous.some((row) => new Date(row.expiresAt) > now) && OPERATIONAL_ROLES.includes(user.role as any)) {
+    if (!options.forceReplace && previous.some((row) => new Date(row.expiresAt) > now) && OPERATIONAL_ROLES.includes(user.role as any)) {
       const pending = await tx.select({ id: incidents.id }).from(incidents).where(and(
         eq(incidents.operatorId, userId), inArray(incidents.status, ["waiting", "attending", "observing", "dispatched", "maintenance"]),
         or(isNull(incidents.pauseReason), eq(incidents.pauseReason, "")),
@@ -199,6 +205,9 @@ export async function replaceActiveAuthSession(userId: number, tokenHash: string
       if (pending.length || activePanels.length) throw new Error("Você tem ocorrências pendentes na sessão anterior. Volte à tela onde está conectado, finalize-as ou faça a passagem para o próximo operador antes de entrar neste computador.");
     }
     if (previous.length) {
+      if (options.forceReplace) {
+        await tx.delete(incidentPanelLeases).where(inArray(incidentPanelLeases.authSessionId, previous.map((row) => Number(row.id))));
+      }
       await tx.update(authSessions).set({ revokedAt: now }).where(and(
         eq(authSessions.userId, userId),
         isNull(authSessions.revokedAt),
@@ -230,7 +239,7 @@ export async function replaceActiveAuthSession(userId: number, tokenHash: string
         role: user.role, loginMethod: user.loginMethod, loginAt: now,
         shiftCode: shiftWindow?.shiftCode || null, workDate: shiftWindow?.workDate || null,
         scheduledStartAt: shiftWindow?.startAt || null, scheduledEndAt: shiftWindow?.endAt || null,
-        scheduleStatus: user.role === "operator" ? await getUserLoginScheduleStatus(tx, userId, now, shiftWindow) : null,
+        scheduleStatus: ["operator", "supervisor"].includes(user.role) ? await getUserLoginScheduleStatus(tx, userId, now, shiftWindow) : null,
       });
     }
     return { sessionId, revokedSessionIds: previous.map(row => Number(row.id)) };
