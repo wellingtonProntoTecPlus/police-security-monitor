@@ -1706,6 +1706,31 @@
   font-size: 9.5px;
 }
 
+.pc-occurrence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--pc-border-2);
+  border-radius: 10px;
+  background: var(--pc-surface);
+}
+
+.pc-occurrence-actions-label {
+  margin-right: auto;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--pc-text-3);
+}
+
+.pc-occurrence-actions .pc-btn {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
 .pc-guide {
   margin-top: 10px;
   border: 1px solid var(--pc-border);

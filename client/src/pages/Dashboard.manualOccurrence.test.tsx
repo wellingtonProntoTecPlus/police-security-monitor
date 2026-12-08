@@ -442,14 +442,13 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(auditMutation.mutateAsync).not.toHaveBeenCalled();
   });
 
-  it("abre eventos recentes da ocorrência em consulta somente leitura vinculada ao incidentId", async () => {
+  it("abre o histórico de eventos da ocorrência na aba própria", async () => {
     const user = userEvent.setup();
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
-    await user.click(screen.getByRole("button", { name: "Consultar últimos eventos do cliente" }));
-    expect(screen.getByRole("heading", { name: "Últimos eventos do cliente" })).toBeTruthy();
-    expect(screen.getByText("Origem desta ocorrência")).toBeTruthy();
-    expect(queryRecentClientEvents).toHaveBeenCalledWith({ incidentId: 91 });
+    await user.click(screen.getByRole("tab", { name: /Histórico de Eventos/ }));
+    expect(screen.getByTestId("history-tab")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Histórico de Eventos" })).toBeTruthy();
   });
 
   it("ao fechar o tratamento pede motivo e ACK da pausa, sem finalizar nem perder a auditoria", async () => {

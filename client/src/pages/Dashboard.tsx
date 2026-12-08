@@ -2698,6 +2698,24 @@ export default function Dashboard() {
             </header>
           </div>
 
+          {/* Outras ações da ocorrência — fora das abas, sempre no contexto do atendimento */}
+          <div className="pc-occurrence-actions" data-testid="occurrence-actions">
+            <span className="pc-occurrence-actions-label">Outras ações</span>
+            {selectedSystem?.id && (
+              <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => setQuickScheduleSystem({ id: selectedSystem.id, account: selectedEvent.account, clientName: selectedClient?.fantasyName || selectedClient?.name || selectedEvent.clientName, brand: selectedSystem.brand, model: selectedSystem.model })}>
+                <CalendarClock className="h-4 w-4" /> Consultar agenda
+              </button>
+            )}
+            {!selectedSystemInMaintenance && (
+              <button type="button" className="pc-btn pc-btn-secondary" onClick={openMaintenance} disabled={!canOperateSelected}>
+                <Wrench className="h-4 w-4" /> Manutenção
+              </button>
+            )}
+            <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected || recordAuditActionMut.isPending} onClick={async () => { if (await recordAuditAction({ action: "police_action_registered" })) toast.info("Acionamento manual da Polícia registrado; o sistema não realiza ligação."); }}>
+              <Shield className="h-4 w-4" /> Polícia
+            </button>
+          </div>
+
           {/* Ações críticas */}
           <div className="mt-4 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
             <OccurrenceActionButton
@@ -2991,35 +3009,13 @@ export default function Dashboard() {
 
                 {detailTab === "panel" && (
                   <div className="flex flex-col gap-3" data-testid="panel-tab">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {assumeAvailable && (
+                    {assumeAvailable && (
+                      <div className="flex flex-wrap items-center gap-2">
                         <button type="button" className="pc-btn pc-btn-primary" disabled={openPending} onClick={() => void assumeSelectedObservation()}>
                           <Users className="h-4 w-4" /> {openPending ? "Assumindo..." : "Atender"} <kbd aria-hidden="true">F2</kbd>
                         </button>
-                      )}
-                      <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }}>
-                        <CarFront className="h-4 w-4" /> Tático <kbd aria-hidden="true">F4</kbd>
-                      </button>
-                      <button type="button" className="pc-btn pc-btn-secondary" onClick={() => window.open(selectedSystem?.id ? `/alarm-systems?system=${selectedSystem.id}` : "/alarm-systems", "_blank", "noopener,noreferrer")}>
-                        <ExternalLink className="h-4 w-4" /> Ir para o sistema
-                      </button>
-                      {selectedSystem?.id && (
-                        <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => setQuickScheduleSystem({ id: selectedSystem.id, account: selectedEvent.account, clientName: selectedClient?.fantasyName || selectedClient?.name || selectedEvent.clientName, brand: selectedSystem.brand, model: selectedSystem.model })}>
-                          <CalendarClock className="h-4 w-4" /> Consultar agenda
-                        </button>
-                      )}
-                      {!selectedSystemInMaintenance && (
-                        <button type="button" className="pc-btn pc-btn-secondary" onClick={openMaintenance} disabled={!canOperateSelected}>
-                          <Wrench className="h-4 w-4" /> Manutenção
-                        </button>
-                      )}
-                      <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected || recordAuditActionMut.isPending} onClick={async () => { if (await recordAuditAction({ action: "police_action_registered" })) toast.info("Acionamento manual da Polícia registrado; o sistema não realiza ligação."); }}>
-                        <Shield className="h-4 w-4" /> Polícia
-                      </button>
-                      <button type="button" className="pc-btn pc-btn-secondary" onClick={() => setTreatmentPanel("events")}>
-                        <History className="h-4 w-4" /> Consultar últimos eventos do cliente
-                      </button>
-                    </div>
+                      </div>
+                    )}
 
                     {selectedEvent.queueStatus === "tactical" && (
                       <div className={`rounded-[12px] border-2 px-4 py-3 ${occurrenceDark ? "border-sky-400/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
@@ -3385,15 +3381,15 @@ export default function Dashboard() {
                       <OccurrenceEmptyState dark={occurrenceDark} icon={<CarFront className="h-5 w-5" />} title="Nenhum patrulheiro cadastrado" description="O cadastro de Tático Móvel é feito na tela da empresa parceira. Sem esse cadastro, não há equipe para acionar." action={<button type="button" className="pc-btn pc-btn-primary" onClick={() => window.open("/partners", "_blank", "noopener,noreferrer")}><ExternalLink className="h-3.5 w-3.5" /> Abrir cadastro da parceira</button>} />
                     ) : (
                       <div className={`overflow-auto rounded-[12px] border-2 ${occurrenceDark ? "border-sky-500/40" : "border-sky-200"}`}>
-                        <table className="w-full min-w-[900px] border-collapse text-left">
+                        <table className="w-full min-w-[960px] border-collapse text-left">
                           <thead>
                             <tr className={occurrenceDark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
-                              <th className="w-[22%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Nome</th>
-                              <th className="w-[24%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Contato <span className="font-semibold">(Telefone/WhatsApp)</span></th>
-                              <th className="w-[22%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Modelo do Veículo</th>
-                              <th className="w-[14%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Placa</th>
-                              <th className="w-[10%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Status</th>
-                              <th className="px-4 py-3" />
+                              <th className="w-[18%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Nome</th>
+                              <th className="w-[22%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Contato <span className="font-semibold">(Telefone/WhatsApp)</span></th>
+                              <th className="w-[18%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Modelo do Veículo</th>
+                              <th className="w-[11%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Placa</th>
+                              <th className="w-[9%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Status</th>
+                              <th className="w-[22%] whitespace-nowrap px-4 py-3 text-right text-[16px] font-extrabold">Ações</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -3409,7 +3405,18 @@ export default function Dashboard() {
                                 <td className={`whitespace-nowrap border-b px-4 py-3 text-[17px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-100 text-[#0b2a5b]"}`}>{mobile.plate || "—"}</td>
                                 <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}><span className={`inline-flex items-center rounded-full px-3 py-1 text-[14px] font-bold ${mobile.isActive === false ? (occurrenceDark ? "bg-slate-600 text-white" : "bg-slate-200 text-slate-700") : (occurrenceDark ? "bg-emerald-600 text-white" : "bg-emerald-200 text-emerald-900")}`}>{mobile.isActive === false ? "Inativo" : "Ativo"}</span></td>
                                 <td className={`whitespace-nowrap border-b px-4 py-3 text-right ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
-                                  <button type="button" onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }} disabled={!canOperateSelected} className={`inline-flex items-center gap-2 rounded-[8px] px-3 py-2 text-[14px] font-extrabold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border border-sky-300 bg-gradient-to-b from-sky-500 to-blue-600 shadow-[0_0_12px_rgba(56,189,248,0.45)] hover:from-sky-400" : "bg-[#0b5c9e] hover:bg-[#0a4f88]"}`}><CarFront className="h-4 w-4" /> Acionar Tático</button>
+                                  <div className="flex flex-col items-end gap-1.5">
+                                    <button type="button" onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }} disabled={!canOperateSelected} className={`inline-flex items-center gap-2 rounded-[8px] px-3 py-2 text-[14px] font-extrabold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border border-sky-300 bg-gradient-to-b from-sky-500 to-blue-600 shadow-[0_0_12px_rgba(56,189,248,0.45)] hover:from-sky-400" : "bg-[#0b5c9e] hover:bg-[#0a4f88]"}`}><CarFront className="h-4 w-4" /> Acionar Tático</button>
+                                    <button
+                                      type="button"
+                                      title="Localização em tempo real — em breve"
+                                      aria-label={`Ver localização de ${mobile.name}`}
+                                      onClick={() => toast.info(`Localização de ${mobile.name}: a visualização em tempo real será implantada na etapa de rastreamento.`)}
+                                      className={`inline-flex items-center gap-2 rounded-[8px] border-2 px-3 py-1.5 text-[13px] font-extrabold transition ${occurrenceDark ? "border-sky-400/60 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20" : "border-sky-300 bg-white text-[#0b3d91] hover:bg-sky-50"}`}
+                                    >
+                                      <MapPin className="h-4 w-4" /> Localização
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             ))}
@@ -3882,8 +3889,8 @@ export default function Dashboard() {
             <button
               type="button"
               className="pc-admin-trigger"
-              onClick={() => setLocation("/admin")}
-              title="Abrir a área administrativa: menu e cadastros"
+              onClick={() => window.open("/admin", "_blank", "noopener,noreferrer")}
+              title="Abrir a área administrativa em outra janela: menu e cadastros"
               aria-label="Abrir a área administrativa"
             >
               <Settings className="h-4 w-4" />
