@@ -15,6 +15,7 @@ import {
   Flag,
   HelpCircle,
   History,
+  Home,
   Layers,
   LayoutGrid,
   ListChecks,
@@ -145,7 +146,7 @@ export default function OccurrenceMockup() {
   const [historyPage, setHistoryPage] = useState(1);
   const [occurrencePage, setOccurrencePage] = useState(1);
   const activeTab = tab ?? "cameras";
-  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures";
+  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address";
 
   return (
     <div className={`relative flex h-screen flex-col overflow-hidden ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
@@ -271,7 +272,7 @@ export default function OccurrenceMockup() {
         {tab === "procedures" && <ProceduresTab dark={dark} />}
         {tab === "contacts" && <ContactsTab dark={dark} />}
         {tab === "users" && <UsersTab dark={dark} complete={complete} />}
-        {tab === "address" && <AddressTab dark={dark} complete={complete} />}
+        {tab === "address" && <AddressTab dark={dark} />}
         {tab === "patrol" && <PatrolTab dark={dark} complete={complete} />}
         {tab === "history" && <HistoryTab dark={dark} page={historyPage} onPageChange={setHistoryPage} />}
         {tab === "occurrences" && <OccurrencesTab dark={dark} page={occurrencePage} onPageChange={setOccurrencePage} />}
@@ -710,32 +711,74 @@ function UsersTab({ dark, complete }: { dark: boolean; complete: boolean }) {
   );
 }
 
-function AddressTab({ dark, complete }: { dark: boolean; complete: boolean }) {
+function AddressTab({ dark }: { dark: boolean }) {
+  const [observation, setObservation] = useState("NÃO MORA NINGUEM LÁ - ESPAÇO USADO PARA DESCANSO");
+  const [complement, setComplement] = useState("");
+
   return (
-    <Section dark={dark} title="Endereço" description={complete ? "Localização usada para orientar o atendimento." : "Endereço não cadastrado para esta central."}>
-      {complete ? (
-        <div className="grid gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-          <div>
-            <p className={`text-[15px] font-bold ${dark ? "text-white" : "text-slate-900"}`}>Rua das Acácias, 245 — Corredor Kids</p>
-            <p className={`mt-1 text-[13px] ${dark ? "text-slate-300" : "text-slate-600"}`}>Jardim Industrial · São Paulo/SP · CEP 04567-120</p>
-            <p className={`mt-2 text-[13px] ${dark ? "text-slate-300" : "text-slate-600"}`}>Ponto de referência: ao lado do centro de eventos.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-3 py-2 text-[13px] font-bold text-white hover:bg-sky-700"><Navigation className="h-4 w-4" /> Abrir no mapa</button>
-              <button type="button" className={`inline-flex items-center gap-1 rounded-md border px-3 py-2 text-[13px] font-bold ${dark ? "border-sky-400/30 text-slate-200" : "border-sky-200 bg-white text-slate-700"}`}><Phone className="h-4 w-4" /> Ligar para o responsável</button>
-            </div>
+    <div className="flex h-full min-h-0 flex-col gap-4" data-testid="address-tab">
+      <PanelHeading dark={dark} icon={<MapPin className="h-8 w-8" />} title="Informações do Local" />
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className={`relative rounded-[16px] border-2 px-5 pb-5 pt-[76px] shadow-sm sm:px-6 sm:pb-6 ${dark ? "border-sky-500/50 bg-[#061a33]/80" : "border-sky-300 bg-white/85"}`}>
+          <button
+            type="button"
+            onClick={() => toast.info("No mockup, a aba Endereço mostra o endereço cadastrado do cliente.")}
+            className={`absolute left-4 top-[-2px] flex h-[64px] items-center gap-3 rounded-t-[12px] border-2 border-b-0 px-6 text-[22px] font-extrabold shadow-sm transition sm:left-5 ${dark ? "border-sky-400 bg-[#07253f] text-white shadow-[0_0_18px_rgba(56,189,248,0.35)] hover:bg-[#0a3355]" : "border-[#0b5c9e] bg-gradient-to-b from-sky-600 to-blue-700 text-white hover:from-sky-500 hover:to-blue-600"}`}
+          >
+            <Home className="h-7 w-7" /> Endereço
+          </button>
+
+          <button
+            type="button"
+            aria-label="Endereço do cliente: Rua das Acácias, 245, Jardim Industrial, São Paulo"
+            onClick={() => toast.info("No mockup, este botão abre o endereço do cliente no mapa.")}
+            className={`flex w-full flex-wrap items-center gap-4 rounded-[12px] border-2 px-4 py-3.5 text-left transition sm:flex-nowrap sm:px-5 ${dark ? "border-sky-400/50 bg-[#0a2b4a] hover:border-sky-400 hover:bg-[#0d3559]" : "border-sky-300 bg-gradient-to-r from-[#e8f2fc] to-[#f6faff] hover:border-sky-400"}`}
+          >
+            <span className={`grid h-14 w-14 shrink-0 place-items-center rounded-[12px] ${dark ? "bg-sky-500/20 text-sky-300" : "bg-[#0b3d91] text-white"}`}>
+              <Home className="h-7 w-7" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={`block text-[13px] font-bold uppercase tracking-[0.14em] ${dark ? "text-sky-300" : "text-[#0b3d91]/75"}`}>Endereço do cliente</span>
+              <span className={`block truncate text-[21px] font-extrabold leading-tight ${dark ? "text-white" : "text-[#0b2a5b]"}`}>Rua das Acácias, 245 — Corredor Kids</span>
+              <span className={`block truncate text-[15px] ${dark ? "text-slate-300" : "text-slate-600"}`}>Jardim Industrial · São Paulo/SP · CEP 04567-120</span>
+            </span>
+            <span className={`inline-flex shrink-0 items-center gap-2 rounded-[8px] px-2 py-1 text-[16px] font-extrabold ${dark ? "text-sky-300" : "text-[#0b3d91]"}`}>
+              <Navigation className="h-5 w-5" /> Abrir no mapa
+            </span>
+          </button>
+
+          <div className="mt-5">
+            <p className={`flex items-center gap-3 text-[21px] font-extrabold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[8px] border-2 ${dark ? "border-sky-400/50 bg-[#0a2b4a] text-sky-300" : "border-sky-300 bg-white text-[#0b3d91]"}`}>
+                <MessageSquare className="h-5 w-5" />
+              </span>
+              Observação
+            </p>
+            <textarea
+              value={observation}
+              onChange={(event) => setObservation(event.target.value)}
+              aria-label="Observação do local"
+              className={`mt-2.5 h-28 w-full resize-y rounded-[10px] border-2 px-4 py-3 text-[18px] leading-relaxed outline-none transition sm:h-32 ${dark ? "border-sky-400/60 bg-[#071e38] text-white focus:border-sky-300" : "border-sky-300 bg-gradient-to-b from-[#eef6fe] to-white text-[#0b2a5b] focus:border-sky-500"}`}
+            />
           </div>
-          <div className={`relative min-h-40 overflow-hidden rounded-[10px] border ${dark ? "border-sky-400/20 bg-sky-950/40" : "border-sky-200 bg-sky-50"}`}>
-            <div className="absolute inset-0 opacity-40 [background-image:linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] [background-size:24px_24px]" />
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-              <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-red-600 text-white shadow-lg"><MapPin className="h-5 w-5" /></div>
-              <p className={`mt-2 rounded px-2 py-1 text-[13px] font-bold shadow-sm ${dark ? "bg-[#061a33] text-white" : "bg-white text-slate-900"}`}>Antiga Gallotti</p>
-            </div>
+
+          <div className="mt-4">
+            <p className={`flex items-center gap-3 text-[21px] font-extrabold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[8px] border-2 ${dark ? "border-sky-400/50 bg-[#0a2b4a] text-sky-300" : "border-sky-300 bg-white text-[#0b3d91]"}`}>
+                <Layers className="h-5 w-5" />
+              </span>
+              Complemento
+            </p>
+            <textarea
+              value={complement}
+              onChange={(event) => setComplement(event.target.value)}
+              aria-label="Complemento do local"
+              className={`mt-2.5 h-24 w-full resize-y rounded-[10px] border-2 px-4 py-3 text-[18px] leading-relaxed outline-none transition sm:h-28 ${dark ? "border-sky-400/60 bg-[#071e38] text-white focus:border-sky-300" : "border-sky-300 bg-gradient-to-b from-[#eef6fe] to-white text-[#0b2a5b] focus:border-sky-500"}`}
+            />
           </div>
         </div>
-      ) : (
-        <EmptyState dark={dark} icon={<MapPin className="h-5 w-5" />} title="Endereço não cadastrado" description="Sem o endereço, o patrulheiro não consegue chegar ao local. Cadastre a localização e o ponto de referência do cliente." />
-      )}
-    </Section>
+      </div>
+    </div>
   );
 }
 
