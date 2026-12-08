@@ -3,7 +3,7 @@ import {
   AlertTriangle,
   CalendarDays,
   Camera,
-  CarFront,
+  Car,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -25,7 +25,6 @@ import {
   MoveDiagonal,
   Navigation,
   Pencil,
-  Phone,
   Plus,
   Radio,
   RefreshCw,
@@ -111,6 +110,20 @@ const users = [
   { number: "04", name: "Segurança — turno noturno", phone: "(11) 97777-0210", active: false },
 ];
 
+const patrolRows = {
+  light: [
+    { name: "Carlos Mendes", phone: "(34) 99912-3456", vehicle: "Renault Duster", type: "Carro", plate: "QXZ-8A21", color: "Branca" },
+    { name: "Ricardo Almeida", phone: "(34) 98877-1122", vehicle: "Honda CG 160", type: "Moto", plate: "RFT-5D34", color: "Preta" },
+    { name: "Marcos Silva", phone: "(34) 99766-7788", vehicle: "Fiat Strada", type: "Carro", plate: "SHB-2C98", color: "Prata" },
+    { name: "Paulo Ferreira", phone: "(34) 99120-5643", vehicle: "Yamaha Fazer 250", type: "Moto", plate: "GHT-9E76", color: "Azul" },
+  ],
+  dark: [
+    { name: "Carlos Mendes", phone: "(34) 99912-3456", vehicle: "Renault Duster", type: "Carro", plate: "QXZ-8A21", color: "Branca" },
+    { name: "Ricardo Almeida", phone: "(34) 98877-1122", vehicle: "Honda CG 160", type: "Moto", plate: "RFT-5D34", color: "Preta" },
+    { name: "Marcos Silva", phone: "(34) 99766-7788", vehicle: "Fiat Strada", type: "Carro", plate: "SHB-2C98", color: "Prata" },
+  ],
+};
+
 const eventHistory = [
   { time: "07/12 23:59", event: "E130 · Alarme de furto", place: "005 · Corredor Kids", status: "Recebido" },
   { time: "07/12 23:58", event: "E147 · Falha de supervisão", place: "005 · Corredor Kids", status: "Recebido" },
@@ -146,7 +159,7 @@ export default function OccurrenceMockup() {
   const [historyPage, setHistoryPage] = useState(1);
   const [occurrencePage, setOccurrencePage] = useState(1);
   const activeTab = tab ?? "cameras";
-  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address";
+  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address" || activeTab === "patrol";
 
   return (
     <div className={`relative flex h-screen flex-col overflow-hidden ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
@@ -273,7 +286,7 @@ export default function OccurrenceMockup() {
         {tab === "contacts" && <ContactsTab dark={dark} />}
         {tab === "users" && <UsersTab dark={dark} complete={complete} />}
         {tab === "address" && <AddressTab dark={dark} />}
-        {tab === "patrol" && <PatrolTab dark={dark} complete={complete} />}
+        {tab === "patrol" && <PatrolTab dark={dark} />}
         {tab === "history" && <HistoryTab dark={dark} page={historyPage} onPageChange={setHistoryPage} />}
         {tab === "occurrences" && <OccurrencesTab dark={dark} page={occurrencePage} onPageChange={setOccurrencePage} />}
       </main>
@@ -782,38 +795,102 @@ function AddressTab({ dark }: { dark: boolean }) {
   );
 }
 
-function PatrolTab({ dark, complete }: { dark: boolean; complete: boolean }) {
+function PatrolCarIcon({ className }: { className?: string }) {
   return (
-    <Section dark={dark} title="Patrulheiro / Tático" description={complete ? "Apoio enviado ao local." : "Nenhum patrulheiro acionado para esta ocorrência."}>
-      {complete ? (
-        <div className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className={`grid h-11 w-11 place-items-center rounded-full text-[14px] font-extrabold ${dark ? "bg-amber-500/15 text-amber-300" : "bg-amber-100 text-amber-800"}`}>CM</div>
-            <div className="min-w-0 flex-1">
-              <p className={`text-[15px] font-bold ${dark ? "text-white" : "text-slate-900"}`}>Carlos Mendes</p>
-              <p className={`text-[13px] ${dark ? "text-slate-300" : "text-slate-600"}`}>VTR 07 · Equipe Tática Norte · (11) 98888-0707</p>
-            </div>
-            <button type="button" className={`inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-[13px] font-bold ${dark ? "border-sky-400/30 text-slate-200" : "border-sky-200 bg-white text-slate-700"}`}><Phone className="h-3.5 w-3.5" /> Contatar</button>
-            <Badge dark={dark} tone="amber">Em deslocamento</Badge>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <Info dark={dark} label="Chegada prevista" value="8 min" />
-            <Info dark={dark} label="Prioridade" value="Alta" tone="amber" />
-            <Info dark={dark} label="Acionado às" value="21:34" />
-          </div>
-        </div>
-      ) : (
-        <EmptyState dark={dark} icon={<CarFront className="h-5 w-5" />} title="Nenhum patrulheiro acionado" description="Se houver necessidade de apoio, acione o tático e registre a solicitação no atendimento." />
-      )}
-    </Section>
+    <span className={`relative inline-flex ${className ?? ""}`}>
+      <Car className="h-full w-full" />
+      <span className="absolute top-[2px] left-1/2 h-[3px] w-[42%] -translate-x-1/2 rounded-full bg-current" />
+    </span>
   );
 }
 
-function Info({ dark, label, value, tone }: { dark: boolean; label: string; value: string; tone?: "amber" }) {
+function MotorcycleIcon({ className }: { className?: string }) {
   return (
-    <div className={`rounded-md p-2.5 ${dark ? "bg-sky-500/10" : "bg-sky-50"}`}>
-      <p className={`text-[12px] font-bold uppercase tracking-wide ${dark ? "text-slate-400" : "text-slate-600"}`}>{label}</p>
-      <p className={`mt-0.5 text-[14px] font-extrabold ${tone === "amber" ? "text-amber-600 dark:text-amber-300" : dark ? "text-white" : "text-slate-900"}`}>{value}</p>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <circle cx="5" cy="17" r="3" />
+      <circle cx="19" cy="17" r="3" />
+      <path d="M5 17h3.5l3-5.5H15l4 5.5" />
+      <path d="M11.5 11.5 9.5 8H12" />
+      <path d="M15 11.5h3.5" />
+      <path d="M14 8h2.5l1.5 3.5" />
+    </svg>
+  );
+}
+
+function PatrolTab({ dark }: { dark: boolean }) {
+  const [query, setQuery] = useState("");
+  const rows = (dark ? patrolRows.dark : patrolRows.light).filter((row) => row.name.toLowerCase().includes(query.toLowerCase()));
+  const cellBorder = dark ? "border-sky-500/20" : "border-sky-100";
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4" data-testid="patrol-tab">
+      <div className="flex shrink-0 items-center gap-3">
+        <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[10px] ${dark ? "border-2 border-sky-400/70 bg-[#0a2b4a] text-sky-200 shadow-[0_0_16px_rgba(56,189,248,0.35)]" : "bg-[#0b5c9e] text-white shadow-sm"}`}>
+          <PatrolCarIcon className="h-7 w-7" />
+        </span>
+        <h2 className={`shrink-0 text-[28px] font-extrabold leading-none sm:text-[32px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>Patrulheiro</h2>
+        <span className={`h-[3px] flex-1 rounded-full ${dark ? "bg-gradient-to-r from-sky-500 via-sky-500/60 to-sky-400/10" : "bg-gradient-to-r from-sky-500 via-sky-400/60 to-sky-200/30"}`} />
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-4">
+        <div className="relative w-full max-w-[560px] flex-1">
+          <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar patrulheiro..." aria-label="Pesquisar patrulheiro" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${dark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-sky-300 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-sky-500"}`} />
+        </div>
+        <button type="button" onClick={() => toast.info("No mockup, este botão abre o cadastro de patrulheiro.")} className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[17px] font-extrabold shadow-sm transition ${dark ? "border-sky-400 bg-sky-600/20 text-white hover:bg-sky-600/30" : "border-sky-600 bg-sky-600 text-white hover:bg-sky-700"}`}>
+          <Plus className="h-6 w-6" /> Cadastrar Patrulheiro
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1">
+        <div className={`max-h-full overflow-auto rounded-[12px] border-2 ${dark ? "border-sky-500/40" : "border-sky-200"}`}>
+          <table className="w-full min-w-[1080px] border-collapse text-left">
+            <thead>
+              <tr className={dark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
+                <th className="w-[17%] whitespace-nowrap px-4 py-3.5 text-[16px] font-extrabold">Nome</th>
+                <th className="w-[20%] whitespace-nowrap px-4 py-3.5 text-[16px] font-extrabold">Contato <span className="font-semibold">(Telefone/WhatsApp)</span></th>
+                <th className="w-[19%] whitespace-nowrap px-4 py-3.5 text-[16px] font-extrabold">Modelo do Veículo</th>
+                <th className="w-[11%] whitespace-nowrap px-4 py-3.5 text-[16px] font-extrabold">Tipo</th>
+                <th className="w-[10%] whitespace-nowrap px-4 py-3.5 text-[16px] font-extrabold">Placa</th>
+                <th className="w-[7%] whitespace-nowrap px-4 py-3.5 text-[16px] font-extrabold">Cor</th>
+                <th className="px-4 py-3.5" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={row.name} className={dark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : "bg-white"}>
+                  <td className={`whitespace-nowrap border-b px-4 py-3.5 ${cellBorder}`}>
+                    <div className="flex items-center gap-2.5">
+                      <UserRound className={`h-5 w-5 shrink-0 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`} fill="currentColor" />
+                      <strong className={`text-[18px] font-semibold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{row.name}</strong>
+                    </div>
+                  </td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3.5 ${cellBorder}`}>
+                    <div className="flex items-center gap-2">
+                      <WhatsAppIcon className="h-6 w-6 shrink-0 text-emerald-500" />
+                      <span className={`text-[18px] ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{row.phone}</span>
+                    </div>
+                  </td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3.5 text-[18px] ${cellBorder} ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{row.vehicle}</td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3.5 ${cellBorder}`}>
+                    <span className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-[15px] font-bold ${dark ? "border-sky-400/70 bg-sky-500/10 text-sky-200" : "border-sky-300 bg-sky-50 text-[#0b3d91]"}`}>
+                      {row.type === "Carro" ? <Car className="h-4 w-4" /> : <MotorcycleIcon className="h-4 w-4" />}
+                      {row.type}
+                    </span>
+                  </td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3.5 text-[18px] ${cellBorder} ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{row.plate}</td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3.5 text-[18px] ${cellBorder} ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{row.color}</td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3.5 text-right ${cellBorder}`}>
+                    <button type="button" onClick={() => toast.info(`No mockup, este botão mostra a localização de ${row.name}.`)} className={`inline-flex items-center gap-2 rounded-[8px] px-3.5 py-2.5 text-[15px] font-extrabold text-white transition ${dark ? "border border-sky-300 bg-gradient-to-b from-sky-500 to-blue-600 shadow-[0_0_12px_rgba(56,189,248,0.45)] hover:from-sky-400" : "bg-[#0b5c9e] hover:bg-[#0a4f88]"}`}>
+                      <MapPin className="h-4 w-4" /> Localização
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
