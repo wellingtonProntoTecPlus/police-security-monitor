@@ -6,12 +6,13 @@ const dashboardSource = readFileSync(resolve(process.cwd(), "client/src/pages/Da
 const zoneConfigurationSource = readFileSync(resolve(process.cwd(), "client/src/components/CompatecZoneConfigurationPanel.tsx"), "utf8");
 
 describe("Desarme Compatec no atendimento", () => {
-  it("mostra um botão direto para toda central Compatec ativa e cadastrada", () => {
+  it("usa o ícone do painel como comando único para toda central Compatec ativa e cadastrada", () => {
     expect(dashboardSource).toContain("selectedCompatecDisarmEnabled");
     expect(dashboardSource).toContain('selectedSystem?.brand === "COMPATEC" && selectedSystem.isActive !== false');
-    expect(dashboardSource).toContain('selectedCompatecAction === "arm"');
-    expect(dashboardSource).toContain('selectedCompatecAction === "disarm"');
-    expect(dashboardSource).toContain('aria-label="Desarme físico da central Compatec"');
+    expect(dashboardSource).toContain("const quickRemoteAction: \"arm\" | \"disarm\" | undefined = selectedCompatecAction");
+    expect(dashboardSource).toContain('aria-label={armToggleAction === "disarm" ? "Desarmar central pelo ícone do painel"');
+    expect(dashboardSource).toContain('"Armar central pelo ícone do painel"');
+    expect(dashboardSource).not.toContain('aria-label="Desarme físico da central Compatec"');
     expect(dashboardSource).toContain('"DESARMAR"');
     expect(dashboardSource).toContain('"ARMAR"');
   });

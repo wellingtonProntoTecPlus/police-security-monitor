@@ -42,7 +42,7 @@ describe("painéis operacionais do tratamento", () => {
   });
 
   it("mantém simulação Intelbras e bloqueia o físico até validar o fluxo de Senha Master", () => {
-    expect(dashboardSource).toContain("selectedRemoteSystemId && selectedRemoteBrand");
+    expect(dashboardSource).toContain('selectedRemoteBrand !== "INTELBRAS"');
     expect(dashboardSource).toContain("resolveRemoteCommandIdentity");
     expect(dashboardSource).toContain("Comando remoto Intelbras AMT-8000");
     expect(dashboardSource).toContain('command === "arm" || command === "disarm"');

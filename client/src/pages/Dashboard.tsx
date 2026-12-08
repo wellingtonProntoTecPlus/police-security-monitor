@@ -2619,18 +2619,18 @@ export default function Dashboard() {
       {occurrenceHeaderStuck && (
         <div className={`mb-1 flex items-center gap-2.5 rounded-[10px] border-2 px-3 py-1.5 shadow-sm ${occurrenceDark ? "border-sky-400/50 bg-[#061a33]" : "border-sky-300 bg-white"}`}>
           <AlertTriangle className="h-5 w-5 shrink-0 text-red-500" />
-          <span className="shrink-0 text-[14px] font-extrabold text-sky-500 sm:text-[15px]">Conta {selectedEvent?.account || "—"}</span>
-          <span className={`min-w-0 truncate text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{clientDisplayName}</span>
-          <span className={`hidden min-w-0 truncate text-[13px] font-semibold lg:inline ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
+          <span className="shrink-0 text-[15px] font-extrabold text-sky-500 sm:text-[16px]">Conta {selectedEvent?.account || "—"}</span>
+          <span className={`min-w-0 truncate text-[16px] font-extrabold sm:text-[17px] ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{clientDisplayName}</span>
+          <span className={`hidden min-w-0 truncate text-[14px] font-semibold lg:inline ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
             {selectedEvent?.qualifier}{selectedEvent?.eventCode} · {eventTitle}{eventZone ? ` · ${eventZone.name}` : ""}
           </span>
-          <span className={`ml-auto hidden shrink-0 items-center rounded-full px-2.5 py-0.5 text-[12px] font-bold sm:inline-flex ${occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800"}`}>{occurrenceQueueStatusLabel(selectedEvent?.queueStatus)}</span>
-          <span className={`hidden shrink-0 text-[12px] font-extrabold md:inline ${occurrencePriorityClasses(selectedEvent?.priority)}`}>{selectedPriority.label}</span>
+          <span className={`ml-auto hidden shrink-0 items-center rounded-full px-2.5 py-0.5 text-[13px] font-bold sm:inline-flex ${occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800"}`}>{occurrenceQueueStatusLabel(selectedEvent?.queueStatus)}</span>
+          <span className={`hidden shrink-0 text-[13px] font-extrabold md:inline ${occurrencePriorityClasses(selectedEvent?.priority)}`}>{selectedPriority.label}</span>
           <Timer startTime={attendStartTime} compact />
         </div>
       )}
       <div className={`overflow-x-auto rounded-[10px] border-2 ${occurrenceDark ? "border-sky-400/30 bg-[#061a33]/80" : "border-sky-300 bg-white/85 shadow-sm"}`}>
-        <div className="grid min-w-[980px] grid-cols-9">
+        <div className="grid min-w-[820px] grid-cols-9 2xl:min-w-[980px]">
           {occurrenceTabs.map((item) => {
             const Icon = item.icon;
             const active = detailTab === item.id;
@@ -2643,7 +2643,7 @@ export default function Dashboard() {
                 aria-label={item.label}
                 onClick={() => setDetailTab(item.id)}
                 title={item.label}
-                className={`relative flex h-[78px] flex-col items-center justify-center gap-1 border-r px-1 text-center transition last:border-r-0 sm:h-[84px] 2xl:h-[104px] 2xl:px-2 2xl:gap-1.5 ${occurrenceDark ? "border-sky-400/20" : "border-sky-200"} ${
+                className={`relative flex h-[84px] flex-col items-center justify-center gap-1 border-r px-1 text-center transition last:border-r-0 sm:h-[92px] 2xl:h-[104px] 2xl:px-2 2xl:gap-1.5 ${occurrenceDark ? "border-sky-400/20" : "border-sky-200"} ${
                   active
                     ? "bg-gradient-to-b from-sky-500 to-blue-600 text-white shadow-[inset_0_-4px_0_#22d3ee]"
                     : occurrenceDark
@@ -2651,9 +2651,9 @@ export default function Dashboard() {
                       : "text-slate-700 hover:bg-sky-50"
                 }`}
               >
-                <Icon className="h-6 w-6 2xl:h-8 2xl:w-8" />
-                <span className="whitespace-nowrap text-[12px] font-bold leading-tight tracking-tight 2xl:hidden">{item.shortLabel}</span>
-                <span className="hidden whitespace-nowrap text-[14px] font-bold leading-tight tracking-tight 2xl:inline">{item.label}</span>
+                <Icon className="h-7 w-7 2xl:h-8 2xl:w-8" />
+                <span className="whitespace-nowrap text-[13px] font-bold leading-tight tracking-tight 2xl:hidden">{item.shortLabel}</span>
+                <span className="hidden whitespace-nowrap text-[15px] font-bold leading-tight tracking-tight 2xl:inline">{item.label}</span>
               </button>
             );
           })}
@@ -2699,7 +2699,7 @@ export default function Dashboard() {
           </div>
 
           {/* Ações críticas */}
-          <div className="mt-4 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+          <div className="mt-4 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
             <OccurrenceActionButton
               dark={occurrenceDark}
               tone="amber"
@@ -3139,62 +3139,33 @@ export default function Dashboard() {
                         <span className="absolute left-16 top-0 h-[220%] w-10 -translate-y-10 -skew-x-12 bg-sky-300/10" />
                         <span className="absolute right-0 top-0 h-[220%] w-28 -translate-y-10 -skew-x-12 bg-sky-400/10" />
                         <span className="absolute right-20 top-0 h-[220%] w-12 -translate-y-10 -skew-x-12 bg-sky-300/10" />
-                        <div className={`relative z-10 flex flex-wrap items-center justify-center gap-2 sm:gap-3`}>
-                          {selectedCompatecAction === "arm" ? (
-                            <button type="button" className="pc-btn pc-btn-green pc-btn-sm" onClick={submitCompatecArmQuick} disabled={!canOperateSelected || armCompatecAllMut.isPending} aria-label="Arme físico da central Compatec">
-                              <Shield className="h-3.5 w-3.5" /> {armCompatecAllMut.isPending ? "ENVIANDO..." : "ARMAR"}
-                            </button>
-                          ) : selectedCompatecAction === "disarm" ? (
-                            <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" onClick={submitCompatecBenchDisarmQuick} disabled={!canOperateSelected || disarmBenchAllMut.isPending} aria-label="Desarme físico da central Compatec">
-                              <Shield className="h-3.5 w-3.5" /> {disarmBenchAllMut.isPending ? "ENVIANDO..." : "DESARMAR"}
-                            </button>
-                          ) : selectedCompatecDisarmEnabled ? (
-                            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled aria-label="Estado da central Compatec não confirmado">
-                              <Shield className="h-3.5 w-3.5" /> ESTADO NÃO CONFIRMADO
-                            </button>
-                          ) : selectedIntelbrasAction === "arm" ? (
-                            <button type="button" className="pc-btn pc-btn-green pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("arm")} aria-label="Arme físico da central Intelbras AMT-8000">
-                              <Shield className="h-3.5 w-3.5" /> ARMAR
-                            </button>
-                          ) : selectedIntelbrasAction === "disarm" ? (
-                            <button type="button" className="pc-btn pc-btn-danger pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("disarm")} aria-label="Desarme físico da central Intelbras AMT-8000">
-                              <Shield className="h-3.5 w-3.5" /> DESARME
-                            </button>
-                          ) : selectedIntelbrasPhysicalEnabled ? (
-                            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled aria-label="Estado da central Intelbras não confirmado">
-                              <Shield className="h-3.5 w-3.5" /> COMANDO BLOQUEADO
-                            </button>
-                          ) : selectedRemoteSystemId && selectedRemoteBrand ? (
-                            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} title="Arme remoto ainda não homologado." onClick={() => openRemoteCommand("arm")}>
-                              <Shield className="h-3.5 w-3.5" /> Comandos {selectedRemoteBrand === "VETTI" ? "Vetti" : selectedRemoteBrand === "INTELBRAS" ? "Intelbras" : "Compatec"}
-                            </button>
-                          ) : (
-                            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" onClick={() => toast.info("Comandos remotos dependem do protocolo homologado para cada fabricante.")}>
-                              <Shield className="h-3.5 w-3.5" /> Isolar Zona
-                            </button>
-                          )}
-                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("isolate_zone", eventZoneNumber || undefined)}>
-                            <LockKeyhole className="h-3.5 w-3.5" /> Isolar zona
-                          </button>
-                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("restore_zone", eventZoneNumber || undefined)}>
-                            <ShieldCheck className="h-3.5 w-3.5" /> Restaurar zona
-                          </button>
-                        </div>
-                        <div className={`relative z-10 flex items-center gap-2 rounded-[10px] border-2 px-3 py-1.5 ${occurrenceDark ? "border-emerald-400/50 bg-[#071e38]" : "border-emerald-500 bg-white"}`}>
-                          <LockKeyhole className={`h-7 w-7 shrink-0 ${selectedArmDisarmState === "armed" ? "text-amber-500" : occurrenceDark ? "text-emerald-400" : "text-emerald-600"}`} />
-                          <span className={`h-7 w-px ${occurrenceDark ? "bg-sky-400/30" : "bg-emerald-200"}`} />
-                          <span className="min-w-0">
-                            <strong className={`block truncate text-[15px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{clientDisplayName}</strong>
-                            <span className={`mt-0.5 inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-bold ${selectedArmDisarmState === "armed" ? (occurrenceDark ? "bg-amber-500/15 text-amber-300" : "bg-amber-100 text-amber-800") : selectedArmDisarmState === "disarmed" ? (occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800") : (occurrenceDark ? "bg-slate-500/20 text-slate-200" : "bg-slate-100 text-slate-700")}`}>
-                              {selectedArmDisarmState === "armed" ? "Armada" : selectedArmDisarmState === "disarmed" ? "Desarmada" : "Estado não confirmado"}
+                        <div className="relative z-10 flex flex-wrap items-center justify-center">
+                          <button
+                            type="button"
+                            onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
+                            disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason)}
+                            aria-label={armToggleAction === "disarm" ? "Desarmar central pelo ícone do painel" : armToggleAction === "arm" ? "Armar central pelo ícone do painel" : "Estado da central não confirmado"}
+                            title={armToggleAction === "disarm" ? "Clique para desarmar a central" : armToggleAction === "arm" ? "Clique para armar a central" : "Consulte o painel para confirmar o estado da central"}
+                            className={`relative flex items-center gap-2 rounded-[10px] border-2 px-4 py-2 transition disabled:cursor-not-allowed disabled:opacity-70 ${occurrenceDark ? "border-emerald-400/50 bg-[#071e38] hover:border-emerald-300 hover:bg-[#0a2b4a]" : "border-emerald-500 bg-white hover:border-emerald-600 hover:bg-emerald-50"}`}
+                          >
+                            <LockKeyhole className={`h-7 w-7 shrink-0 ${selectedArmDisarmState === "armed" ? "text-amber-500" : occurrenceDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                            <span className={`h-7 w-px ${occurrenceDark ? "bg-sky-400/30" : "bg-emerald-200"}`} />
+                            <span className="min-w-0 text-left">
+                              <strong className={`block truncate text-[16px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{clientDisplayName}</strong>
+                              <span className={`mt-0.5 inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-bold ${selectedArmDisarmState === "armed" ? (occurrenceDark ? "bg-amber-500/15 text-amber-300" : "bg-amber-100 text-amber-800") : selectedArmDisarmState === "disarmed" ? (occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800") : (occurrenceDark ? "bg-slate-500/20 text-slate-200" : "bg-slate-100 text-slate-700")}`}>
+                                {selectedArmDisarmState === "armed" ? "Armada" : selectedArmDisarmState === "disarmed" ? "Desarmada" : "Estado não confirmado"}
+                              </span>
                             </span>
-                          </span>
+                          </button>
+                          <p className={`mt-2 basis-full text-center text-[12px] ${occurrenceDark ? "text-sky-100/80" : "text-sky-50/90"}`}>
+                            {armToggleAction ? "Clique no ícone para armar ou desarmar a central. O comando mantém o registro de auditoria." : "Estado não confirmado. Consulte o painel antes de enviar o comando."}
+                          </p>
                         </div>
                       </div>
                       <p className="relative z-10 px-4 pb-3 text-center text-[13px] leading-relaxed text-sky-100/90">
                         {selectedRemoteBrand === "COMPATEC"
                           ? "Comando total Compatec disponível; cada envio fica registrado na auditoria."
-                          : "Comandos ainda não homologados para esta marca."}
+                          : "Arme remoto ainda não homologado. Os comandos desta marca continuam pendentes de homologação."}
                       </p>
                     </div>
 
@@ -3595,7 +3566,7 @@ export default function Dashboard() {
   );
 
   return (
-    <DashboardLayout workspaceMenuPlacement="page-header">
+    <DashboardLayout workspaceMenuPlacement="page-header" hideSidebar>
       <audio ref={audioRef} preload="auto" loop src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg" />
 
       {/* Popup de Ocorrências Pendentes (a cada 20 min) */}
@@ -3903,6 +3874,16 @@ export default function Dashboard() {
             <button type="button" className="pc-manual-trigger" onClick={openManualOccurrence} title="Nova ocorrência manual" aria-label="Nova ocorrência manual">
               <Plus className="h-3.5 w-3.5" />
               <span>Ocorrência manual</span>
+            </button>
+            <button
+              type="button"
+              className="pc-admin-trigger"
+              onClick={() => setLocation("/admin")}
+              title="Abrir a área administrativa: menu e cadastros"
+              aria-label="Abrir a área administrativa"
+            >
+              <Settings className="h-4 w-4" />
+              <span>Administrativo</span>
             </button>
             <button
               type="button"

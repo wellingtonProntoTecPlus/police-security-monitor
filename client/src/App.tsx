@@ -10,6 +10,7 @@ import { isPartnerWorkspacePath } from "./lib/partnerAccess";
 
 const Home = lazy(() => import("@/pages/Home"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
+const AdminHome = lazy(() => import("@/pages/AdminHome"));
 const Clients = lazy(() => import("@/pages/Clients"));
 const ClientDetail = lazy(() => import("@/pages/ClientDetail"));
 const Partners = lazy(() => import("@/pages/Partners"));
@@ -54,6 +55,7 @@ function Router() {
         <Route path="/" component={Home} />
         <Route path="/login" component={Login} />
         <Route path="/dashboard" component={Dashboard} />
+        <Route path="/admin" component={AdminHome} />
         <Route path="/clients" component={Clients} />
         <Route path="/clients/:id" component={ClientDetail} />
         <Route path="/partners" component={Partners} />

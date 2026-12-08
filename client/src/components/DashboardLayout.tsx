@@ -91,15 +91,18 @@ function sidebarDefaultOpen() {
 export default function DashboardLayout({
   children,
   workspaceMenuPlacement = "global",
+  hideSidebar = false,
 }: {
   children: React.ReactNode;
   workspaceMenuPlacement?: "global" | "page-header";
+  hideSidebar?: boolean;
 }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = localStorage.getItem(SIDEBAR_WIDTH_KEY);
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
   const { loading, user, error, refresh } = useAuth();
+  const [location] = useLocation();
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
@@ -146,14 +149,14 @@ export default function DashboardLayout({
 
   return (
     <SidebarProvider
-      defaultOpen={sidebarDefaultOpen()}
+      defaultOpen={location === "/admin" || sidebarDefaultOpen()}
       style={
         {
           "--sidebar-width": `${sidebarWidth}px`,
         } as CSSProperties
       }
     >
-      <DashboardLayoutContent setSidebarWidth={setSidebarWidth} workspaceMenuPlacement={workspaceMenuPlacement}>
+      <DashboardLayoutContent setSidebarWidth={setSidebarWidth} workspaceMenuPlacement={workspaceMenuPlacement} hideSidebar={hideSidebar}>
         {children}
       </DashboardLayoutContent>
     </SidebarProvider>
@@ -164,12 +167,14 @@ type DashboardLayoutContentProps = {
   children: React.ReactNode;
   setSidebarWidth: (width: number) => void;
   workspaceMenuPlacement: "global" | "page-header";
+  hideSidebar: boolean;
 };
 
 function DashboardLayoutContent({
   children,
   setSidebarWidth,
   workspaceMenuPlacement,
+  hideSidebar,
 }: DashboardLayoutContentProps) {
   const { user, logout, refresh: refreshAuth } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -442,6 +447,7 @@ function DashboardLayoutContent({
   return (
     <>
       <div className="relative" ref={sidebarRef}>
+        {!hideSidebar && (
         <Sidebar
           collapsible="icon"
           className="border-r-0"
@@ -663,6 +669,7 @@ function DashboardLayoutContent({
             </DropdownMenu>
           </SidebarFooter>
         </Sidebar>
+        )}
         {profileOpen && (
           <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4">
             <div className="w-full max-w-md rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
@@ -770,7 +777,7 @@ function DashboardLayoutContent({
           </div>;
         })()}
         <div
-          className={`absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/20 transition-colors ${isCollapsed ? "hidden" : ""}`}
+          className={`absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/20 transition-colors ${isCollapsed || hideSidebar ? "hidden" : ""}`}
           onMouseDown={() => {
             if (isCollapsed) return;
             setIsResizing(true);
@@ -780,7 +787,7 @@ function DashboardLayoutContent({
       </div>
 
       <SidebarInset>
-        {isMobile && (
+        {isMobile && !hideSidebar && (
           <div className="flex border-b h-14 items-center justify-between bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:backdrop-blur sticky top-0 z-40">
             <div className="flex items-center gap-2">
               <SidebarTrigger className="h-9 w-9 rounded-lg bg-background" />
@@ -823,7 +830,7 @@ function DashboardLayoutContent({
             </div>
           </div>
         )}
-        <main className={`min-h-0 flex-1 overflow-hidden ${workspaceMenuPlacement === "global" ? "h-[calc(100dvh-6.5rem)] md:h-[calc(100dvh-3rem)]" : "h-[calc(100dvh-3.5rem)] md:h-[100dvh]"}`}>{scheduleConfirmed ? children : <div role="status" className="p-5 text-sm text-muted-foreground">Conferindo sua escala de trabalho...</div>}</main>
+        <main className={`min-h-0 flex-1 overflow-hidden ${hideSidebar ? "h-[100dvh]" : workspaceMenuPlacement === "global" ? "h-[calc(100dvh-6.5rem)] md:h-[calc(100dvh-3rem)]" : "h-[calc(100dvh-3.5rem)] md:h-[100dvh]"}`}>{scheduleConfirmed ? children : <div role="status" className="p-5 text-sm text-muted-foreground">Conferindo sua escala de trabalho...</div>}</main>
       </SidebarInset>
       {needsScheduleCheck && <OperatorScheduleDecisionDialog
         open={scheduleDecision.isError || scheduleDecision.data?.required === true}
