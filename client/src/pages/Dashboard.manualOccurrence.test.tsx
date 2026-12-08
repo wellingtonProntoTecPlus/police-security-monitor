@@ -59,8 +59,15 @@ let mockedRealtimeEvents: any[] = [];
 
 vi.mock("@/lib/trpc", () => ({
   trpc: {
-    occurrence: { create: { useMutation: () => standardMutation } },
-    alarmEvent: { createManual: { useMutation: () => manualMutation } },
+    occurrence: {
+      create: { useMutation: () => standardMutation },
+      list: { useQuery: () => ({ data: [], isLoading: false, isFetching: false, error: null, refetch: vi.fn() }) },
+    },
+    alarmEvent: {
+      createManual: { useMutation: () => manualMutation },
+      report: { useQuery: () => ({ data: [], isLoading: false, isFetching: false, error: null, refetch: vi.fn() }) },
+    },
+    tacticalMobile: { list: { useQuery: () => ({ data: [] }) } },
     incident: {
       assume: { useMutation: () => standardMutation },
       openPanel: { useMutation: () => openPanelMutation },
@@ -449,7 +456,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     const user = userEvent.setup();
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
     expect(screen.getByTestId("active-occurrence-inline").closest("main")?.getAttribute("aria-label")).toBe("Área central de atendimento");
     expect(screen.getByRole("complementary", { name: "Logs da Ocorrência" }).closest("main")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Fechar tratamento" }));
@@ -479,7 +486,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     await user.click(screen.getByTitle("Observação (1)"));
     await user.click(await screen.findByText("Disparo de alarme"));
     await waitFor(() => expect(openPanelMutation.mutateAsync).toHaveBeenCalledWith({ incidentId: 91, leaseToken: expect.any(String) }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
     expect(screen.getByTestId("active-occurrence-inline")).toBeTruthy();
     expect(screen.getByText("Atendente:")).toBeTruthy();
     expect((screen.getByPlaceholderText("Registro do atendimento, contatos realizados e providências...") as HTMLTextAreaElement).value).toBe("Aguardando retorno");
@@ -500,7 +507,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     await user.click(screen.getByTitle(queueTitle));
     await user.click(await screen.findByRole("button", { name: "Assumir ocorrência 91" }));
     await waitFor(() => expect(openPanelMutation.mutateAsync).toHaveBeenCalledWith({ incidentId: 91, leaseToken: expect.any(String), assume: true }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
     const acquisition = openPanelMutation.mutateAsync.mock.calls[0][0];
     expect(acquisition.leaseToken).toEqual(expect.any(String));
     expect(standardMutation.mutateAsync).not.toHaveBeenCalled();
@@ -520,7 +527,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     await user.click(await screen.findByText("Disparo de alarme"));
     expect((await screen.findAllByRole("alert")).some((element) => element.textContent?.includes("OCORRÊNCIA EM ATENDIMENTO POR Amanda"))).toBe(true);
     expect(screen.getByText(/Você pode consultar contatos, notas e logs/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Finalizar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Finalizar atendimento" })).toBeNull();
     expect(screen.queryByPlaceholderText("Registro do atendimento, contatos realizados e providências...")).toBeNull();
     expect(openPanelMutation.mutateAsync).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Consultar últimos eventos do cliente" }));
@@ -540,9 +547,9 @@ describe("Dashboard — Ocorrência Manual", () => {
     await user.click(screen.getByTitle("Atendimento (2)"));
     await user.click(await screen.findByText("Disparo de alarme"));
     await user.type(screen.getByPlaceholderText("Registro do atendimento, contatos realizados e providências..."), "Atendimento encerrado após verificação.");
-    await user.click(screen.getByRole("button", { name: "Finalizar" }));
+    await user.click(screen.getByRole("button", { name: "Finalizar atendimento" }));
     expect(standardMutation.mutate).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Finalizar" }));
+    await user.click(screen.getByRole("button", { name: "Finalizar atendimento" }));
     expect(standardMutation.mutate).toHaveBeenCalledTimes(1);
     expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("A finalização já foi enviada"));
     const confirm = vi.spyOn(window, "confirm");
@@ -578,7 +585,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(displayedNotes).toContain("Tático informou que não há anormalidades.");
     expect(screen.queryByText(/COMANDO REMOTO #109|MB=KA4/)).toBeNull();
     await user.type(screen.getByPlaceholderText("Registro do atendimento, contatos realizados e providências..."), "Conferi o estado do painel.");
-    await user.click(screen.getByRole("button", { name: /^Finalizar$/ }));
+    await user.click(screen.getByRole("button", { name: /^Finalizar atendimento$/ }));
 
     const payload = standardMutation.mutate.mock.calls[0][0];
     expect(payload.observations).toBe("Conferi o estado do painel.");
@@ -593,7 +600,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     await user.click(await screen.findByText("Disparo de alarme"));
     await waitFor(() => expect(openPanelMutation.mutateAsync).toHaveBeenCalledTimes(1));
     await user.type(screen.getByPlaceholderText("Registro do atendimento, contatos realizados e providências..."), "Verificação concluída sem anormalidades.");
-    await user.click(screen.getByRole("button", { name: /^Finalizar$/ }));
+    await user.click(screen.getByRole("button", { name: /^Finalizar atendimento$/ }));
     expect(standardMutation.mutate).toHaveBeenCalledWith(expect.objectContaining({ incidentId: 91 }), expect.any(Object));
     expect(standardMutation.mutate.mock.calls[0][0].leaseToken).toBe(openPanelMutation.mutateAsync.mock.calls[0][0].leaseToken);
     const options = standardMutation.mutate.mock.calls[0][1];
@@ -627,7 +634,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
     await waitFor(() => expect(openPanelMutation.mutateAsync).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole("button", { name: /^Câmeras$/ }));
+    await user.click(screen.getByRole("tab", { name: /^Câmeras$/ }));
     await user.click(screen.getByRole("button", { name: "Abrir Câmera 1 — Entrada" }));
     await waitFor(() => expect(auditMutation.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ incidentId: 91, action: "camera_viewed", targetId: 201, requestId: expect.any(String) })));
     const cameraPayload = auditMutation.mutateAsync.mock.calls[0][0];
@@ -646,15 +653,15 @@ describe("Dashboard — Ocorrência Manual", () => {
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
     await waitFor(() => expect(openPanelMutation.mutateAsync).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole("button", { name: "Contatos (1)" }));
+    await user.click(screen.getByRole("tab", { name: /^Contatos/ }));
     await user.click(screen.getByRole("button", { name: "Selecionar contato" }));
     await waitFor(() => expect(auditMutation.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ incidentId: 91, targetId: 301, action: "contact_selected" })));
     let confirm!: (value: any) => void;
     auditMutation.mutateAsync.mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }));
-    await user.click(screen.getByRole("button", { name: "WhatsApp" }));
+    await user.click(screen.getByRole("button", { name: /WhatsApp/ }));
     expect(open).toHaveBeenCalledTimes(1);
     expect(externalWindow.location.href).toBe("about:blank");
-    await user.click(screen.getByRole("button", { name: "WhatsApp" }));
+    await user.click(screen.getByRole("button", { name: /WhatsApp/ }));
     expect(open).toHaveBeenCalledTimes(1);
     confirm({ id: 1002 });
     await waitFor(() => expect(externalWindow.location.href).toBe("https://wa.me/5511999999999"));
@@ -671,11 +678,11 @@ describe("Dashboard — Ocorrência Manual", () => {
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
     await waitFor(() => expect(openPanelMutation.mutateAsync).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole("button", { name: "Contatos (1)" }));
-    await user.click(screen.getByRole("button", { name: "WhatsApp" }));
+    await user.click(screen.getByRole("tab", { name: /^Contatos/ }));
+    await user.click(screen.getByRole("button", { name: /WhatsApp/ }));
     await waitFor(() => expect(externalWindow.close).toHaveBeenCalledTimes(1));
     expect(externalWindow.location.href).toBe("about:blank");
-    const callButtons = screen.getAllByRole("button", { name: "Ligar" });
+    const callButtons = screen.getAllByRole("button", { name: /Ligar para/ });
     expect(callButtons.length).toBeGreaterThan(0);
     expect(callButtons.every((button) => button.hasAttribute("disabled"))).toBe(true);
     open.mockRestore();
@@ -960,12 +967,12 @@ describe("Dashboard — Ocorrência Manual", () => {
     const user = userEvent.setup();
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
     await act(async () => { await heartbeat.at(-1)!(); });
-    expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Colocar em observação" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getAllByRole("alert").some(element => element.textContent?.includes("renovação do painel falhou"))).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Finalizar" }));
+    await user.click(screen.getByRole("button", { name: "Finalizar atendimento" }));
     expect(standardMutation.mutate).not.toHaveBeenCalled();
   });
 
@@ -981,7 +988,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     const user = userEvent.setup();
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
     let outstanding!: Promise<void>;
     await act(async () => { outstanding = heartbeat.at(-1)!(); });
     await user.click(screen.getByRole("button", { name: "Fechar tratamento" }));
@@ -1000,7 +1007,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     const user = userEvent.setup();
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
     await user.click(screen.getByRole("button", { name: "Polícia" }));
     await user.click(screen.getByRole("button", { name: "Fechar tratamento" }));
     expect(screen.getByTestId("active-occurrence-inline")).toBeTruthy();

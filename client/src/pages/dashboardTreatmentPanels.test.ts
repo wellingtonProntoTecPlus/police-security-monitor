@@ -8,8 +8,10 @@ const procedurePanelSource = readFileSync(resolve(process.cwd(), "client/src/com
 
 describe("painéis operacionais do tratamento", () => {
   it("oferece atalhos para contatos e usuários e abre os dados em foco", () => {
-    expect(dashboardSource).toContain('setTreatmentPanel("contacts")');
-    expect(dashboardSource).toContain('setTreatmentPanel("users")');
+    expect(dashboardSource).toContain('data-testid="contacts-tab"');
+    expect(dashboardSource).toContain('data-testid="users-tab"');
+    expect(dashboardSource).toContain('id: "contacts", label: "Contatos"');
+    expect(dashboardSource).toContain('id: "users", label: "Usuários"');
     expect(dashboardSource).toContain("Contatos para atendimento");
     expect(dashboardSource).toContain("Usuários programados no painel");
     expect(dashboardSource).toContain('openAuditedContact("contact_call_clicked", contact.id, `tel:${digits}`)');
@@ -34,9 +36,8 @@ describe("painéis operacionais do tratamento", () => {
     expect(procedurePanelSource).toContain("Providências operacionais");
     expect(procedurePanelSource).toContain("Orientações cadastradas para este cliente");
     expect(dashboardSource).toContain("Registros deste atendimento — não são o protocolo");
-    expect(dashboardSource).toContain("pc-grid");
-    expect(dashboardSource).toContain("pc-main-col");
-    expect(dashboardSource).toContain("pc-side-col");
+    expect(dashboardSource).toContain("pc-occ-scroll");
+    expect(dashboardSource).toContain("occurrenceTabsBar");
     expect(dashboardSource).toContain("Zonas e setores");
   });
 

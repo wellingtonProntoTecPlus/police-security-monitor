@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -162,15 +162,26 @@ export default function OccurrenceMockup() {
   const [historyPage, setHistoryPage] = useState(1);
   const [occurrencePage, setOccurrencePage] = useState(1);
   const activeTab = tab ?? "cameras";
-  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address" || activeTab === "patrol" || activeTab === "history" || activeTab === "occurrences" || activeTab === "users";
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const [headerStuck, setHeaderStuck] = useState(false);
+
+  useEffect(() => {
+    const page = pageRef.current;
+    const header = headerRef.current;
+    setHeaderStuck(false);
+    if (!page || !header) return;
+    const updateStuck = () => setHeaderStuck(header.offsetHeight > 0 && page.scrollTop > 0 && page.scrollTop >= header.offsetTop + header.offsetHeight - 12);
+    updateStuck();
+    page.addEventListener("scroll", updateStuck, { passive: true });
+    return () => page.removeEventListener("scroll", updateStuck);
+  }, []);
 
   return (
-    <div className={`relative flex h-screen flex-col overflow-y-auto overscroll-contain ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
+    <div ref={pageRef} className={`relative flex h-screen flex-col overflow-y-auto overscroll-contain ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
       <Background dark={dark} />
 
-      {!fullScreenTab && (
-        <>
-      <div className={`relative z-10 border-b ${dark ? "border-sky-400/20" : "border-sky-200"}`}>
+      <div ref={headerRef} className={`relative z-10 border-b ${dark ? "border-sky-400/20" : "border-sky-200"}`}>
         <header className="mx-auto flex w-full max-w-[1240px] flex-wrap items-center justify-center gap-3 px-5 py-3 sm:gap-4 sm:px-6 sm:py-4">
           <AlertTriangle className={`h-9 w-9 shrink-0 sm:h-11 sm:w-11 ${dark ? "text-red-500 drop-shadow-[0_0_14px_rgba(239,68,68,0.65)]" : "text-red-600"}`} />
           <div className="min-w-0 text-center">
@@ -251,10 +262,19 @@ export default function OccurrenceMockup() {
           <MoveDiagonal className={`absolute bottom-3 right-4 h-4 w-4 ${dark ? "text-slate-400" : "text-slate-500"}`} />
         </div>
       </div>
-        </>
-      )}
 
       <div className={`sticky top-0 z-20 mx-auto w-full max-w-[1520px] px-4 pt-4 backdrop-blur-sm ${dark ? "bg-[#04101f]/95" : "bg-[#f3f8ff]/95"}`}>
+        {headerStuck && (
+          <div className={`mb-1 flex items-center gap-2.5 rounded-[10px] border-2 px-3 py-1.5 shadow-sm ${dark ? "border-sky-400/50 bg-[#061a33]" : "border-sky-300 bg-white"}`}>
+            <AlertTriangle className="h-5 w-5 shrink-0 text-red-500" />
+            <span className="shrink-0 text-[14px] font-extrabold text-sky-500 sm:text-[15px]">Conta 0017</span>
+            <span className={`min-w-0 truncate text-[15px] font-extrabold sm:text-[16px] ${dark ? "text-white" : "text-slate-900"}`}>Antiga Gallotti</span>
+            <span className={`hidden min-w-0 truncate text-[13px] font-semibold lg:inline ${dark ? "text-slate-300" : "text-slate-600"}`}>E130 Alarme de furto · Corredor Kids</span>
+            <span className={`ml-auto hidden shrink-0 items-center rounded-full px-2.5 py-0.5 text-[12px] font-bold sm:inline-flex ${dark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800"}`}>Aguardando Atendimento</span>
+            <span className="hidden shrink-0 text-[12px] font-extrabold text-red-500 md:inline">Alta</span>
+            <span className="font-mono text-[18px] font-black leading-none text-red-500">00:00:00</span>
+          </div>
+        )}
         <div className={`overflow-x-auto rounded-[10px] border-2 ${dark ? "border-sky-400/30 bg-[#061a33]/80" : "border-sky-300 bg-white/85 shadow-sm"}`}>
           <div className="grid min-w-[1120px] grid-cols-9">
             {tabs.map((item) => {
@@ -282,7 +302,7 @@ export default function OccurrenceMockup() {
         </div>
       </div>
 
-      <main className={`relative z-10 mx-auto flex min-h-0 w-full max-w-[1520px] flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4 ${fullScreenTab ? "pt-3 pb-2" : "min-h-[320px] pt-4 pb-4"}`}>
+      <main className="relative z-10 mx-auto w-full max-w-[1520px] flex-none px-4 pb-6 pt-4">
         {tab === "cameras" && <CamerasTab dark={dark} />}
         {tab === "panel" && <PanelTab dark={dark} />}
         {tab === "procedures" && <ProceduresTab dark={dark} />}

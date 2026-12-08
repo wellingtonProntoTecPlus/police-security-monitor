@@ -53,9 +53,9 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("pc-workspace-body");
     expect(source).toContain('aria-label="Área central de atendimento"');
     expect(source).toContain('role="complementary" aria-label="Logs da Ocorrência"');
-    expect(source).toContain("pc-grid");
-    expect(source).toContain("pc-main-col");
-    expect(source).toContain("pc-side-col");
+    expect(source).toContain("pc-occ-scroll");
+    expect(source).toContain("occurrenceTabsBar");
+    expect(source).toContain("data-testid=\"panel-tab\"");
     expect(source).not.toContain('fixed inset-0 z-[70] flex items-end justify-center bg-black/65');
     expect(source).toContain("Registro do atendimento, contatos realizados e providências");
   });

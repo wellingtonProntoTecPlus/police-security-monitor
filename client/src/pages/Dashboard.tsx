@@ -8,17 +8,20 @@ import { isManualCompatecNonApplication } from "@shared/compatecCommandReconcili
 import OperationalProcedurePanel from "@/components/OperationalProcedurePanel";
 import RecentClientEventsPanel from "@/components/RecentClientEventsPanel";
 import IncidentAuditTimeline from "@/components/IncidentAuditTimeline";
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { Fragment, useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
 import { useSocket, AlarmEvent } from "@/hooks/useSocket";
 import {
   Bell, Phone, PhoneCall, Shield, Camera, FileText, Truck, X, Search,
-  CheckCircle2, AlertTriangle, Users, Eye, Wrench, ChevronLeft,
+  CheckCircle2, AlertTriangle, Users, Eye, EyeOff, Wrench, ChevronLeft,
   ChevronRight, Clock, Wifi, WifiOff, Send, Mail, Plus, MapPin, Maximize2,
   LogOut, Volume2, VolumeX, CarFront, Headphones, CalendarClock, History,
   Building2, Radio, Clock3, ChevronDown, Menu, ClipboardCopy, Check,
   AlertCircle, PhoneOff, UserX, FileWarning, RefreshCw, ShieldCheck,
   MessageCircle, MessageSquare, ListChecks, ExternalLink, Moon, Sun, Info,
+  Car, CalendarDays, ClipboardList, Cpu, Flag, Home, Layers, LayoutGrid,
+  LockKeyhole, MoveDiagonal, Navigation, Pencil, Play, Scissors, Settings,
+  Siren, UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +33,7 @@ import HLSPlayer from "@/components/HLSPlayer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { isVetti24HourZone } from "@shared/vettiZoneRules";
 import { formatContactIdArgument } from "@shared/contactIdArgumentContext";
+import { getContactIdArgumentContext } from "@shared/contactIdArgumentContext";
 import { resolveQueueEventClient, resolveQueueEventSystem } from "@/lib/queueEventIdentity";
 import { resolveRemoteCommandIdentity } from "@/lib/remoteCommandIdentity";
 import WorkspaceScreenMenu from "@/components/WorkspaceScreenMenu";
@@ -252,7 +256,7 @@ function isSameBulkScope(item: QueueEvent, selected: QueueEvent) {
 }
 
 // Cronômetro
-function Timer({ startTime }: { startTime: number }) {
+function Timer({ startTime, compact = false }: { startTime: number; compact?: boolean }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     const interval = setInterval(() => setElapsed(Date.now() - startTime), 1000);
@@ -262,9 +266,228 @@ function Timer({ startTime }: { startTime: number }) {
   const m = Math.floor((elapsed % 3600000) / 60000);
   const s = Math.floor((elapsed % 60000) / 1000);
   return (
-    <span className="font-mono text-lg font-bold text-green-800 dark:text-green-300 bg-green-500/10 border border-green-500/30 px-3 py-1 rounded">
+    <span className={compact ? "font-mono text-[18px] font-black leading-none text-red-500" : "font-mono text-[40px] font-black leading-none text-red-500 sm:text-[46px]"}>
       {String(h).padStart(2, '0')}:{String(m).padStart(2, '0')}:{String(s).padStart(2, '0')}
     </span>
+  );
+}
+
+// ============================================================
+// COMPONENTES VISUAIS DO ATENDIMENTO (layout aprovado)
+// ============================================================
+
+type OccurrenceTabId = "cameras" | "panel" | "procedures" | "contacts" | "users" | "address" | "patrol" | "history" | "occurrences";
+
+const occurrenceTabs = [
+  { id: "cameras", label: "Câmeras", shortLabel: "Câmeras", icon: Camera },
+  { id: "panel", label: "Painel", shortLabel: "Painel", icon: LayoutGrid },
+  { id: "procedures", label: "Providências", shortLabel: "Providências", icon: Scissors },
+  { id: "contacts", label: "Contatos", shortLabel: "Contatos", icon: Users },
+  { id: "users", label: "Usuários", shortLabel: "Usuários", icon: UserRound },
+  { id: "address", label: "Endereço", shortLabel: "Endereço", icon: MapPin },
+  { id: "patrol", label: "Patrulheiro", shortLabel: "Patrulheiro", icon: Shield },
+  { id: "history", label: "Histórico de Eventos", shortLabel: "Histórico", icon: ListChecks },
+  { id: "occurrences", label: "Últimas Ocorrências", shortLabel: "Ocorrências", icon: History },
+] satisfies Array<{ id: OccurrenceTabId; label: string; shortLabel: string; icon: typeof Camera }>;
+
+function occurrenceQueueStatusLabel(status?: QueueStatus) {
+  if (status === "waiting") return "Aguardando Atendimento";
+  if (status === "attending") return "Em Atendimento";
+  if (status === "observing") return "Em Observação";
+  if (status === "tactical") return "Tático";
+  if (status === "maintenance") return "Manutenção";
+  return "Aguardando Atendimento";
+}
+
+function occurrenceBannerTone(event?: { description?: string | null } | null): "green" | "red" | "amber" | "blue" {
+  const text = String(event?.description || "").toLowerCase();
+  if (/desarm/.test(text)) return "green";
+  if (/falha|problema|supervis|bateria|tamper|energia|comunica/.test(text)) return "amber";
+  if (/movimento|teste|restaura/.test(text)) return "blue";
+  return "red";
+}
+
+function occurrenceBannerClasses(tone: "green" | "red" | "amber" | "blue") {
+  if (tone === "green") return "from-emerald-800 via-emerald-600 to-emerald-800 shadow-[0_10px_24px_rgba(16,185,129,0.35)]";
+  if (tone === "amber") return "from-amber-800 via-amber-600 to-amber-800 shadow-[0_10px_24px_rgba(245,158,11,0.35)]";
+  if (tone === "blue") return "from-sky-800 via-sky-600 to-sky-800 shadow-[0_10px_24px_rgba(14,165,233,0.35)]";
+  return "from-red-800 via-red-600 to-red-800 shadow-[0_10px_24px_rgba(220,38,38,0.35)]";
+}
+
+function occurrenceEventTone(category?: string | null, description?: string | null): "green" | "red" | "amber" | "blue" {
+  if (category === "fault" || category === "system") return "amber";
+  if (category === "test") return "blue";
+  if (category === "arm_disarm") return /desarm/i.test(description || "") ? "green" : "red";
+  if (category === "access") return "blue";
+  return "red";
+}
+
+const occurrenceToneBar: Record<string, string> = {
+  green: "bg-emerald-500",
+  red: "bg-red-600",
+  amber: "bg-amber-400",
+  blue: "bg-sky-500",
+};
+
+function occurrencePriorityClasses(priority?: string | null) {
+  if (priority === "critical") return "text-red-500";
+  if (priority === "high") return "text-amber-500";
+  if (priority === "low") return "text-sky-500";
+  return "text-emerald-500";
+}
+
+function occurrenceStatusLabel(status?: string | null) {
+  if (status === "cancelled") return "Cancelada";
+  if (status === "escalated") return "Escalada";
+  return "Finalizada";
+}
+
+function occurrenceStatusClasses(status: string | null | undefined, dark: boolean) {
+  if (status === "cancelled") return dark ? "bg-slate-600 text-white" : "bg-slate-200 text-slate-700";
+  if (status === "escalated") return dark ? "border border-amber-400/60 bg-amber-500/25 text-amber-200" : "bg-amber-200 text-amber-900";
+  return dark ? "bg-emerald-600 text-white" : "bg-emerald-200 text-emerald-900";
+}
+
+function formatOccurrenceDateTime(value?: string | Date | null) {
+  if (!value) return { date: "—", time: "—" };
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return { date: "—", time: "—" };
+  return {
+    date: date.toLocaleDateString("pt-BR"),
+    time: date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+  };
+}
+
+function OccurrenceActionButton({ dark, tone, icon, title, subtitle, ariaLabel, onClick, disabled }: { dark: boolean; tone: "amber" | "blue" | "green" | "red"; icon: ReactNode; title: string; subtitle: string; ariaLabel?: string; onClick?: () => void; disabled?: boolean }) {
+  const tones = {
+    amber: dark ? "border-amber-400/80 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15" : "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100",
+    blue: dark ? "border-sky-400/80 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15" : "border-sky-400 bg-sky-50 text-sky-800 hover:bg-sky-100",
+    green: dark ? "border-emerald-400/80 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15" : "border-emerald-400 bg-emerald-50 text-emerald-800 hover:bg-emerald-100",
+    red: dark ? "border-red-400/80 bg-red-500/10 text-red-300 hover:bg-red-500/15" : "border-red-400 bg-red-50 text-red-800 hover:bg-red-100",
+  };
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-label={ariaLabel || title} className={`flex h-[74px] w-full items-center gap-3 rounded-[10px] border-2 px-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 sm:h-[82px] sm:px-5 ${tones[tone]}`}>
+      <span className="shrink-0 [&>svg]:h-6 [&>svg]:w-6 2xl:[&>svg]:h-8 2xl:[&>svg]:w-8">{icon}</span>
+      <span className="min-w-0">
+        <strong className="block truncate text-[14px] font-extrabold sm:text-[15px] 2xl:text-[18px]">{title}</strong>
+        <small className="block truncate text-[12px] font-medium opacity-90 sm:text-[13px] 2xl:text-[16px]">{subtitle}</small>
+      </span>
+    </button>
+  );
+}
+
+function OccurrenceSummaryCard({ dark, icon, label, value }: { dark: boolean; icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className={`flex min-w-[150px] flex-1 items-center gap-2 rounded-[12px] border px-3 py-1 sm:flex-none ${dark ? "border-sky-500/40 bg-[#0a2b4a]" : "border-sky-200 bg-[#e8f1fb]"}`}>
+      <span className={dark ? "text-sky-300" : "text-[#0b3d91]"}>{icon}</span>
+      <span className="min-w-0">
+        <span className={`block text-[12px] font-semibold sm:text-[13px] ${dark ? "text-slate-300" : "text-[#0b2a5b]/70"}`}>{label}</span>
+        <strong className={`block truncate text-[15px] font-extrabold sm:text-[16px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{value}</strong>
+      </span>
+    </div>
+  );
+}
+
+function OccurrencePanelHeading({ dark, icon, title, subtitle }: { dark: boolean; icon: ReactNode; title: string; subtitle?: string }) {
+  return (
+    <div className="shrink-0">
+      <div className="flex items-center gap-3">
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[10px] ${dark ? "text-sky-300" : "text-[#0b3d91]"}`}>{icon}</span>
+        <h2 className={`shrink-0 text-[28px] font-extrabold leading-none sm:text-[32px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{title}</h2>
+        <span className={`h-[3px] flex-1 rounded-full ${dark ? "bg-gradient-to-r from-sky-500 via-sky-500/60 to-sky-400/10" : "bg-gradient-to-r from-sky-500 via-sky-400/60 to-sky-200/30"}`} />
+        <div className="flex shrink-0 gap-1.5">
+          <span className="h-6 w-2 -skew-x-12 bg-sky-500" />
+          <span className="h-6 w-2 -skew-x-12 bg-sky-500/60" />
+          <span className="h-6 w-2 -skew-x-12 bg-sky-500/30" />
+        </div>
+      </div>
+      {subtitle && <p className={`mt-2 text-[17px] leading-relaxed ${dark ? "text-slate-300" : "text-slate-700"}`}>{subtitle}</p>}
+    </div>
+  );
+}
+
+function OccurrenceHistoryHeading({ dark, icon, title }: { dark: boolean; icon: ReactNode; title: string }) {
+  return (
+    <div className="flex shrink-0 items-center gap-3">
+      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[10px] ${dark ? "border-2 border-sky-400/70 bg-[#0a2b4a] text-white shadow-[0_0_16px_rgba(56,189,248,0.35)]" : "bg-[#0b5c9e] text-white shadow-sm"}`}>{icon}</span>
+      <h2 className={`shrink-0 text-[28px] font-extrabold leading-none sm:text-[32px] ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{title}</h2>
+      <span className={`h-[3px] flex-1 rounded-full ${dark ? "bg-gradient-to-r from-sky-500 via-sky-500/60 to-sky-400/10" : "bg-gradient-to-r from-sky-500 via-sky-400/60 to-sky-200/30"}`} />
+    </div>
+  );
+}
+
+function OccurrencePagination({ dark, page, onPageChange, totalPages, totalRecords }: { dark: boolean; page: number; onPageChange: (page: number) => void; totalPages: number; totalRecords: number }) {
+  const safeTotal = Math.max(1, totalPages);
+  const box = dark ? "border-sky-400/60 bg-[#071e38] text-white" : "border-[#0b5c9e]/60 bg-white text-[#0b2a5b]";
+  const pageButton = (item: number) => `grid h-11 min-w-11 place-items-center rounded-[8px] border-2 px-3 text-[17px] font-bold transition ${page === item ? "border-sky-500 bg-[#0b6cc9] text-white" : box}`;
+  const navButton = (isDisabled: boolean) => `grid h-11 min-w-11 place-items-center rounded-[8px] border-2 px-3 text-[17px] font-bold transition ${isDisabled ? (dark ? "border-sky-400/20 text-slate-600" : "border-slate-200 bg-slate-100 text-slate-400") : box}`;
+  const firstPages = Array.from({ length: Math.min(3, safeTotal) }, (_, index) => index + 1);
+
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 pt-1 pr-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`mr-1 text-[18px] font-semibold ${dark ? "text-slate-200" : "text-[#0b2a5b]"}`}>Página:</span>
+        <span className={`grid h-11 w-16 place-items-center rounded-[8px] border-2 text-[18px] font-extrabold ${box}`}>{page}</span>
+        <button type="button" disabled={page === 1} onClick={() => onPageChange(Math.max(1, page - 1))} aria-label="Página anterior" className={`${navButton(page === 1)} disabled:cursor-not-allowed`}><ChevronLeft className="h-5 w-5" /></button>
+        {firstPages.map((item) => <button key={item} type="button" onClick={() => onPageChange(item)} className={pageButton(item)}>{item}</button>)}
+        {safeTotal > 4 && <span className={`px-1 text-[18px] font-bold ${dark ? "text-slate-300" : "text-[#0b2a5b]"}`}>...</span>}
+        {safeTotal > 3 && <button type="button" onClick={() => onPageChange(safeTotal)} className={pageButton(safeTotal)}>{safeTotal}</button>}
+        <button type="button" disabled={page === safeTotal} onClick={() => onPageChange(Math.min(safeTotal, page + 1))} aria-label="Próxima página" className={`${navButton(page === safeTotal)} disabled:cursor-not-allowed`}><ChevronRight className="h-5 w-5" /></button>
+      </div>
+      <div className="flex items-center gap-4">
+        <span className={`hidden h-10 w-px sm:block ${dark ? "bg-sky-400/30" : "bg-sky-300"}`} />
+        <span className={`text-[18px] ${dark ? "text-slate-200" : "text-[#0b2a5b]"}`}>Total de registros: <strong>{totalRecords}</strong></span>
+      </div>
+    </div>
+  );
+}
+
+function OccurrenceSectorToggle({ dark, checked, onChange, label, disabled }: { dark: boolean; checked: boolean; onChange: () => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={onChange} disabled={disabled} className={`relative inline-flex h-8 w-14 items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "bg-emerald-500" : dark ? "bg-slate-500" : "bg-slate-400"}`}>
+      <span className={`inline-block h-7 w-7 rounded-full bg-white shadow transition ${checked ? "translate-x-[26px]" : "translate-x-0.5"}`} />
+    </button>
+  );
+}
+
+function OccurrenceWhatsAppIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2Zm0 18.15h-.01a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.11.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.25 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.7-.8-.23-.09-.4-.13-.56.12-.17.25-.64.8-.79.97-.15.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.15-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.15.17-.25.25-.42.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.4-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.86.84-.86 2.05 0 1.21.88 2.38 1 2.54.12.17 1.73 2.64 4.2 3.7.59.25 1.04.4 1.4.51.59.19 1.13.16 1.55.1.47-.07 1.47-.6 1.68-1.18.21-.58.21-1.08.15-1.18-.06-.11-.23-.17-.48-.29Z" />
+    </svg>
+  );
+}
+
+function OccurrencePatrolCarIcon({ className }: { className?: string }) {
+  return (
+    <span className={`relative inline-flex ${className ?? ""}`}>
+      <Car className="h-full w-full" />
+      <span className="absolute top-[2px] left-1/2 h-[3px] w-[42%] -translate-x-1/2 rounded-full bg-current" />
+    </span>
+  );
+}
+
+function OccurrenceMotorcycleIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <circle cx="5" cy="17" r="3" />
+      <circle cx="19" cy="17" r="3" />
+      <path d="M5 17h3.5l3-5.5H15l4 5.5" />
+      <path d="M11.5 11.5 9.5 8H12" />
+      <path d="M15 11.5h3.5" />
+      <path d="M14 8h2.5l1.5 3.5" />
+    </svg>
+  );
+}
+
+function OccurrenceEmptyState({ dark, icon, title, description, action }: { dark: boolean; icon: ReactNode; title: string; description: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
+      <div className={`grid h-10 w-10 place-items-center rounded-full ${dark ? "bg-sky-500/10 text-sky-300" : "bg-sky-100 text-sky-700"}`}>{icon}</div>
+      <p className={`text-[15px] font-extrabold ${dark ? "text-white" : "text-slate-900"}`}>{title}</p>
+      <p className={`max-w-lg text-[13px] leading-relaxed ${dark ? "text-slate-300" : "text-slate-600"}`}>{description}</p>
+      {action}
+    </div>
   );
 }
 
@@ -393,7 +616,43 @@ export default function Dashboard() {
   const [selectedFinalization, setSelectedFinalization] = useState<string>("");
   const [finalizationSearch, setFinalizationSearch] = useState("");
   const [treatmentPanel, setTreatmentPanel] = useState<"contacts" | "users" | "events" | "cameras" | null>(null);
-  const [detailTab, setDetailTab] = useState<"contacts" | "users" | "procedures" | "history" | "location">("contacts");
+  const [detailTab, setDetailTab] = useState<OccurrenceTabId>("panel");
+  const [contactSearch, setContactSearch] = useState("");
+  const [userSearch, setUserSearch] = useState("");
+  const [patrolSearch, setPatrolSearch] = useState("");
+  const [occurrenceSearch, setOccurrenceSearch] = useState("");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [occurrencePage, setOccurrencePage] = useState(1);
+  const [revealedContactPasswords, setRevealedContactPasswords] = useState<Record<string, boolean>>({});
+  const [expandedOccurrenceId, setExpandedOccurrenceId] = useState<number | null>(null);
+  const occurrenceScrollRef = useRef<HTMLDivElement | null>(null);
+  const occurrenceHeaderRef = useRef<HTMLDivElement | null>(null);
+  const [occurrenceHeaderStuck, setOccurrenceHeaderStuck] = useState(false);
+
+  useEffect(() => {
+    setDetailTab("panel");
+    setContactSearch("");
+    setUserSearch("");
+    setPatrolSearch("");
+    setOccurrenceSearch("");
+    setHistoryPage(1);
+    setOccurrencePage(1);
+    setRevealedContactPasswords({});
+    setExpandedOccurrenceId(null);
+  }, [selectedEvent?.incidentId]);
+
+  useEffect(() => {
+    const scrollEl = occurrenceScrollRef.current;
+    const headerEl = occurrenceHeaderRef.current;
+    setOccurrenceHeaderStuck(false);
+    if (!scrollEl || !headerEl) return;
+    const updateStuckState = () => {
+      setOccurrenceHeaderStuck(headerEl.offsetHeight > 0 && scrollEl.scrollTop > 0 && scrollEl.scrollTop >= headerEl.offsetTop + headerEl.offsetHeight - 12);
+    };
+    updateStuckState();
+    scrollEl.addEventListener("scroll", updateStuckState, { passive: true });
+    return () => scrollEl.removeEventListener("scroll", updateStuckState);
+  }, [selectedEvent?.incidentId]);
   const [showProceduresModal, setShowProceduresModal] = useState(false);
   const [auditIncidentId, setAuditIncidentId] = useState<number | null>(null);
   const [failedAuditAction, setFailedAuditAction] = useState<Parameters<typeof recordAuditActionMut.mutateAsync>[0] | null>(null);
@@ -758,6 +1017,10 @@ export default function Dashboard() {
 
   const onlineSystems = useMemo(() => connectionSystems.filter((system: any) => system.connectionStatus === "online"), [connectionSystems]);
   const offlineSystems = useMemo(() => connectionSystems.filter((system: any) => system.connectionStatus === "offline"), [connectionSystems]);
+  const selectedSystemConnection = useMemo(
+    () => connectionSystems.find((system: any) => system.id === selectedSystem?.id)?.connectionStatus || "offline",
+    [connectionSystems, selectedSystem?.id],
+  );
   const clientsById = useMemo(() => new Map((clientData || []).map((client: any) => [client.id, client])), [clientData]);
   const partnersById = useMemo(() => new Map((partnerCompanyData || []).map((partner: any) => [partner.id, partner])), [partnerCompanyData]);
   const blockedClients = useMemo(() => (clientData || []).filter((client: any) => getEffectiveClientMonitoringStatus(client) !== "active"), [clientData]);
@@ -1341,6 +1604,18 @@ export default function Dashboard() {
     { alarmSystemId: selectedSystem?.id || 0 },
     { enabled: !!selectedSystem?.id }
   );
+  const { data: tacticalMobiles = [] } = trpc.tacticalMobile.list.useQuery(
+    { partnerCompanyId: selectedPartner?.id || 0 },
+    { enabled: !!selectedPartner?.id }
+  );
+  const eventHistoryQuery = trpc.alarmEvent.report.useQuery(
+    { clientId: selectedClient?.id || undefined, limit: 100, eventGroup: "all" },
+    { enabled: !!selectedClient?.id, staleTime: 0 }
+  );
+  const occurrenceHistoryQuery = trpc.occurrence.list.useQuery(
+    { clientId: selectedClient?.id || undefined, limit: 100 },
+    { enabled: !!selectedClient?.id, staleTime: 0 }
+  );
   const selectedPanelUser = useMemo(() => {
     if (!selectedEvent || !isPanelUserDisplayEvent(selectedEvent)) return null;
     const eventUserNumber = Number(selectedEvent.zoneUser);
@@ -1390,6 +1665,22 @@ export default function Dashboard() {
   ).trim();
   const clientDisplayName = selectedClient?.fantasyName || selectedClient?.name || selectedEvent?.clientName || "Cliente não identificado";
   const clientAddress = [(selectedClient as any)?.address, (selectedClient as any)?.city, (selectedClient as any)?.state].filter(Boolean).join(" — ");
+  const filteredTreatmentContacts = treatmentContacts.filter((contact: any) => `${contact.name || ""} ${contact.phone || ""} ${contact.whatsapp || ""}`.toLowerCase().includes(contactSearch.toLowerCase()));
+  const filteredTreatmentAlarmUsers = treatmentAlarmUsers.filter((panelUser: any) => `${panelUser.name || ""} ${panelUser.phone || ""}`.toLowerCase().includes(userSearch.toLowerCase()));
+  const filteredTacticalMobiles = tacticalMobiles.filter((mobile: any) => `${mobile.name || ""} ${mobile.phone || ""} ${mobile.whatsapp || ""} ${mobile.vehicle || ""} ${mobile.plate || ""}`.toLowerCase().includes(patrolSearch.toLowerCase()));
+  const eventHistoryRows = eventHistoryQuery.data || [];
+  const eventHistoryTotalPages = Math.max(1, Math.ceil(eventHistoryRows.length / 10));
+  const eventHistoryPageRows = eventHistoryRows.slice((historyPage - 1) * 10, historyPage * 10);
+  const filteredOccurrenceRows = (occurrenceHistoryQuery.data || []).filter((row: any) => `${row.description || ""} ${row.operatorName || ""} ${row.status || ""} ${row.account || ""}`.toLowerCase().includes(occurrenceSearch.toLowerCase()));
+  const occurrenceTotalPages = Math.max(1, Math.ceil(filteredOccurrenceRows.length / 10));
+  const occurrencePageRows = filteredOccurrenceRows.slice((occurrencePage - 1) * 10, occurrencePage * 10);
+
+  useEffect(() => {
+    if (historyPage > eventHistoryTotalPages) setHistoryPage(eventHistoryTotalPages);
+  }, [historyPage, eventHistoryTotalPages]);
+  useEffect(() => {
+    if (occurrencePage > occurrenceTotalPages) setOccurrencePage(occurrenceTotalPages);
+  }, [occurrencePage, occurrenceTotalPages]);
   const clientInitials = clientDisplayName
     .split(/\s+/)
     .filter(Boolean)
@@ -1862,7 +2153,7 @@ export default function Dashboard() {
     }
     return true;
   }
-  function openRemoteCommand(commandType: RemoteCommandType) {
+  function openRemoteCommand(commandType: RemoteCommandType, zoneNumber?: number) {
     if (!requireSelectedPanelForOperationalAction()) return;
     if (!selectedEvent || !selectedRemoteSystemId || !selectedRemoteBrand) {
       toast.error("Comandos remotos em simulação estão disponíveis somente para centrais Compatec, Vetti e Intelbras identificadas.");
@@ -1872,7 +2163,9 @@ export default function Dashboard() {
     setRemoteCommandReason("");
     setRemoteCommandArmAuthorizationBasis("");
     setRemoteCommandZone(commandType === "isolate_zone" || commandType === "restore_zone"
-      ? selectedRemoteBrand === "COMPATEC" ? "" : String(Number(selectedEvent.zoneUser || 0) || "")
+      ? zoneNumber != null
+        ? String(zoneNumber)
+        : selectedRemoteBrand === "COMPATEC" ? "" : String(Number(selectedEvent.zoneUser || 0) || "")
       : "");
     setRemoteCommandPgm("");
     setRemoteCommandPartition("1");
@@ -2319,494 +2612,534 @@ export default function Dashboard() {
     );
   }
 
+  const occurrenceDark = theme === "dark";
+  const occurrenceBannerToneValue = occurrenceBannerTone(selectedEvent);
+  const occurrenceTabsBar = (
+    <div className={`sticky top-0 z-20 -mx-1 px-1 pb-1 pt-2 backdrop-blur-sm ${occurrenceDark ? "bg-[#04101f]/95" : "bg-[#f3f8ff]/95"}`}>
+      {occurrenceHeaderStuck && (
+        <div className={`mb-1 flex items-center gap-2.5 rounded-[10px] border-2 px-3 py-1.5 shadow-sm ${occurrenceDark ? "border-sky-400/50 bg-[#061a33]" : "border-sky-300 bg-white"}`}>
+          <AlertTriangle className="h-5 w-5 shrink-0 text-red-500" />
+          <span className="shrink-0 text-[14px] font-extrabold text-sky-500 sm:text-[15px]">Conta {selectedEvent?.account || "—"}</span>
+          <span className={`min-w-0 truncate text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{clientDisplayName}</span>
+          <span className={`hidden min-w-0 truncate text-[13px] font-semibold lg:inline ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
+            {selectedEvent?.qualifier}{selectedEvent?.eventCode} · {eventTitle}{eventZone ? ` · ${eventZone.name}` : ""}
+          </span>
+          <span className={`ml-auto hidden shrink-0 items-center rounded-full px-2.5 py-0.5 text-[12px] font-bold sm:inline-flex ${occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800"}`}>{occurrenceQueueStatusLabel(selectedEvent?.queueStatus)}</span>
+          <span className={`hidden shrink-0 text-[12px] font-extrabold md:inline ${occurrencePriorityClasses(selectedEvent?.priority)}`}>{selectedPriority.label}</span>
+          <Timer startTime={attendStartTime} compact />
+        </div>
+      )}
+      <div className={`overflow-x-auto rounded-[10px] border-2 ${occurrenceDark ? "border-sky-400/30 bg-[#061a33]/80" : "border-sky-300 bg-white/85 shadow-sm"}`}>
+        <div className="grid min-w-[980px] grid-cols-9">
+          {occurrenceTabs.map((item) => {
+            const Icon = item.icon;
+            const active = detailTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-label={item.label}
+                onClick={() => setDetailTab(item.id)}
+                title={item.label}
+                className={`relative flex h-[78px] flex-col items-center justify-center gap-1 border-r px-1 text-center transition last:border-r-0 sm:h-[84px] 2xl:h-[104px] 2xl:px-2 2xl:gap-1.5 ${occurrenceDark ? "border-sky-400/20" : "border-sky-200"} ${
+                  active
+                    ? "bg-gradient-to-b from-sky-500 to-blue-600 text-white shadow-[inset_0_-4px_0_#22d3ee]"
+                    : occurrenceDark
+                      ? "text-slate-300 hover:bg-sky-500/10"
+                      : "text-slate-700 hover:bg-sky-50"
+                }`}
+              >
+                <Icon className="h-6 w-6 2xl:h-8 2xl:w-8" />
+                <span className="whitespace-nowrap text-[12px] font-bold leading-tight tracking-tight 2xl:hidden">{item.shortLabel}</span>
+                <span className="hidden whitespace-nowrap text-[14px] font-bold leading-tight tracking-tight 2xl:inline">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+
   const occurrenceTreatmentPanel = selectedEvent && (
     <div data-testid="active-occurrence-inline" className="pc-occurrence">
-      <div className="pc-occ-header">
-        <div className="pc-occ-icon" aria-hidden="true">
-          <AlertTriangle className="h-5 w-5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="pc-eyebrow">
-            Atendimento de ocorrência{selectedEvent.incidentId ? ` #${String(selectedEvent.incidentId).padStart(4, "0")}` : ""}
-            <span className="sr-only">Tratamento de ocorrência</span>
+      <div className="pc-occ-scroll" ref={occurrenceScrollRef}>
+        <div className="mx-auto w-full max-w-[1520px]">
+          {/* Cabeçalho do atendimento */}
+          <div ref={occurrenceHeaderRef} className={`border-b pb-3 ${occurrenceDark ? "border-sky-400/20" : "border-sky-200"}`}>
+            <header className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+              <AlertTriangle className={`h-9 w-9 shrink-0 sm:h-11 sm:w-11 ${occurrenceDark ? "text-red-500 drop-shadow-[0_0_14px_rgba(239,68,68,0.65)]" : "text-red-600"}`} />
+              <div className="min-w-0 text-center">
+                <p className={`text-[17px] font-extrabold uppercase tracking-[0.1em] sm:text-[20px] lg:text-[22px] ${occurrenceDark ? "text-slate-100" : "text-slate-800"}`}>
+                  Atendimento de ocorrência{selectedEvent.incidentId ? ` #${String(selectedEvent.incidentId).padStart(4, "0")}` : ""}
+                  <span className="sr-only">Tratamento de ocorrência</span>
+                </p>
+                <p className="mt-1 flex flex-wrap items-baseline justify-center gap-x-2.5">
+                  <span className="text-[22px] font-bold text-sky-500 sm:text-[26px] lg:text-[28px]">Conta {selectedEvent.account}</span>
+                  <span className={occurrenceDark ? "text-slate-500" : "text-slate-400"}>·</span>
+                  <span className={`text-[36px] font-black leading-tight sm:text-[42px] lg:text-[46px] ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{clientDisplayName}</span>
+                </p>
+                <p className={`mt-0.5 text-[15px] sm:text-[17px] lg:text-[19px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
+                  Parceira: <span className={`font-semibold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{selectedPartner?.name || "Sem empresa parceira vinculada"}</span>
+                </p>
+              </div>
+              <div className={`mx-1 hidden h-16 w-px lg:block ${occurrenceDark ? "bg-sky-400/40" : "bg-sky-300"}`} />
+              <div className="text-center lg:text-right">
+                <p className={`flex items-center justify-center gap-2 text-[15px] sm:text-[17px] lg:justify-end ${occurrenceDark ? "text-slate-200" : "text-slate-700"}`}>
+                  <Clock className="h-5 w-5" /> Tempo de atendimento
+                </p>
+                <Timer startTime={attendStartTime} />
+              </div>
+              <WorkspaceScreenMenu compact label="Abrir outra tela sem fechar este atendimento" className={occurrenceDark ? "border-sky-400/40 text-slate-200 hover:bg-sky-500/10" : "border-sky-300 text-slate-600 hover:bg-sky-50"} />
+              <button type="button" onClick={requestCloseAttendance} aria-label="Fechar tratamento" className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 transition ${occurrenceDark ? "border-sky-400/40 text-slate-300 hover:bg-sky-500/10" : "border-sky-300 text-slate-600 hover:bg-sky-50"}`}>
+                <X className="h-5 w-5" />
+              </button>
+            </header>
           </div>
-          <h1 className="pc-occ-title">
-            <span className="pc-occ-account">Conta {selectedEvent.account}</span>
-            <span className="pc-occ-sep" aria-hidden="true">·</span>
-            <span className="pc-occ-client-name">{clientDisplayName}</span>
-          </h1>
-          <div className="pc-occ-event-line">
-            <span className="pc-code">{selectedEvent.qualifier}{selectedEvent.eventCode}</span>
-            <strong>{eventTitle}</strong>
-            <span className="pc-occ-dot" aria-hidden="true">·</span>
-            <span>{zoneDisplay}</span>
-            {(zoneMissing || noTreatmentZones) && <span className="pc-warn-tag">Zona sem cadastro</span>}
-            {missingRegistrationChips.length === 0 && (
-              <span className="pc-badge green">
-                <CheckCircle2 /> Cadastro completo
-              </span>
-            )}
-          </div>
-          <div className="pc-occ-meta">
-            <span className={`pc-priority ${selectedEvent.priority === "critical" ? "new" : selectedEvent.priority === "high" ? "high" : selectedEvent.priority === "low" ? "low" : "medium"}`}>{selectedPriority.label}</span>
-            <span>Parceira: <strong>{selectedPartner?.name || "Sem empresa parceira vinculada"}</strong></span>
-            {selectedEvent.incidentOperatorName && <span>Atendente: <strong>{selectedEvent.incidentOperatorName}</strong></span>}
-            <span>Recebido: <strong>{eventTimeLabel}</strong></span>
-            {selectedEvent.parentIncidentId && <span>Registro independente #{selectedEvent.incidentId} · origem #{selectedEvent.parentIncidentId}</span>}
-            {getPanelUserDisplayText(selectedEvent, selectedPanelUser) && <span><strong>{getPanelUserDisplayText(selectedEvent, selectedPanelUser)}</strong></span>}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {selectedEvent.incidentId && (
-            <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm hidden sm:inline-flex" aria-label="Consultar últimos eventos do cliente" onClick={() => setTreatmentPanel("events")}>
-              <History className="h-3.5 w-3.5" /> <span className="hidden 2xl:inline">Eventos recentes</span>
-            </button>
-          )}
-          <WorkspaceScreenMenu label="Outras telas" compactLabel="Telas" className="hidden sm:inline-flex" />
-          <div className="sm:hidden">
-            <WorkspaceScreenMenu compact label="Abrir outra tela sem fechar este atendimento" />
-          </div>
-        </div>
-        <div className="pc-occ-end">
-          <div className="pc-occ-timer">
-            <div className="pc-timer"><Timer startTime={attendStartTime} /></div>
-            <small>Tempo de atendimento</small>
-          </div>
-          <button type="button" className="pc-icon-btn" onClick={requestCloseAttendance} aria-label="Fechar tratamento">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
 
-      <div
-        className={`pc-critical-bar ${selectedArmDisarmState === "armed" ? "is-armed" : selectedArmDisarmState === "disarmed" ? "is-disarmed" : "is-unknown"}`}
-        role="toolbar"
-        aria-label={`Ações críticas do atendimento — central ${selectedArmDisarmState === "armed" ? "armada" : selectedArmDisarmState === "disarmed" ? "desarmada" : "com estado não confirmado"}`}
-      >
-        <button type="button" className="pc-critical-action observation" aria-label="Colocar em observação" disabled={!canOperateSelected} onClick={openObservation} title="Colocar em observação; o motivo é obrigatório para o próximo operador">
-          <Eye aria-hidden="true" />
-          <span className="pc-critical-text"><strong>Observação</strong><small>Motivo obrigatório</small></span>
-        </button>
-        <button
-          type="button"
-          className="pc-critical-action bulk"
-          aria-label="Finalizar em massa"
-          disabled={!canOperateSelected || selectedSameClientCount === 0}
-          onClick={() => setBulkFinalizeOpen(true)}
-          title={!canOperateSelected
-            ? "Abra ou assuma o atendimento para liberar a finalização em massa."
-            : selectedSameClientCount > 0
-              ? `Finalizar ${selectedSameClientCount} outra(s) ocorrência(s) desta conta/central na fila`
-              : "Não há outras ocorrências da mesma conta/central na fila. O lote não mistura centrais diferentes do mesmo cliente."}
-        >
-          <ListChecks aria-hidden="true" />
-          <span className="pc-critical-text">
-            <strong>Finalizar em massa</strong>
-            <small>{!canOperateSelected ? "Assuma o atendimento" : selectedSameClientCount > 0 ? `${selectedSameClientCount} outra(s) desta conta` : "Nenhuma outra desta conta"}</small>
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`pc-critical-action arm-toggle ${selectedArmDisarmState === "armed" ? "is-armed" : selectedArmDisarmState === "disarmed" ? "is-disarmed" : "is-unknown"}`}
-          aria-label={armToggleAction === "disarm" ? "Desarmar central" : armToggleAction === "arm" ? "Armar central" : "Armar ou desarmar central"}
-          disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason)}
-          onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
-          title={armToggleTitle}
-        >
-          <Shield aria-hidden="true" />
-          <span className="pc-critical-text">
-            <strong>{armToggleLabel}</strong>
-            <small>{armToggleHint}</small>
-          </span>
-        </button>
-        <button
-          type="button"
-          className="pc-critical-action message"
-          aria-label="Enviar mensagem de passagem"
-          onClick={() => window.dispatchEvent(new Event("policecentral:open-handoff-message"))}
-          title="Enviar mensagem para o próximo operador, um operador específico ou um grupo"
-        >
-          <MessageSquare aria-hidden="true" />
-          <span className="pc-critical-text"><strong>Mensagem</strong><small>Passagem de turno</small></span>
-        </button>
-      </div>
-
-      <div className="pc-occ-scroll">
-        {panelWarning && (
-          <div role="alert" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-            {panelWarning}
+          {/* Ações críticas */}
+          <div className="mt-4 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+            <OccurrenceActionButton
+              dark={occurrenceDark}
+              tone="amber"
+              icon={<Eye className="h-7 w-7 sm:h-8 sm:w-8" />}
+              title="Observação"
+              subtitle="Motivo obrigatório"
+              ariaLabel="Colocar em observação"
+              onClick={openObservation}
+              disabled={!canOperateSelected}
+            />
+            <OccurrenceActionButton
+              dark={occurrenceDark}
+              tone="blue"
+              icon={<ListChecks className="h-7 w-7 sm:h-8 sm:w-8" />}
+              title="Finalizar em massa"
+              subtitle={!canOperateSelected ? "Assuma o atendimento" : selectedSameClientCount > 0 ? `${selectedSameClientCount} outra(s) desta conta` : "Sem outras da conta"}
+              onClick={() => setBulkFinalizeOpen(true)}
+              disabled={!canOperateSelected || selectedSameClientCount === 0}
+            />
+            <OccurrenceActionButton
+              dark={occurrenceDark}
+              tone={selectedArmDisarmState === "armed" ? "green" : selectedArmDisarmState === "disarmed" ? "red" : "amber"}
+              icon={<Shield className="h-7 w-7 sm:h-8 sm:w-8" />}
+              title={armToggleLabel}
+              subtitle={armToggleHint}
+              ariaLabel={armToggleAction === "disarm" ? "Desarmar central" : armToggleAction === "arm" ? "Armar central" : "Armar ou desarmar central"}
+              onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
+              disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason)}
+            />
+            <OccurrenceActionButton
+              dark={occurrenceDark}
+              tone="blue"
+              icon={<MessageSquare className="h-7 w-7 sm:h-8 sm:w-8" />}
+              title="Mensagem"
+              subtitle="Passagem de turno"
+              onClick={() => window.dispatchEvent(new Event("policecentral:open-handoff-message"))}
+            />
           </div>
-        )}
 
-        {missingRegistrationChips.length > 0 && (
-          <div className={`pc-alert-banner pc-alert-banner-compact ${criticalRegistrationMissing ? "" : "pc-alert-banner-info"}`}>
-            <div className="pc-alert-icon" aria-hidden="true">
-              {criticalRegistrationMissing ? <AlertTriangle className="h-4 w-4" /> : <Info className="h-4 w-4" />}
-            </div>
-            <div className="min-w-0 flex-1">
-              <h3>
-                {criticalRegistrationMissing
-                  ? "Cadastro incompleto"
-                  : noSpecificProcedure
-                    ? "Protocolo específico não cadastrado"
-                    : "Telefone do cliente não cadastrado"}
-              </h3>
-              <p>
-                {criticalRegistrationMissing ? (
-                  <>
-                    {eventTranslationMissing && <>O evento <strong>{selectedEvent.qualifier}{selectedEvent.eventCode}</strong> não tem tradução cadastrada. </>}
-                    {noTreatmentZones
-                      ? "Sem zonas cadastradas. "
-                      : zoneMissing && eventZoneNumber
-                        ? <>A zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não está cadastrada neste sistema. </>
-                        : null}
-                    {noTreatmentContacts && "Sem contatos. "}
-                    {noTreatmentUsers && "Sem usuários. "}
-                    Confirme os dados antes de orientar o cliente. O comando total da central continua disponível.
-                  </>
-                ) : (
-                  <>
-                    {noSpecificProcedure && clientPhone && "Zonas, contatos e usuários estão cadastrados. "}
-                    {noSpecificProcedure
-                      ? "Não há protocolo específico para este tipo de evento; siga o procedimento geral e confirme com o supervisor se necessário."
-                      : "Não há telefone cadastrado para este cliente; confirme outro meio de contato antes de orientar o atendimento."}
-                    {noSpecificProcedure && !clientPhone && " O telefone do cliente também não está cadastrado."}
-                  </>
-                )}
+          {/* Faixa do evento */}
+          <div className="relative mt-4">
+            <div className={`relative flex h-[80px] items-center justify-center overflow-hidden bg-gradient-to-r sm:h-[88px] [clip-path:polygon(2.2%_0,100%_0,97.8%_100%,0_100%)] ${occurrenceBannerClasses(occurrenceBannerToneValue)}`}>
+              <div className="absolute left-0 top-0 flex h-full w-[110px] items-center justify-center bg-black/20 [clip-path:polygon(0_0,100%_0,72%_100%,0_100%)] sm:w-[150px]">
+                <div className="grid h-12 w-12 place-items-center rounded-full border-2 border-white/80 bg-black/15 shadow-[0_0_18px_rgba(255,255,255,0.25)] sm:h-16 sm:w-16">
+                  <Siren className="h-7 w-7 text-white sm:h-9 sm:w-9" />
+                </div>
+              </div>
+              <p className="relative z-10 line-clamp-2 px-[110px] text-center text-[22px] font-black uppercase tracking-wide text-white sm:px-[150px] sm:text-[29px] lg:text-[36px]">
+                {selectedEvent.qualifier}{selectedEvent.eventCode} {eventTitle}{eventZone ? ` - ${eventZone.name}` : ""}
               </p>
-              <div className="pc-chips">
-                {missingRegistrationChips.map((chip) => <span key={chip} className="pc-chip">{chip}</span>)}
+              <div className="absolute right-0 top-0 flex h-full w-[100px] items-center justify-end gap-2 overflow-hidden pr-5 sm:w-[130px] sm:pr-6">
+                <span className="h-[140%] w-2.5 rotate-[22deg] bg-black/20 sm:w-3" />
+                <span className="h-[140%] w-2.5 rotate-[22deg] bg-black/20 sm:w-3" />
+                <span className="h-[140%] w-2.5 rotate-[22deg] bg-black/20 sm:w-3" />
               </div>
             </div>
-            <div className="pc-alert-actions">
-              {criticalRegistrationMissing ? (
-                <>
-                  <button type="button" className="pc-btn pc-btn-danger" onClick={openClientRegistration}>
-                    <Users className="h-3.5 w-3.5" /> Atualizar cadastro
-                  </button>
-                  <button type="button" className="pc-btn pc-btn-secondary" onClick={() => setSupervisorOpen(true)}>
-                    <Headphones className="h-3.5 w-3.5" /> Falar com supervisor
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="pc-btn pc-btn-primary" onClick={() => setSupervisorOpen(true)}>
-                    <Headphones className="h-3.5 w-3.5" /> Falar com supervisor
-                  </button>
-                  <button type="button" className="pc-btn pc-btn-secondary" onClick={openClientRegistration}>
-                    <Users className="h-3.5 w-3.5" /> {noSpecificProcedure ? "Cadastrar protocolo" : "Cadastrar telefone"}
-                  </button>
-                </>
-              )}
-            </div>
           </div>
-        )}
 
-        {isOtherOperatorObservation ? (
-          <div className="pc-card mt-3">
-            <div className="flex flex-col items-center py-6 text-center">
-              <Users className="mb-3 h-9 w-9 text-amber-500" aria-hidden="true" />
-              <h3 className="text-base font-bold text-slate-800">Atendimento em observação</h3>
-              <p className="mt-2 max-w-xl text-xs leading-relaxed text-slate-600">
+          {/* Linha de situação */}
+          <div className="mx-auto flex w-full flex-wrap items-center justify-center gap-x-8 gap-y-2 px-6 py-3 text-[17px] sm:px-8 sm:text-[19px] lg:text-[20px]">
+            <p><span className="font-extrabold text-emerald-500">Status:</span> <span className={`font-semibold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{occurrenceQueueStatusLabel(selectedEvent.queueStatus)}</span></p>
+            <span className={`hidden h-6 w-px sm:block ${occurrenceDark ? "bg-sky-400/30" : "bg-sky-300"}`} />
+            <p className="flex items-center gap-2">
+              <CalendarDays className="h-6 w-6 text-sky-500" />
+              <span className="font-extrabold text-sky-500">Ocorrido em:</span>
+              <span className={`font-semibold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{eventTimeLabel}</span>
+            </p>
+            <span className={`hidden h-6 w-px sm:block ${occurrenceDark ? "bg-sky-400/30" : "bg-sky-300"}`} />
+            <p className="flex items-center gap-2">
+              <Flag className="h-6 w-6 text-amber-500" />
+              <span className="font-extrabold text-amber-500">Prioridade:</span>
+              <span className={`font-extrabold ${occurrencePriorityClasses(selectedEvent.priority)}`}>{selectedPriority.label}</span>
+            </p>
+            {getPanelUserDisplayText(selectedEvent, selectedPanelUser) && (
+              <>
+                <span className={`hidden h-6 w-px sm:block ${occurrenceDark ? "bg-sky-400/30" : "bg-sky-300"}`} />
+                <p className="flex items-center gap-2">
+                  <UserRound className="h-6 w-6 text-sky-500" />
+                  <span className={`font-semibold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{getPanelUserDisplayText(selectedEvent, selectedPanelUser)}</span>
+                </p>
+              </>
+            )}
+          </div>
+
+          {panelWarning && (
+            <div role="alert" className={`mb-3 rounded-[10px] border-2 px-4 py-2 text-[14px] font-semibold ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-200" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
+              {panelWarning}
+            </div>
+          )}
+
+          {missingRegistrationChips.length > 0 && (
+            <div role="alert" className={`mb-3 rounded-[10px] border-2 px-4 py-3 ${criticalRegistrationMissing ? (occurrenceDark ? "border-red-400/50 bg-red-500/10" : "border-red-300 bg-red-50") : (occurrenceDark ? "border-amber-400/50 bg-amber-500/10" : "border-amber-300 bg-amber-50")}`}>
+              <div className="flex flex-wrap items-start gap-3">
+                <span className={`mt-0.5 shrink-0 ${criticalRegistrationMissing ? "text-red-500" : "text-amber-500"}`}>
+                  {criticalRegistrationMissing ? <AlertTriangle className="h-6 w-6" /> : <Info className="h-6 w-6" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className={`text-[18px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>
+                    {criticalRegistrationMissing
+                      ? "Cadastro incompleto"
+                      : noSpecificProcedure
+                        ? "Protocolo específico não cadastrado"
+                        : "Telefone do cliente não cadastrado"}
+                  </h3>
+                  <p className={`mt-1 text-[14px] leading-relaxed ${occurrenceDark ? "text-slate-200" : "text-slate-700"}`}>
+                    {criticalRegistrationMissing ? (
+                      <>
+                        {eventTranslationMissing && <>O evento <strong>{selectedEvent.qualifier}{selectedEvent.eventCode}</strong> não tem tradução cadastrada. </>}
+                        {noTreatmentZones
+                          ? "Sem zonas cadastradas. "
+                          : zoneMissing && eventZoneNumber
+                            ? <>A zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não está cadastrada neste sistema. </>
+                            : null}
+                        {noTreatmentContacts && "Sem contatos. "}
+                        {noTreatmentUsers && "Sem usuários. "}
+                        Confirme os dados antes de orientar o cliente. O comando total da central continua disponível.
+                      </>
+                    ) : (
+                      <>
+                        {noSpecificProcedure && clientPhone && "Zonas, contatos e usuários estão cadastrados. "}
+                        {noSpecificProcedure
+                          ? "Não há protocolo específico para este tipo de evento; siga o procedimento geral e confirme com o supervisor se necessário."
+                          : "Não há telefone cadastrado para este cliente; confirme outro meio de contato antes de orientar o atendimento."}
+                        {noSpecificProcedure && !clientPhone && " O telefone do cliente também não está cadastrado."}
+                      </>
+                    )}
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {missingRegistrationChips.map((chip) => (
+                      <span key={chip} className={`rounded-full border px-2.5 py-0.5 text-[12px] font-bold ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-200" : "border-amber-300 bg-white text-amber-800"}`}>{chip}</span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {criticalRegistrationMissing ? (
+                    <>
+                      <button type="button" className="pc-btn pc-btn-danger" onClick={openClientRegistration}><Users className="h-3.5 w-3.5" /> Atualizar cadastro</button>
+                      <button type="button" className="pc-btn pc-btn-secondary" onClick={() => setSupervisorOpen(true)}><Headphones className="h-3.5 w-3.5" /> Falar com supervisor</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="pc-btn pc-btn-primary" onClick={() => setSupervisorOpen(true)}><Headphones className="h-3.5 w-3.5" /> Falar com supervisor</button>
+                      <button type="button" className="pc-btn pc-btn-secondary" onClick={openClientRegistration}><Users className="h-3.5 w-3.5" /> {noSpecificProcedure ? "Cadastrar protocolo" : "Cadastrar telefone"}</button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isOtherOperatorObservation ? (
+            <div className={`rounded-[10px] border-2 p-6 text-center ${occurrenceDark ? "border-amber-400/40 bg-amber-500/5" : "border-amber-300 bg-amber-50"}`}>
+              <Users className="mx-auto mb-3 h-9 w-9 text-amber-500" aria-hidden="true" />
+              <h3 className={`text-[20px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>Atendimento em observação</h3>
+              <p className={`mx-auto mt-2 max-w-xl text-[14px] leading-relaxed ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
                 Ocorrência pausada em <strong>{selectedEvent.queueStatus}</strong> com <strong>{selectedEvent.incidentOperatorName || "outro operador"}</strong>.
                 Status e motivo serão preservados ao abrir/assumir o painel; o histórico existente é preservado.
               </p>
-              {selectedEvent.pauseReason && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-left text-xs text-amber-800">Motivo da pausa: {selectedEvent.pauseReason}</p>}
-              {selectedIncidentNotesForDisplay && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-left text-xs text-slate-700">{selectedIncidentNotesForDisplay}</p>}
+              {selectedEvent.pauseReason && <p className={`mx-auto mt-3 max-w-xl rounded-lg p-3 text-left text-[14px] ${occurrenceDark ? "bg-amber-500/10 text-amber-200" : "bg-white text-amber-800"}`}>Motivo da pausa: {selectedEvent.pauseReason}</p>}
+              {selectedIncidentNotesForDisplay && <p className={`mx-auto mt-3 max-w-xl whitespace-pre-wrap rounded-lg p-3 text-left text-[14px] ${occurrenceDark ? "bg-slate-800/60 text-slate-200" : "bg-white text-slate-700"}`}>{selectedIncidentNotesForDisplay}</p>}
               <button className="pc-btn pc-btn-amber mt-4" disabled={openPending} onClick={() => void assumeSelectedObservation()}>
                 <Users className="h-4 w-4" /> {openPending ? "Assumindo..." : "Assumir atendimento"}
               </button>
             </div>
-          </div>
-        ) : isOtherOperatorAttendance ? (
-          <div className="pc-card mt-3" role="alert">
-            <div className="flex flex-col items-center py-6 text-center">
-              <Users className="mb-3 h-9 w-9 text-sky-500" aria-hidden="true" />
-              <p className="text-[10px] font-extrabold uppercase tracking-wide text-amber-700">OCORRÊNCIA EM ATENDIMENTO POR {selectedEvent.panelOperatorName || "OUTRO OPERADOR"}</p>
-              <h3 className="mt-1 text-base font-bold text-slate-800">Ocorrência em atendimento por {selectedEvent.panelOperatorName || "outro operador"}</h3>
-              <p className="mt-2 max-w-xl text-xs leading-relaxed text-slate-600">
+          ) : isOtherOperatorAttendance ? (
+            <div role="alert" className={`rounded-[10px] border-2 p-6 text-center ${occurrenceDark ? "border-sky-400/40 bg-sky-500/5" : "border-sky-300 bg-sky-50"}`}>
+              <Users className="mx-auto mb-3 h-9 w-9 text-sky-500" aria-hidden="true" />
+              <p className="text-[12px] font-extrabold uppercase tracking-wide text-amber-600">OCORRÊNCIA EM ATENDIMENTO POR {selectedEvent.panelOperatorName || "OUTRO OPERADOR"}</p>
+              <h3 className={`mt-1 text-[20px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>Ocorrência em atendimento por {selectedEvent.panelOperatorName || "outro operador"}</h3>
+              <p className={`mx-auto mt-2 max-w-xl text-[14px] leading-relaxed ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
                 Esta ocorrência está em atendimento por <strong>{selectedEvent.panelOperatorName || "outro operador"}</strong>. Você pode consultar contatos, notas e logs;
                 controles operacionais ficam bloqueados até o lease ser liberado.
               </p>
-              {selectedIncidentNotesForDisplay && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-left text-xs text-slate-700">{selectedIncidentNotesForDisplay}</p>}
-              {selectedEvent.pauseReason && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-left text-xs text-amber-800">Motivo da pausa: {selectedEvent.pauseReason}</p>}
-            </div>
-          </div>
-        ) : (
-          <>
-            {selectedEvent.queueStatus === "maintenance" && (
-              <div className="mt-3 rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-xs text-yellow-900 dark:border-yellow-800 dark:bg-yellow-950/40 dark:text-yellow-200">
-                <strong>Sistema em manutenção.</strong> A ocorrência continua consultável, permite contatos, notas e finalização; retirar a manutenção do sistema é uma ação separada e não finaliza a ocorrência.
-                {selectedEvent.pauseReason && <span className="mt-1 block">Motivo: {selectedEvent.pauseReason}</span>}
-                <button className="pc-btn pc-btn-danger pc-btn-sm mt-2" onClick={() => void releaseMaintenance()} disabled={!canOperateSelected || endMaintenanceMut.isPending}>
-                  <Wrench className="h-3.5 w-3.5" /> {endMaintenanceMut.isPending ? "Retirando..." : "Retirar manutenção do sistema"}
-                </button>
-              </div>
-            )}
-
-            {!canOperateSelected && (
-              <div role="status" className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
-                Modo consulta: nenhum controle operacional será enviado. Use Assumir atendimento se a ocorrência estiver pausada.
-              </div>
-            )}
-            <div className="pc-action-bar" role="toolbar" aria-label="Ações do atendimento">
-              {assumeAvailable && (
-                <button type="button" className="pc-action primary" disabled={openPending} onClick={() => void assumeSelectedObservation()}>
-                  <Users /> {openPending ? "Assumindo..." : "Atender"} <kbd aria-hidden="true">F2</kbd>
-                </button>
-              )}
-              <button type="button" className="pc-action orange" disabled={!canOperateSelected} onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }}>
-                <CarFront /> Tático <kbd aria-hidden="true">F4</kbd>
-              </button>
-              <button type="button" className="pc-action" onClick={() => window.open(selectedSystem?.id ? `/alarm-systems?system=${selectedSystem.id}` : "/alarm-systems", "_blank", "noopener,noreferrer")}>
-                <ExternalLink /> Ir para o sistema
-              </button>
-              {selectedSystem?.id && (
-                <button type="button" className="pc-action" disabled={!canOperateSelected} onClick={() => setQuickScheduleSystem({ id: selectedSystem.id, account: selectedEvent.account, clientName: selectedClient?.fantasyName || selectedClient?.name || selectedEvent.clientName, brand: selectedSystem.brand, model: selectedSystem.model })}>
-                  <CalendarClock /> Consultar agenda
-                </button>
-              )}
-              <span className="pc-action-sep" aria-hidden="true" />
-              <button type="button" className="pc-action green" onClick={() => setTreatmentPanel("contacts")}>
-                <Phone /> Contatos ({treatmentContacts.length})
-              </button>
-              <button type="button" className="pc-action blue" onClick={() => setTreatmentPanel("users")}>
-                <Users /> Usuários ({treatmentAlarmUsers.length})
-              </button>
-              <button type="button" className="pc-action" onClick={() => setTreatmentPanel("cameras")}>
-                <Camera /> Câmeras
-              </button>
-              {!selectedSystemInMaintenance && (
-                <button type="button" className="pc-action yellow" onClick={openMaintenance} disabled={!canOperateSelected}>
-                  <Wrench /> Manutenção
-                </button>
-              )}
-              <button type="button" className="pc-action red" disabled={!canOperateSelected || recordAuditActionMut.isPending} onClick={async () => { if (await recordAuditAction({ action: "police_action_registered" })) toast.info("Acionamento manual da Polícia registrado; o sistema não realiza ligação."); }}>
-                <Shield /> Polícia
+              {selectedIncidentNotesForDisplay && <p className={`mx-auto mt-3 max-w-xl whitespace-pre-wrap rounded-lg p-3 text-left text-[14px] ${occurrenceDark ? "bg-slate-800/60 text-slate-200" : "bg-white text-slate-700"}`}>{selectedIncidentNotesForDisplay}</p>}
+              {selectedEvent.pauseReason && <p className={`mx-auto mt-3 max-w-xl rounded-lg p-3 text-left text-[14px] ${occurrenceDark ? "bg-amber-500/10 text-amber-200" : "bg-white text-amber-800"}`}>Motivo da pausa: {selectedEvent.pauseReason}</p>}
+              <button type="button" className="pc-btn pc-btn-secondary mt-4" onClick={() => setTreatmentPanel("events")}>
+                <History className="h-4 w-4" /> Consultar últimos eventos do cliente
               </button>
             </div>
+          ) : (
+            <>
+              {selectedEvent.queueStatus === "maintenance" && (
+                <div className={`mb-3 rounded-[10px] border-2 px-4 py-2 text-[14px] ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-200" : "border-yellow-300 bg-yellow-50 text-yellow-900"}`}>
+                  <strong>Sistema em manutenção.</strong> A ocorrência continua consultável, permite contatos, notas e finalização; retirar a manutenção do sistema é uma ação separada e não finaliza a ocorrência.
+                  {selectedEvent.pauseReason && <span className="mt-1 block">Motivo: {selectedEvent.pauseReason}</span>}
+                  <button className="pc-btn pc-btn-danger pc-btn-sm mt-2" onClick={() => void releaseMaintenance()} disabled={!canOperateSelected || endMaintenanceMut.isPending}>
+                    <Wrench className="h-3.5 w-3.5" /> {endMaintenanceMut.isPending ? "Retirando..." : "Retirar manutenção do sistema"}
+                  </button>
+                </div>
+              )}
 
-            <div className="pc-grid">
-              <div className="pc-main-col">
-                {selectedIncidentNotesForDisplay && (
-                  <div className="pc-card">
-                    <details>
-                      <summary className="cursor-pointer text-[11px] font-semibold text-sky-700">Registro anterior e transferência do atendimento</summary>
-                      <p className="mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed text-slate-700">{selectedIncidentNotesForDisplay}</p>
-                    </details>
+              {!canOperateSelected && (
+                <div role="status" className={`mb-3 rounded-[10px] border-2 px-4 py-2 text-[14px] ${occurrenceDark ? "border-sky-400/50 bg-sky-500/10 text-sky-200" : "border-sky-200 bg-sky-50 text-sky-800"}`}>
+                  Modo consulta: nenhum controle operacional será enviado. Use Assumir atendimento se a ocorrência estiver pausada.
+                </div>
+              )}
+
+              {/* Registro do atendimento */}
+              <div className={`rounded-[10px] border-2 ${occurrenceDark ? "border-sky-400/30 bg-[#061a33]/70" : "border-sky-300 bg-white/80 shadow-sm"}`}>
+                <textarea
+                  value={attendingNotes}
+                  onChange={(event) => setAttendingNotes(event.target.value)}
+                  disabled={!canOperateSelected}
+                  aria-label="Registro do atendimento"
+                  placeholder="Registro do atendimento, contatos realizados e providências..."
+                  className={`min-h-[96px] w-full resize-none bg-transparent p-4 text-[15px] leading-relaxed outline-none sm:min-h-[110px] sm:text-[16px] ${occurrenceDark ? "text-white placeholder:text-slate-400" : "text-slate-900 placeholder:text-slate-500"}`}
+                />
+                <div className={`flex flex-wrap items-center justify-between gap-2 px-4 pb-3 ${occurrenceDark ? "text-slate-300" : "text-slate-700"}`}>
+                  <div className="flex items-center gap-2 text-[15px] sm:text-[16px]">
+                    <UserRound className="h-5 w-5" /> Atendente: <strong className={occurrenceDark ? "text-white" : "text-slate-900"}>{user?.name || "Operador"}</strong>
                   </div>
-                )}
+                  <div className="flex flex-wrap items-center gap-3 text-[13px]">
+                    <label className="flex items-center gap-1.5"><input type="checkbox" disabled={!canOperateSelected} checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} /> <Mail className="h-3.5 w-3.5" /> E-mail</label>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" disabled={!canOperateSelected} checked={sendPush} onChange={(event) => setSendPush(event.target.checked)} /> <Send className="h-3.5 w-3.5" /> Push</label>
+                    <MoveDiagonal className={`h-4 w-4 ${occurrenceDark ? "text-slate-400" : "text-slate-500"}`} />
+                  </div>
+                </div>
+              </div>
 
-                <div className="pc-detail-grid">
-                  <div className="pc-detail-main">
-                    <div className="pc-card pc-tabs-card">
-                      <div className="pc-tabs" role="tablist" aria-label="Detalhes do atendimento">
-                        {([
-                          { key: "contacts", label: "Contatos", count: treatmentContacts.length },
-                          { key: "users", label: "Usuários", count: treatmentAlarmUsers.length },
-                          { key: "procedures", label: "Providências", count: treatmentProcedures.length },
-                          { key: "history", label: "Histórico", count: 0 },
-                          { key: "location", label: "Local", count: 0 },
-                        ] as const).map((tab) => (
-                          <button key={tab.key} type="button" role="tab" aria-selected={detailTab === tab.key} className={`pc-tab ${detailTab === tab.key ? "active" : ""}`} onClick={() => setDetailTab(tab.key)}>
-                            {tab.label}{tab.count > 0 && <span>{tab.count}</span>}
+              <div className={`mt-2 rounded-[10px] border px-4 py-2 ${occurrenceDark ? "border-sky-400/20 bg-[#061a33]/50" : "border-sky-200 bg-white/60"}`}>
+                <details>
+                  <summary className={`cursor-pointer text-[13px] font-semibold ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Registros deste atendimento — não são o protocolo</summary>
+                  <div className="mt-2 space-y-2">
+                    {attendingNotes.trim() && (
+                      <div className={`rounded-md border p-3 ${occurrenceDark ? "border-emerald-400/30 bg-emerald-500/5" : "border-emerald-200 bg-emerald-50"}`}>
+                        <p className={`text-[10px] font-bold uppercase tracking-wide ${occurrenceDark ? "text-emerald-300" : "text-emerald-700"}`}>Registro em andamento</p>
+                        <p className={`mt-1 whitespace-pre-wrap text-[12px] ${occurrenceDark ? "text-slate-200" : "text-slate-700"}`}>{attendingNotes}</p>
+                      </div>
+                    )}
+                    {logs.slice(-3).map((log, index) => (
+                      <p key={index} className={`rounded px-3 py-2 font-mono text-[12px] ${occurrenceDark ? "bg-slate-800/50 text-slate-300" : "bg-slate-50 text-slate-600"}`}>{log}</p>
+                    ))}
+                  </div>
+                </details>
+              </div>
+
+              {selectedIncidentNotesForDisplay && (
+                <div className={`mt-2 rounded-[10px] border px-4 py-2 ${occurrenceDark ? "border-sky-400/20 bg-[#061a33]/50" : "border-sky-200 bg-white/60"}`}>
+                  <details>
+                    <summary className={`cursor-pointer text-[13px] font-semibold ${occurrenceDark ? "text-sky-300" : "text-sky-700"}`}>Registro anterior e transferência do atendimento</summary>
+                    <p className={`mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed ${occurrenceDark ? "text-slate-300" : "text-slate-700"}`}>{selectedIncidentNotesForDisplay}</p>
+                  </details>
+                </div>
+              )}
+
+              <div className="mt-4">{occurrenceTabsBar}</div>
+
+              <div className="pt-4">
+                {detailTab === "cameras" && (
+                  <section className={`rounded-[10px] border-2 ${occurrenceDark ? "border-sky-400/25 bg-[#061a33]/70" : "border-sky-200 bg-white/85 shadow-sm"}`}>
+                    <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 ${occurrenceDark ? "border-sky-400/20" : "border-sky-100"}`}>
+                      <div>
+                        <h2 className={`text-[22px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>Câmeras</h2>
+                        <p className={`text-[14px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Integração prevista para a etapa final do projeto.</p>
+                      </div>
+                      <span className={`inline-flex items-center rounded-full border px-3 py-0.5 text-[13px] font-bold ${occurrenceDark ? "border-amber-400/40 bg-amber-500/10 text-amber-300" : "border-amber-300 bg-amber-50 text-amber-800"}`}>Em breve</span>
+                    </div>
+                    <OccurrenceEmptyState
+                      dark={occurrenceDark}
+                      icon={<Camera className="h-5 w-5" />}
+                      title="Câmeras em breve"
+                      description={clientCameras && clientCameras.length > 0 ? `Este cliente possui ${clientCameras.length} câmera(s) cadastrada(s). A visualização completa de câmeras será implantada na etapa final do projeto.` : "A visualização de câmeras não faz parte desta etapa. O botão permanece fixo na tela para a futura implantação."}
+                    />
+                    {clientCameras && clientCameras.some((camera: any) => camera.isActive !== false) && (
+                      <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {(clientCameras || []).filter((camera: any) => camera.isActive !== false).map((camera: any, index: number) => (
+                          <button
+                            key={camera.id}
+                            type="button"
+                            disabled={recordAuditActionMut.isPending || !!failedAuditAction}
+                            onClick={() => {
+                              setExpandedCam((clientCameras || []).findIndex((item: any) => item.id === camera.id) + 1);
+                              void recordAuditAction({ action: "camera_viewed", targetId: camera.id });
+                            }}
+                            aria-label={`Abrir Câmera ${index + 1} — ${camera.name}`}
+                            className={`flex min-h-20 items-center gap-3 rounded-[12px] border-2 px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] hover:bg-[#0d3559]" : "border-sky-300 bg-white hover:bg-sky-50"}`}
+                          >
+                            <Camera className={`h-7 w-7 shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+                            <span className="min-w-0">
+                              <strong className={`block text-[17px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>Câmera {index + 1}</strong>
+                              <span className={`block truncate text-[15px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>{camera.name}</span>
+                            </span>
                           </button>
                         ))}
                       </div>
-                      <div className="pc-tab-body" role="tabpanel">
-                        {detailTab === "contacts" && (
+                    )}
+                  </section>
+                )}
+
+                {detailTab === "panel" && (
+                  <div className="flex flex-col gap-3" data-testid="panel-tab">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {assumeAvailable && (
+                        <button type="button" className="pc-btn pc-btn-primary" disabled={openPending} onClick={() => void assumeSelectedObservation()}>
+                          <Users className="h-4 w-4" /> {openPending ? "Assumindo..." : "Atender"} <kbd aria-hidden="true">F2</kbd>
+                        </button>
+                      )}
+                      <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }}>
+                        <CarFront className="h-4 w-4" /> Tático <kbd aria-hidden="true">F4</kbd>
+                      </button>
+                      <button type="button" className="pc-btn pc-btn-secondary" onClick={() => window.open(selectedSystem?.id ? `/alarm-systems?system=${selectedSystem.id}` : "/alarm-systems", "_blank", "noopener,noreferrer")}>
+                        <ExternalLink className="h-4 w-4" /> Ir para o sistema
+                      </button>
+                      {selectedSystem?.id && (
+                        <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => setQuickScheduleSystem({ id: selectedSystem.id, account: selectedEvent.account, clientName: selectedClient?.fantasyName || selectedClient?.name || selectedEvent.clientName, brand: selectedSystem.brand, model: selectedSystem.model })}>
+                          <CalendarClock className="h-4 w-4" /> Consultar agenda
+                        </button>
+                      )}
+                      {!selectedSystemInMaintenance && (
+                        <button type="button" className="pc-btn pc-btn-secondary" onClick={openMaintenance} disabled={!canOperateSelected}>
+                          <Wrench className="h-4 w-4" /> Manutenção
+                        </button>
+                      )}
+                      <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected || recordAuditActionMut.isPending} onClick={async () => { if (await recordAuditAction({ action: "police_action_registered" })) toast.info("Acionamento manual da Polícia registrado; o sistema não realiza ligação."); }}>
+                        <Shield className="h-4 w-4" /> Polícia
+                      </button>
+                      <button type="button" className="pc-btn pc-btn-secondary" onClick={() => setTreatmentPanel("events")}>
+                        <History className="h-4 w-4" /> Consultar últimos eventos do cliente
+                      </button>
+                    </div>
+
+                    {selectedEvent.queueStatus === "tactical" && (
+                      <div className={`rounded-[12px] border-2 px-4 py-3 ${occurrenceDark ? "border-sky-400/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
+                        <label htmlFor="patrol-audit-status" className={`text-[15px] font-bold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>Atualizar status informado do patrulheiro</label>
+                        <select id="patrol-audit-status" value="" disabled={!canOperateSelected || recordAuditActionMut.isPending} onChange={(event) => void recordAuditAction({ action: "tactical_status_updated", tacticalStatus: event.target.value as "en_route" | "arrived" | "inspection" | "completed" })} className={`mt-2 w-full max-w-[420px] rounded-[8px] border-2 p-2.5 text-[15px] ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] text-white" : "border-sky-300 bg-white text-[#0b2a5b]"}`}>
+                          <option value="">Registrar atualização…</option>
+                          <option value="en_route">Em deslocamento</option>
+                          <option value="arrived">Chegou ao local</option>
+                          <option value="inspection">Em verificação</option>
+                          <option value="completed">Verificação concluída</option>
+                        </select>
+                        <p className={`mt-1 text-[13px] ${occurrenceDark ? "text-slate-400" : "text-slate-500"}`}>Registro manual; não é localização ou status automático da viatura.</p>
+                      </div>
+                    )}
+                    <div className="flex items-center gap-3">
+                      <span className={`h-[2px] flex-1 ${occurrenceDark ? "bg-gradient-to-r from-transparent via-sky-500 to-sky-400" : "bg-gradient-to-r from-transparent via-sky-400 to-sky-500"}`} />
+                      <h2 className={`shrink-0 text-[19px] font-extrabold sm:text-[21px] ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>Painel {selectedEvent.partition || 1} / 1</h2>
+                      <span className={`h-[2px] flex-1 ${occurrenceDark ? "bg-gradient-to-l from-transparent via-sky-500 to-sky-400" : "bg-gradient-to-l from-transparent via-sky-400 to-sky-500"}`} />
+                    </div>
+
+                    <div className={`flex shrink-0 flex-wrap items-center gap-3 rounded-[16px] border-2 px-4 py-2 shadow-sm sm:px-5 ${occurrenceDark ? "border-sky-500/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
+                      <div className={`grid h-14 w-14 shrink-0 place-items-center rounded-[14px] ${occurrenceDark ? "border border-sky-400/50 bg-[#0b3a63] text-white" : "bg-[#0b3d91] text-white"}`}>
+                        <Radio className="h-8 w-8" />
+                      </div>
+                      <span className={`inline-flex items-center gap-2 rounded-full px-3 py-0.5 text-[14px] font-bold ${selectedSystemConnection === "online" ? (occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800") : (occurrenceDark ? "bg-red-500/15 text-red-300" : "bg-red-100 text-red-800")}`}>
+                        <span className={`h-2.5 w-2.5 rounded-full ${selectedSystemConnection === "online" ? "bg-emerald-500" : "bg-red-500"}`} /> {selectedSystemConnection === "online" ? "Conectado" : "Desconectado"}
+                      </span>
+                      <div className="min-w-0">
+                        <p className={`text-[20px] font-extrabold leading-tight sm:text-[22px] ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{clientDisplayName}</p>
+                        <p className="text-[15px] font-semibold text-sky-500 sm:text-[16px]">{selectedEvent.systemModel || "Central não informada"}</p>
+                        <p className={`text-[14px] font-semibold sm:text-[15px] ${occurrenceDark ? "text-slate-200" : "text-[#0b2a5b]"}`}>{selectedRemoteBrand || "Fabricante não identificado"}</p>
+                      </div>
+                      <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto sm:gap-3">
+                        <OccurrenceSummaryCard dark={occurrenceDark} icon={<Cpu className="h-7 w-7" />} label="Central" value={selectedEvent.systemModel || "—"} />
+                        <OccurrenceSummaryCard dark={occurrenceDark} icon={<Settings className="h-7 w-7" />} label="Fabricante" value={selectedRemoteBrand || "—"} />
+                        <OccurrenceSummaryCard dark={occurrenceDark} icon={<Layers className="h-7 w-7" />} label="Painel" value={`${selectedEvent.partition || 1} / 1`} />
+                      </div>
+                    </div>
+
+                    <div className={`flex min-h-0 flex-col overflow-hidden rounded-[16px] border-2 shadow-sm ${occurrenceDark ? "border-sky-500/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
+                      <div className={`flex shrink-0 items-center justify-between px-4 py-2 sm:px-5 ${occurrenceDark ? "bg-gradient-to-r from-[#0a3d6e] to-[#0b5a9e]" : "bg-gradient-to-r from-[#0b3d91] to-[#0e4ea6]"}`}>
+                        <p className="flex items-center gap-2 text-[20px] font-extrabold text-white"><Layers className="h-6 w-6" /> Setores</p>
+                        <span className="sr-only">Zonas e setores</span>
+                        <span className="rounded-full bg-white/15 px-3 py-0.5 text-[13px] font-bold text-white">{activeTreatmentZones.length} zona(s)</span>
+                      </div>
+                      <div className="overflow-auto">
+                        {selectedRemoteBrand === "COMPATEC" && selectedRemoteSystemId && selectedEvent.incidentId ? (
+                          <fieldset disabled={!canOperateSelected} className="p-3">
+                            <CompatecZoneConfigurationPanel alarmSystemId={selectedRemoteSystemId} incidentId={selectedEvent.incidentId} leaseToken={panelLease?.leaseToken} account={selectedEvent.account} model={selectedSystem?.model || selectedEvent.systemModel} macAddress={selectedSystem?.macAddress} imeiGprs={selectedSystem?.imeiGprs} receiverPort={selectedSystem?.receiverPort || selectedEvent.receiverPort} canOperate={canOperateSelected && Boolean(panelLease?.leaseToken)} />
+                          </fieldset>
+                        ) : noTreatmentZones ? (
+                          <OccurrenceEmptyState
+                            dark={occurrenceDark}
+                            icon={<MapPin className="h-5 w-5" />}
+                            title="Nenhuma zona cadastrada"
+                            description={eventZoneNumber ? `O evento veio da zona ${String(eventZoneNumber).padStart(3, "0")}, mas ela não existe no cadastro deste sistema. Sem essa informação, o operador não consegue orientar a verificação do local.` : "Não há cadastro de zonas neste sistema. Sem essa informação, o operador não consegue orientar a verificação do local."}
+                            action={<button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar zonas</button>}
+                          />
+                        ) : (
                           <>
-                            <div className="pc-tab-toolbar">
-                              <span>{treatmentContacts.length} contato(s) vinculado(s) a esta central</span>
-                              <button type="button" className="pc-card-action" onClick={() => setTreatmentPanel("contacts")}>Gerenciar contatos</button>
-                            </div>
-                            {treatmentContacts.length === 0 ? (
-                              <div className="pc-empty warning">
-                                <div className="pc-empty-icon"><PhoneOff className="h-4 w-4" /></div>
-                                <strong>Nenhum contato cadastrado</strong>
-                                <p>Sem um responsável, não é possível confirmar o disparo com o cliente.</p>
-                                <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar contato</button>
+                            {zoneMissing && eventZoneNumber && (
+                              <div className={`m-3 flex items-start gap-2 rounded-[10px] border-2 px-3 py-2 text-[14px] ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-200" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                <span><strong>Zona {String(eventZoneNumber).padStart(3, "0")} não cadastrada.</strong> O evento veio desta zona, mas ela não existe no cadastro deste sistema.</span>
                               </div>
-                            ) : (
-                              <div className="pc-contact-list">
-                                {treatmentContacts.map((contact: any) => {
-                                  const phone = String(contact.phone || "");
-                                  const whatsapp = String(contact.whatsapp || phone || "");
-                                  const phoneDigits = phone.replace(/\D/g, "");
-                                  const whatsappDigits = whatsapp.replace(/\D/g, "");
-                                  const whatsappInternational = whatsappDigits.startsWith("55") ? whatsappDigits : `55${whatsappDigits}`;
-                                  const initials = String(contact.name || "Contato").split(/\s+/).filter(Boolean).slice(0, 2).map((part: string) => part[0]?.toUpperCase()).join("");
+                            )}
+                            <table className="w-full min-w-[760px] border-collapse text-left">
+                              <thead>
+                                <tr className={occurrenceDark ? "bg-[#0a3a66] text-slate-100" : "bg-[#dbeafe] text-[#0b2a5b]"}>
+                                  <th className={`w-[180px] border-b border-r px-4 py-2 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Setor / Usuário</th>
+                                  <th className={`border-b border-r px-4 py-2 text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Descrição</th>
+                                  <th className={`w-[150px] border-b border-r px-4 py-2 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Tipo</th>
+                                  <th className={`w-[150px] border-b border-r px-4 py-2 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Inibir</th>
+                                  <th className={`w-[150px] border-b px-4 py-2 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Restaurar</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {activeTreatmentZones.map((zone: any, index: number) => {
+                                  const isEventZone = eventZone?.id === zone.id;
                                   return (
-                                    <div key={contact.id} className="pc-contact-item">
-                                      <div className="pc-contact-avatar">{initials || "CT"}</div>
-                                      <div className="min-w-0">
-                                        <strong>{contact.name}</strong>
-                                        <span>{contact.role || "Contato do sistema"} · {phone || whatsapp || "Telefone não informado"}</span>
-                                      </div>
-                                      <div className="pc-contact-actions">
-                                        {phoneDigits && (
-                                          <button type="button" className="pc-btn pc-btn-secondary" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_call_clicked", contact.id, `tel:${phoneDigits}`)} aria-label={`Ligar para ${contact.name}`}>
-                                            <Phone className="h-3 w-3" />
-                                          </button>
-                                        )}
-                                        {whatsappDigits && (
-                                          <button type="button" className="pc-btn pc-btn-green" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_whatsapp_clicked", contact.id, `https://wa.me/${whatsappInternational}`)} aria-label={`Abrir WhatsApp de ${contact.name}`}>
-                                            <MessageCircle className="h-3 w-3" />
-                                          </button>
-                                        )}
-                                      </div>
-                                    </div>
+                                    <tr key={zone.id} className={occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                                      <td className={`border-b border-r px-4 py-2 text-center text-[16px] font-extrabold sm:text-[17px] ${occurrenceDark ? "border-sky-500/20 text-white" : "border-sky-200 text-[#0b2a5b]"}`}>
+                                        {String(zone.zoneNumber).padStart(3, "0")}
+                                        {isEventZone && <span className={`mt-1 block text-[11px] font-bold ${occurrenceDark ? "text-amber-300" : "text-amber-700"}`}>Zona do evento</span>}
+                                      </td>
+                                      <td className={`border-b border-r px-4 py-2 text-[15px] font-medium sm:text-[16px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-200 text-[#0b2a5b]"}`}>
+                                        {zone.name}
+                                        {zone.partition && Number(zone.partition) !== Number(selectedEvent.partition || 1) ? <span className={`ml-2 text-[12px] ${occurrenceDark ? "text-slate-400" : "text-slate-500"}`}>Partição {zone.partition}</span> : null}
+                                      </td>
+                                      <td className={`border-b border-r px-4 py-2 text-center text-[14px] ${occurrenceDark ? "border-sky-500/20 text-slate-200" : "border-sky-200 text-slate-700"}`}>{zone.type || "Setor"}</td>
+                                      <td className={`border-b border-r px-4 py-2 text-center ${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
+                                        <button type="button" onClick={() => openRemoteCommand("isolate_zone", Number(zone.zoneNumber))} disabled={!canOperateSelected} className={`inline-flex w-full max-w-[150px] items-center justify-center gap-1.5 rounded-[10px] border-2 px-2 py-1.5 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20" : "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100"}`}>
+                                          <LockKeyhole className="h-4 w-4" /> Inibir
+                                        </button>
+                                      </td>
+                                      <td className={`border-b px-4 py-2 text-center ${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
+                                        <button type="button" onClick={() => openRemoteCommand("restore_zone", Number(zone.zoneNumber))} disabled={!canOperateSelected || (selectedRemoteBrand === "VETTI" && !isVetti24HourZone(zone))} title={selectedRemoteBrand === "VETTI" && !isVetti24HourZone(zone) ? "Na Vetti, Restaurar Zona é usado somente em zonas 24 horas." : undefined} className={`inline-flex w-full max-w-[150px] items-center justify-center gap-1.5 rounded-[10px] border-2 px-2 py-1.5 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] text-white hover:bg-sky-500/10" : "border-sky-300 bg-white text-[#0b2a5b] hover:bg-sky-50"}`}>
+                                          <ShieldCheck className="h-4 w-4" /> Restaurar
+                                        </button>
+                                      </td>
+                                    </tr>
                                   );
                                 })}
-                              </div>
-                            )}
-                          </>
-                        )}
-
-                        {detailTab === "users" && (
-                          <>
-                            <div className="pc-tab-toolbar">
-                              <span>{treatmentAlarmUsers.length} usuário(s) programado(s) nesta central</span>
-                              <button type="button" className="pc-card-action" onClick={() => setTreatmentPanel("users")}>Gerenciar usuários</button>
-                            </div>
-                            {treatmentAlarmUsers.length === 0 ? (
-                              <div className="pc-empty warning">
-                                <div className="pc-empty-icon"><UserX className="h-4 w-4" /></div>
-                                <strong>Nenhum usuário cadastrado</strong>
-                                <p>Sem usuários, o operador não consegue identificar quem tem senha ou autorização para armar e desarmar.</p>
-                                <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar usuário</button>
-                              </div>
-                            ) : (
-                              <div className="pc-contact-list">
-                                {treatmentAlarmUsers.map((panelUser: any) => (
-                                  <div key={panelUser.id} className="pc-user-item">
-                                    <span className="pc-user-number">{String(panelUser.userNumber).padStart(2, "0")}</span>
-                                    <div className="min-w-0">
-                                      <strong>{panelUser.name}</strong>
-                                      <span>{panelUser.phone || "Telefone não informado"} · {panelUser.isActive === false ? "Inativo" : "Ativo"}</span>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </>
-                        )}
-
-                        {detailTab === "procedures" && (
-                          <>
-                            <OperationalProcedurePanel light clientIdentified={!!selectedClient?.id} eventType={treatmentProcedureData?.eventType} procedures={treatmentProcedures} hasSpecificProcedure={treatmentProcedureData?.hasSpecificProcedure} isLoading={treatmentProcedureQuery.isLoading} error={treatmentProcedureQuery.error} onRetry={() => void treatmentProcedureQuery.refetch()} onViewAll={() => setShowProceduresModal(true)} />
-                            {noSpecificProcedure && (
-                              <button type="button" className="pc-btn pc-btn-amber mt-2 w-full" onClick={() => setSupervisorOpen(true)}>
-                                <Headphones className="h-3.5 w-3.5" /> Solicitar orientação ao supervisor
-                              </button>
-                            )}
-                          </>
-                        )}
-
-                        {detailTab === "history" && (
-                          <>
-                            <h3 className="pc-tab-title">O que aconteceu</h3>
-                            <div className="pc-event-summary">
-                              <div className="pc-big-code">{selectedEvent.qualifier}{selectedEvent.eventCode}</div>
-                              <div className="min-w-0">
-                                <strong>{eventTitle}</strong>
-                                <p>Recebido em {eventTimeLabel} · Central {selectedEvent.systemModel || "não informada"} · Conta {selectedEvent.account}</p>
-                              </div>
-                            </div>
-                            <div className="pc-info-grid">
-                              <div><label>Cliente</label><strong>{clientDisplayName}</strong></div>
-                              <div><label>Parceira</label><strong>{selectedPartner?.name || "Sem empresa parceira vinculada"}</strong></div>
-                              <div><label>Endereço</label><strong className={!clientAddress ? "pc-missing" : ""}>{clientAddress || "Não cadastrado"}</strong></div>
-                              <div><label>Telefone principal</label><strong className={!clientPhone ? "pc-missing" : ""}>{clientPhone || "Não cadastrado"}</strong></div>
-                              <div><label>Central</label><strong>{selectedEvent.systemModel || "Não informada"}</strong></div>
-                              <div><label>Porta</label><strong className="pc-mono">{selectedEvent.receiverPort || "Não informada"}</strong></div>
-                              <div><label>Argumento</label><strong className="pc-mono">{selectedEventArgument}</strong></div>
-                              <div><label>Prioridade</label><strong>{selectedPriority.label}</strong></div>
-                            </div>
-                          </>
-                        )}
-
-                        {detailTab === "location" && (
-                          <>
-                            <h3 className="pc-tab-title">Local do evento</h3>
-                            <div className={`pc-location-box ${!clientAddress ? "warning" : ""}`}>
-                              <MapPin className="h-5 w-5 shrink-0" />
-                              <div>
-                                <strong>{clientAddress || "Endereço não cadastrado"}</strong>
-                                <p>{zoneDisplay} · {selectedEvent.systemModel || "Central não informada"}</p>
-                              </div>
-                            </div>
-                            {(noTreatmentZones || zoneMissing) && (
-                              <p className="pc-form-hint mt-2">Sem zonas cadastradas, não é possível confirmar qual setor disparou. Solicite a atualização do cadastro antes de orientar o cliente.</p>
-                            )}
-                            <button type="button" className="pc-btn pc-btn-secondary mt-3" onClick={openClientRegistration}><ExternalLink className="h-3.5 w-3.5" /> Abrir cadastro do cliente</button>
+                              </tbody>
+                            </table>
                           </>
                         )}
                       </div>
                     </div>
-                  </div>
 
-                  <aside className="pc-detail-zones">
-                    <div className="pc-card">
-                      <div className="pc-card-head">
-                        <h2>Zonas e setores</h2>
-                        <button type="button" className="pc-card-action" onClick={openClientRegistration}>Cadastrar zona</button>
+                    <div className={`relative shrink-0 overflow-hidden rounded-[16px] border-2 ${occurrenceDark ? "border-sky-500/40 bg-[#061a33]" : "border-sky-200 bg-[#0b3d91]"}`}>
+                      <div className="relative z-10 flex items-center gap-2 px-4 py-1.5 text-white sm:px-5">
+                        <Shield className="h-6 w-6" /> <p className="text-[21px] font-extrabold">Comandos</p>
                       </div>
-                      {noTreatmentZones ? (
-                        <div className="pc-zone-empty-compact">
-                          <div className="pc-zone-empty-icon"><MapPin className="h-4 w-4" /></div>
-                          <div className="min-w-0">
-                            <strong>Nenhuma zona cadastrada</strong>
-                            <p>
-                              {eventZoneNumber
-                                ? <>Zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não cadastrada. O comando total continua disponível acima.</>
-                                : "O local do disparo não pode ser identificado. O comando total continua disponível acima."}
-                            </p>
-                          </div>
-                          <button type="button" className="pc-btn pc-btn-primary pc-btn-sm" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar</button>
-                        </div>
-                      ) : selectedRemoteBrand === "COMPATEC" && selectedRemoteSystemId && selectedEvent.incidentId ? (
-                        <fieldset disabled={!canOperateSelected} className="mt-2">
-                          <CompatecZoneConfigurationPanel alarmSystemId={selectedRemoteSystemId} incidentId={selectedEvent.incidentId} leaseToken={panelLease?.leaseToken} account={selectedEvent.account} model={selectedSystem?.model || selectedEvent.systemModel} macAddress={selectedSystem?.macAddress} imeiGprs={selectedSystem?.imeiGprs} receiverPort={selectedSystem?.receiverPort || selectedEvent.receiverPort} canOperate={canOperateSelected && Boolean(panelLease?.leaseToken)} />
-                        </fieldset>
-                      ) : (
-                        <>
-                          {eventZoneNumber && !eventZone && !noTreatmentZones && (
-                            <div className="pc-zone-missing">
-                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                              <span><strong>Zona {String(eventZoneNumber).padStart(3, "0")} não cadastrada.</strong> O evento veio desta zona, mas ela não existe no cadastro deste sistema.</span>
-                            </div>
-                          )}
-                          {activeTreatmentZones.length > 0 ? (
-                            <div className="pc-zone-list">
-                              {activeTreatmentZones.map((zone: any) => (
-                                <div key={zone.id} className={`pc-zone-row ${eventZone?.id === zone.id ? "active" : ""}`}>
-                                  <span><strong>Zona {String(zone.zoneNumber).padStart(3, "0")}</strong> · {zone.name}</span>
-                                  <span>{zone.type || "Setor"}</span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="pc-empty warning">
-                              <div className="pc-empty-icon"><MapPin className="h-4 w-4" /></div>
-                              <strong>Nenhuma zona cadastrada</strong>
-                              <p>
-                                {eventZoneNumber
-                                  ? <>O evento veio da zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong>, mas ela não existe no cadastro deste sistema. </>
-                                  : "Não há cadastro de zonas neste sistema. "}
-                                Sem essa informação, o operador não consegue orientar a verificação do local.
-                              </p>
-                              <button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar zonas</button>
-                            </div>
-                          )}
-                        </>
-                      )}
-                      <div className="pc-zone-commands">
-                        <div className="pc-zone-commands-head">
-                          <span>Painel</span>
-                          <strong className={!eventZone ? "pc-missing" : ""}>{eventZone ? `Zona ${String(eventZone.zoneNumber).padStart(3, "0")} · ${eventZone.name}` : "Sem informação de armamento"}</strong>
-                        </div>
-                        <div className="pc-zone-commands-grid">
+                      <div className="relative flex min-h-[96px] flex-col items-center justify-center gap-3 overflow-hidden px-4 pb-2.5">
+                        <span className="absolute left-0 top-0 h-[220%] w-24 -translate-y-10 -skew-x-12 bg-sky-400/10" />
+                        <span className="absolute left-16 top-0 h-[220%] w-10 -translate-y-10 -skew-x-12 bg-sky-300/10" />
+                        <span className="absolute right-0 top-0 h-[220%] w-28 -translate-y-10 -skew-x-12 bg-sky-400/10" />
+                        <span className="absolute right-20 top-0 h-[220%] w-12 -translate-y-10 -skew-x-12 bg-sky-300/10" />
+                        <div className={`relative z-10 flex flex-wrap items-center justify-center gap-2 sm:gap-3`}>
                           {selectedCompatecAction === "arm" ? (
                             <button type="button" className="pc-btn pc-btn-green pc-btn-sm" onClick={submitCompatecArmQuick} disabled={!canOperateSelected || armCompatecAllMut.isPending} aria-label="Arme físico da central Compatec">
                               <Shield className="h-3.5 w-3.5" /> {armCompatecAllMut.isPending ? "ENVIANDO..." : "ARMAR"}
@@ -2840,138 +3173,403 @@ export default function Dashboard() {
                               <Shield className="h-3.5 w-3.5" /> Isolar Zona
                             </button>
                           )}
-                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("arm")}>
-                            <Shield className="h-3.5 w-3.5" /> Silenciar sirene
+                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("isolate_zone", eventZoneNumber || undefined)}>
+                            <LockKeyhole className="h-3.5 w-3.5" /> Isolar zona
                           </button>
-                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("disarm")}>
-                            <Shield className="h-3.5 w-3.5" /> Arm / desarm
+                          <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm" disabled={!canOperateSelected} onClick={() => openRemoteCommand("restore_zone", eventZoneNumber || undefined)}>
+                            <ShieldCheck className="h-3.5 w-3.5" /> Restaurar zona
                           </button>
                         </div>
-                        <p className="pc-form-hint">
-                          {selectedRemoteBrand === "COMPATEC"
-                            ? "Comando total Compatec disponível; cada envio fica registrado na auditoria."
-                            : "Comandos ainda não homologados para esta marca."}
-                        </p>
+                        <div className={`relative z-10 flex items-center gap-2 rounded-[10px] border-2 px-3 py-1.5 ${occurrenceDark ? "border-emerald-400/50 bg-[#071e38]" : "border-emerald-500 bg-white"}`}>
+                          <LockKeyhole className={`h-7 w-7 shrink-0 ${selectedArmDisarmState === "armed" ? "text-amber-500" : occurrenceDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                          <span className={`h-7 w-px ${occurrenceDark ? "bg-sky-400/30" : "bg-emerald-200"}`} />
+                          <span className="min-w-0">
+                            <strong className={`block truncate text-[15px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{clientDisplayName}</strong>
+                            <span className={`mt-0.5 inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-bold ${selectedArmDisarmState === "armed" ? (occurrenceDark ? "bg-amber-500/15 text-amber-300" : "bg-amber-100 text-amber-800") : selectedArmDisarmState === "disarmed" ? (occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800") : (occurrenceDark ? "bg-slate-500/20 text-slate-200" : "bg-slate-100 text-slate-700")}`}>
+                              {selectedArmDisarmState === "armed" ? "Armada" : selectedArmDisarmState === "disarmed" ? "Desarmada" : "Estado não confirmado"}
+                            </span>
+                          </span>
+                        </div>
                       </div>
+                      <p className="relative z-10 px-4 pb-3 text-center text-[13px] leading-relaxed text-sky-100/90">
+                        {selectedRemoteBrand === "COMPATEC"
+                          ? "Comando total Compatec disponível; cada envio fica registrado na auditoria."
+                          : "Comandos ainda não homologados para esta marca."}
+                      </p>
                     </div>
-                  </aside>
-                </div>
 
-                <div className="pc-card">
-                  <div className="pc-card-head">
-                    <h2>Registro do atendimento</h2>
-                    <span className="pc-hint">Obrigatório para finalizar</span>
-                  </div>
-                  <textarea
-                    className="pc-textarea"
-                    disabled={!canOperateSelected}
-                    placeholder="Registro do atendimento, contatos realizados e providências..."
-                    value={attendingNotes}
-                    onChange={(event) => setAttendingNotes(event.target.value)}
-                  />
-                  <p className="pc-form-hint">Descreva contatos, providências e resultado. Este registro fica no histórico da ocorrência.</p>
-                  <div className="pc-note-actions">
-                    <label className="pc-check"><input type="checkbox" disabled={!canOperateSelected} checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} /> <Mail className="h-3 w-3" /> Enviar por e-mail</label>
-                    <label className="pc-check"><input type="checkbox" disabled={!canOperateSelected} checked={sendPush} onChange={(event) => setSendPush(event.target.checked)} /> <Send className="h-3 w-3" /> Notificar push</label>
-                    <div className="pc-right">
-                      <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => { setFinalizationSearch(""); setSelectedFinalization("open"); }}>
-                        <FileText className="h-3.5 w-3.5" /> Finalização Rápida
-                      </button>
-                      <button type="button" className="pc-btn pc-btn-green" disabled={!canOperateSelected || createOccurrenceMut.isPending} onClick={() => finalizeEvent(selectedEvent)}>
-                        <Check className="h-3.5 w-3.5" /> {createOccurrenceMut.isPending ? "Finalizando..." : "Finalizar"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pc-card">
-                  <details>
-                    <summary className="cursor-pointer text-[11px] font-semibold text-slate-600">Registros deste atendimento — não são o protocolo</summary>
-                    <div className="mt-3 space-y-2">
-                      {attendingNotes.trim() && (
-                        <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3">
-                          <p className="text-[9px] font-bold uppercase tracking-wide text-emerald-700">Registro em andamento</p>
-                          <p className="mt-1 whitespace-pre-wrap text-[11px] text-slate-700">{attendingNotes}</p>
+                    <div role="complementary" aria-label="Logs da Ocorrência" className={`rounded-[10px] border px-4 py-2 ${occurrenceDark ? "border-sky-400/20 bg-[#061a33]/50" : "border-sky-200 bg-white/60"}`}>
+                      <details open>
+                        <summary className={`cursor-pointer text-[13px] font-semibold ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Auditoria deste atendimento</summary>
+                        <div className="mt-2">
+                          <IncidentAuditTimeline incidentId={selectedEvent.incidentId || auditIncidentId} active light />
+                          {failedAuditAction && (
+                            <div role="alert" className="pc-procedure-alert mt-2">
+                              Registro de auditoria pendente para ocorrência #{failedAuditAction.incidentId}.
+                              <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm mt-2" onClick={() => void retryFailedAuditAction()} disabled={recordAuditActionMut.isPending}>Tentar gravar novamente</button>
+                            </div>
+                          )}
                         </div>
-                      )}
-                      {logs.slice(-3).map((log, index) => (
-                        <p key={index} className="rounded bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-600">{log}</p>
-                      ))}
+                      </details>
                     </div>
-                  </details>
-                </div>
-              </div>
-
-              <aside className="pc-side-col">
-                <div className="pc-card">
-                  <div className="pc-client-top">
-                    <div className="pc-avatar">{clientInitials}</div>
-                    <div className="min-w-0">
-                      <h2>{clientDisplayName}</h2>
-                      <div className="pc-account">Conta {selectedEvent.account} · {selectedEvent.systemModel || "Central não informada"}</div>
-                    </div>
-                  </div>
-                  <div className="pc-badges">
-                    <span className={`pc-badge ${connected ? "green" : "red"}`}><Wifi /> {connected ? "Online" : "Offline"}</span>
-                    <span className={`pc-badge ${selectedArmDisarmState === "armed" ? "blue" : selectedArmDisarmState === "disarmed" ? "gray" : "amber"}`}>
-                      <Shield /> {selectedArmDisarmState === "armed" ? "Armado" : selectedArmDisarmState === "disarmed" ? "Desarmado" : "Estado não confirmado"}
-                    </span>
-                    {missingRegistrationChips.length > 0 && (
-                      <span className="pc-badge amber">
-                        {criticalRegistrationMissing ? <AlertTriangle /> : <Info />} {criticalRegistrationMissing ? "Cadastro incompleto" : noSpecificProcedure ? "Sem protocolo específico" : "Sem telefone"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="pc-client-actions">
-                    <button type="button" className="pc-btn pc-btn-secondary" disabled={!clientPhone || recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => { if (!clientPhone) return; if (primaryContact) { void openAuditedContact("contact_call_clicked", primaryContact.id, `tel:${clientPhone.replace(/\D/g, "")}`); } else { addLog(`Telefone do cliente acionado: ${clientPhone}`); window.location.href = `tel:${clientPhone.replace(/\D/g, "")}`; } }} title={!clientPhone ? "Nenhum telefone cadastrado" : clientPhone}>
-                      <Phone className="h-3.5 w-3.5" /> Ligar
-                    </button>
-                    <button type="button" className="pc-btn pc-btn-secondary" disabled={!clientWhatsapp || recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => { if (!clientWhatsapp) return; const digits = clientWhatsapp.replace(/\D/g, ""); const international = digits.startsWith("55") ? digits : `55${digits}`; if (primaryContact) { void openAuditedContact("contact_whatsapp_clicked", primaryContact.id, `https://wa.me/${international}`); } else { addLog(`WhatsApp do cliente acionado: ${clientWhatsapp}`); window.open(`https://wa.me/${international}`, "_blank", "noopener,noreferrer"); } }} title={!clientWhatsapp ? "Nenhum WhatsApp cadastrado" : clientWhatsapp} aria-label="WhatsApp do cliente">
-                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
-                    </button>
-                  </div>
-                  <div className="pc-client-details">
-                    <div className="pc-detail-row"><span>Telefone</span><strong className={!clientPhone ? "pc-missing" : ""}>{clientPhone || "Não cadastrado"}</strong></div>
-                    <div className="pc-detail-row"><span>Parceira</span><strong>{selectedPartner?.name || "Sem empresa parceira"}</strong></div>
-                    <div className="pc-detail-row"><span>Último evento</span><strong>{eventTimeLabel}</strong></div>
-                    <div className="pc-detail-row"><span>Endereço</span><strong className={!clientAddress ? "pc-missing" : ""}>{clientAddress || "Não cadastrado"}</strong></div>
-                  </div>
-                  <div className="pc-central-box">
-                    <div className="pc-central-top"><span>Central</span><strong>{selectedEvent.systemModel || "Não informada"}</strong></div>
-                    <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected || !quickRemoteAction} onClick={() => quickRemoteAction && openRemoteCommand(quickRemoteAction)}>
-                      <Shield className="h-3.5 w-3.5" /> {quickRemoteAction ? (quickRemoteAction === "arm" ? "Armar central" : "Desarmar central") : "Comandos em homologação"}
-                    </button>
-                  </div>
-                </div>
-
-                {selectedEvent.queueStatus === "tactical" && (
-                  <div className="pc-card">
-                    <div className="pc-card-head"><h2>Status do patrulheiro</h2><span className="pc-hint">Informado pelo operador</span></div>
-                    <label htmlFor="patrol-audit-status" className="text-[11px] font-semibold text-slate-700">Atualizar status informado do patrulheiro</label>
-                    <select id="patrol-audit-status" value="" disabled={!canOperateSelected || recordAuditActionMut.isPending} onChange={(event) => void recordAuditAction({ action: "tactical_status_updated", tacticalStatus: event.target.value as "en_route" | "arrived" | "inspection" | "completed" })} className="mt-2 w-full rounded-md border border-slate-300 bg-white p-2 text-[11px] text-slate-700">
-                      <option value="">Registrar atualização…</option>
-                      <option value="en_route">Em deslocamento</option>
-                      <option value="arrived">Chegou ao local</option>
-                      <option value="inspection">Em verificação</option>
-                      <option value="completed">Verificação concluída</option>
-                    </select>
-                    <p className="pc-form-hint">Registro manual; não é localização ou status automático da viatura.</p>
                   </div>
                 )}
 
-                <div className="pc-card" role="complementary" aria-label="Logs da Ocorrência">
-                  <IncidentAuditTimeline incidentId={selectedEvent.incidentId || auditIncidentId} active light />
-                  {failedAuditAction && (
-                    <div role="alert" className="pc-procedure-alert mt-2">
-                      Registro de auditoria pendente para ocorrência #{failedAuditAction.incidentId}.
-                      <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm mt-2" onClick={() => void retryFailedAuditAction()} disabled={recordAuditActionMut.isPending}>Tentar gravar novamente</button>
+                {detailTab === "procedures" && (
+                  <div className="flex flex-col gap-4" data-testid="procedures-tab">
+                    <OccurrencePanelHeading dark={occurrenceDark} icon={<ClipboardList className="h-8 w-8" />} title="Providências" subtitle="Protocolos e procedimentos que o operador deve seguir em cada tipo de evento." />
+                    <OperationalProcedurePanel light clientIdentified={!!selectedClient?.id} eventType={treatmentProcedureData?.eventType} procedures={treatmentProcedures} hasSpecificProcedure={treatmentProcedureData?.hasSpecificProcedure} isLoading={treatmentProcedureQuery.isLoading} error={treatmentProcedureQuery.error} onRetry={() => void treatmentProcedureQuery.refetch()} onViewAll={() => setShowProceduresModal(true)} />
+                    {noSpecificProcedure && (
+                      <button type="button" className="pc-btn pc-btn-amber w-full" onClick={() => setSupervisorOpen(true)}>
+                        <Headphones className="h-4 w-4" /> Solicitar orientação ao supervisor
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {detailTab === "contacts" && (
+                  <div className="flex flex-col gap-4" data-testid="contacts-tab">
+                    <OccurrencePanelHeading dark={occurrenceDark} icon={<Users className="h-8 w-8" />} title="Contatos" />
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div className="relative min-w-[260px] flex-1">
+                        <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+                        <input value={contactSearch} onChange={(event) => setContactSearch(event.target.value)} placeholder="Pesquisar contato por nome ou telefone..." aria-label="Pesquisar contato por nome ou telefone" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${occurrenceDark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-sky-300 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-sky-500"}`} />
+                      </div>
+                      <button type="button" onClick={openClientRegistration} className={`inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[17px] font-extrabold shadow-sm transition ${occurrenceDark ? "border-sky-400 bg-sky-600/20 text-white hover:bg-sky-600/30" : "border-sky-600 bg-sky-600 text-white hover:bg-sky-700"}`}>
+                        <Plus className="h-6 w-6" /> Adicionar Contato
+                      </button>
                     </div>
-                  )}
-                </div>
-              </aside>
-            </div>
-          </>
-        )}
+                    <div className="space-y-4">
+                      {filteredTreatmentContacts.length === 0 ? (
+                        <OccurrenceEmptyState dark={occurrenceDark} icon={<PhoneOff className="h-5 w-5" />} title="Nenhum contato cadastrado" description="Sem um responsável, não é possível confirmar o disparo com o cliente." action={<button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar contato</button>} />
+                      ) : filteredTreatmentContacts.map((contact: any) => {
+                        const phone = String(contact.phone || "");
+                        const whatsapp = String(contact.whatsapp || phone || "");
+                        const phoneDigits = phone.replace(/\D/g, "");
+                        const whatsappDigits = whatsapp.replace(/\D/g, "");
+                        const whatsappInternational = whatsappDigits.startsWith("55") ? whatsappDigits : `55${whatsappDigits}`;
+                        const initials = String(contact.name || "Contato").split(/\s+/).filter(Boolean).slice(0, 2).map((part: string) => part[0]?.toUpperCase()).join("") || "CT";
+                        const credentialsKey = `${contact.id}`;
+                        return (
+                          <div key={contact.id} className={`rounded-[16px] border-2 p-4 shadow-sm ${occurrenceDark ? "border-sky-500/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
+                            <div className="flex flex-wrap items-center gap-4">
+                              <div className={`grid h-16 w-16 shrink-0 place-items-center rounded-[14px] text-[20px] font-black ${occurrenceDark ? "bg-[#0b3a63] text-sky-200" : "bg-[#0b3d91] text-white"}`}>{initials}</div>
+                              <div className="min-w-0 flex-1">
+                                <p className={`text-[24px] font-extrabold leading-tight ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{contact.name}</p>
+                                <p className="mt-1 flex flex-wrap items-center gap-2 text-[18px] font-bold text-sky-600 dark:text-sky-300">
+                                  <OccurrenceWhatsAppIcon className="h-6 w-6 text-emerald-500" /> {phone || whatsapp || "Telefone não informado"}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className={`text-[14px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Relacionamento:</span>
+                                <span className="text-[18px] font-extrabold text-sky-500">{contact.role || "Contato do sistema"}</span>
+                              </div>
+                              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                                <button type="button" disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void recordAuditAction({ action: "contact_selected", targetId: contact.id })} className={`inline-flex h-11 items-center gap-2 rounded-[10px] border-2 px-3 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-sky-400/50 text-sky-200 hover:bg-sky-500/10" : "border-sky-300 text-[#0b3d91] hover:bg-sky-50"}`}><Check className="h-4 w-4" /> Selecionar contato</button>
+                                <button type="button" aria-label={`Editar ${contact.name}`} onClick={openClientRegistration} className={`grid h-11 w-11 place-items-center rounded-[10px] border-2 transition ${occurrenceDark ? "border-sky-400/50 text-sky-300 hover:bg-sky-500/10" : "border-sky-300 text-[#0b3d91] hover:bg-sky-50"}`}><Pencil className="h-5 w-5" /></button>
+                                {phoneDigits && (
+                                  <button type="button" className={`grid h-11 w-11 place-items-center rounded-[10px] border-2 transition ${occurrenceDark ? "border-sky-400/50 text-sky-300 hover:bg-sky-500/10" : "border-sky-300 text-[#0b3d91] hover:bg-sky-50"}`} disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_call_clicked", contact.id, `tel:${phoneDigits}`)} aria-label={`Ligar para ${contact.name}`}><Phone className="h-5 w-5" /></button>
+                                )}
+                                {whatsappDigits && (
+                                  <button type="button" className={`grid h-11 w-11 place-items-center rounded-[10px] border-2 text-emerald-500 transition ${occurrenceDark ? "border-emerald-400/60 bg-emerald-500/10 hover:bg-emerald-500/20" : "border-emerald-400 bg-emerald-50 hover:bg-emerald-100"}`} disabled={recordAuditActionMut.isPending || !!failedAuditAction} onClick={() => void openAuditedContact("contact_whatsapp_clicked", contact.id, `https://wa.me/${whatsappInternational}`)} aria-label={`Abrir WhatsApp de ${contact.name}`}><OccurrenceWhatsAppIcon className="h-6 w-6" /></button>
+                                )}
+                              </div>
+                            </div>
+                            <div className={`mt-4 grid overflow-hidden rounded-[12px] border-2 sm:grid-cols-3 ${occurrenceDark ? "border-sky-500/30 bg-[#0a2540]" : "border-sky-200 bg-[#eef5fc]"}`}>
+                              {[
+                                { key: "password", label: "Senha", icon: <LockKeyhole className="h-6 w-6" />, value: contact.password },
+                                { key: "counterPassword", label: "Contra Senha", icon: <ShieldCheck className="h-6 w-6" />, value: contact.counterPassword },
+                                { key: "coercionPassword", label: "Senha de Coação", icon: <Siren className="h-6 w-6" />, value: contact.coercionPassword },
+                              ].map((field) => {
+                                const fieldKey = `${credentialsKey}-${field.key}`;
+                                const revealed = Boolean(revealedContactPasswords[fieldKey]);
+                                return (
+                                  <div key={field.key} className={`flex items-center gap-3 px-4 py-2.5 sm:border-r sm:last:border-r-0 ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>
+                                    <span className={`shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`}>{field.icon}</span>
+                                    <div className="min-w-0 flex-1">
+                                      <p className={`text-[15px] font-medium ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>{field.label}:</p>
+                                      <p className={`text-[18px] font-extrabold tracking-[0.12em] ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{revealed ? (field.value || "—") : "••••••"}</p>
+                                    </div>
+                                    <button type="button" onClick={() => setRevealedContactPasswords((current) => ({ ...current, [fieldKey]: !current[fieldKey] }))} aria-label={`${revealed ? "Ocultar" : "Mostrar"} ${field.label}`} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition ${occurrenceDark ? "text-sky-300 hover:bg-sky-500/10" : "text-[#0b3d91] hover:bg-sky-100"}`}>
+                                      {revealed ? <EyeOff className="h-5 w-5" /> : <Eye className="h-6 w-6" />}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {detailTab === "users" && (
+                  <div className="flex flex-col gap-4" data-testid="users-tab">
+                    <OccurrenceHistoryHeading dark={occurrenceDark} icon={<Users className="h-7 w-7" />} title="Usuários" />
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div className="relative w-full max-w-[560px] flex-1">
+                        <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+                        <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} placeholder="Pesquisar usuário..." aria-label="Pesquisar usuário" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${occurrenceDark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-[#0b5c9e]/50 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-[#0b5c9e]"}`} />
+                      </div>
+                      <button type="button" onClick={openClientRegistration} className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[17px] font-extrabold shadow-sm transition ${occurrenceDark ? "border-sky-400 bg-sky-600/20 text-white hover:bg-sky-600/30" : "border-sky-600 bg-sky-600 text-white hover:bg-sky-700"}`}>
+                        <Plus className="h-6 w-6" /> Cadastrar Usuário
+                      </button>
+                    </div>
+                    {filteredTreatmentAlarmUsers.length === 0 ? (
+                      <OccurrenceEmptyState dark={occurrenceDark} icon={<UserX className="h-5 w-5" />} title="Nenhum usuário cadastrado" description="Sem usuários, o operador não consegue identificar quem tem senha ou autorização para armar e desarmar." action={<button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar usuário</button>} />
+                    ) : (
+                      <div className={`overflow-auto rounded-[14px] border-2 ${occurrenceDark ? "border-sky-500/50" : "border-sky-200"}`}>
+                        <table className="w-full min-w-[900px] border-collapse text-left">
+                          <thead>
+                            <tr className={occurrenceDark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
+                              <th className="w-[8%] whitespace-nowrap px-4 py-3 text-[17px] font-extrabold">Nº</th>
+                              <th className="w-[32%] whitespace-nowrap px-4 py-3 text-[17px] font-extrabold">Nome</th>
+                              <th className="w-[30%] whitespace-nowrap px-4 py-3 text-[17px] font-extrabold">Contato <span className="font-semibold">(Telefone/WhatsApp)</span></th>
+                              <th className="w-[14%] whitespace-nowrap px-4 py-3 text-[17px] font-extrabold">Status</th>
+                              <th className="w-[16%] whitespace-nowrap px-4 py-3 text-center text-[17px] font-extrabold">Ações</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredTreatmentAlarmUsers.map((panelUser: any, index: number) => (
+                              <tr key={panelUser.id} className={occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 font-mono text-[17px] font-bold ${occurrenceDark ? "border-sky-500/20 text-slate-300" : "border-sky-100 text-slate-600"}`}>{String(panelUser.userNumber).padStart(2, "0")}</td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <div className="flex items-center gap-2.5">
+                                    <UserRound className={`h-5 w-5 shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} fill="currentColor" />
+                                    <strong className={`text-[18px] font-semibold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{panelUser.name}</strong>
+                                  </div>
+                                </td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <div className="flex items-center gap-2">
+                                    <OccurrenceWhatsAppIcon className="h-6 w-6 shrink-0 text-emerald-500" />
+                                    <span className={`text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{panelUser.phone || "Telefone não informado"}</span>
+                                  </div>
+                                </td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <span className={`inline-flex items-center rounded-full px-3 py-1 text-[14px] font-bold ${panelUser.isActive === false ? (occurrenceDark ? "bg-slate-600 text-white" : "bg-slate-200 text-slate-700") : (occurrenceDark ? "bg-emerald-600 text-white" : "bg-emerald-200 text-emerald-900")}`}>{panelUser.isActive === false ? "Inativo" : "Ativo"}</span>
+                                </td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <div className="flex justify-center">
+                                    <button type="button" aria-label={`Editar ${panelUser.name}`} onClick={openClientRegistration} className={`grid h-10 w-10 place-items-center rounded-[8px] border-2 transition ${occurrenceDark ? "border-sky-400/60 text-sky-300 hover:bg-sky-500/10" : "border-sky-300 text-[#0b3d91] hover:bg-sky-50"}`}><Pencil className="h-5 w-5" /></button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {detailTab === "address" && (
+                  <div className="flex flex-col gap-4" data-testid="address-tab">
+                    <OccurrencePanelHeading dark={occurrenceDark} icon={<MapPin className="h-8 w-8" />} title="Informações do Local" />
+                    <div className={`relative rounded-[16px] border-2 px-5 pb-5 pt-[76px] shadow-sm sm:px-6 sm:pb-6 ${occurrenceDark ? "border-sky-500/50 bg-[#061a33]/80" : "border-sky-300 bg-white/85"}`}>
+                      <button type="button" onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([selectedClient?.address, selectedClient?.number, selectedClient?.neighborhood, selectedClient?.city, selectedClient?.state, selectedClient?.zipCode].filter(Boolean).join(", ") || clientDisplayName)}`, "_blank", "noopener,noreferrer")} className={`absolute left-4 top-[-2px] flex h-[64px] items-center gap-3 rounded-t-[12px] border-2 border-b-0 px-6 text-[22px] font-extrabold shadow-sm transition sm:left-5 ${occurrenceDark ? "border-sky-400 bg-[#07253f] text-white shadow-[0_0_18px_rgba(56,189,248,0.35)] hover:bg-[#0a3355]" : "border-[#0b5c9e] bg-gradient-to-b from-sky-600 to-blue-700 text-white hover:from-sky-500 hover:to-blue-600"}`}>
+                        <Home className="h-7 w-7" /> Endereço
+                      </button>
+                      <button type="button" aria-label={`Endereço do cliente: ${clientAddress || "não cadastrado"}`} onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([selectedClient?.address, selectedClient?.number, selectedClient?.neighborhood, selectedClient?.city, selectedClient?.state, selectedClient?.zipCode].filter(Boolean).join(", ") || clientDisplayName)}`, "_blank", "noopener,noreferrer")} className={`flex w-full flex-wrap items-center gap-4 rounded-[12px] border-2 px-4 py-3.5 text-left transition sm:flex-nowrap sm:px-5 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] hover:border-sky-400 hover:bg-[#0d3559]" : "border-sky-300 bg-gradient-to-r from-[#e8f2fc] to-[#f6faff] hover:border-sky-400"}`}>
+                        <span className={`grid h-14 w-14 shrink-0 place-items-center rounded-[12px] ${occurrenceDark ? "bg-sky-500/20 text-sky-300" : "bg-[#0b3d91] text-white"}`}><Home className="h-7 w-7" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block text-[13px] font-bold uppercase tracking-[0.14em] ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]/75"}`}>Endereço do cliente</span>
+                          <span className={`block truncate text-[21px] font-extrabold leading-tight ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{[selectedClient?.address, selectedClient?.number].filter(Boolean).join(", ") || "Endereço não cadastrado"}</span>
+                          <span className={`block truncate text-[15px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>{[selectedClient?.neighborhood, selectedClient?.city, selectedClient?.state].filter(Boolean).join(" · ") || "Bairro/cidade não cadastrados"}{selectedClient?.zipCode ? ` · CEP ${selectedClient.zipCode}` : ""}</span>
+                        </span>
+                        <span className={`inline-flex shrink-0 items-center gap-2 rounded-[8px] px-2 py-1 text-[16px] font-extrabold ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`}><Navigation className="h-5 w-5" /> Abrir no mapa</span>
+                      </button>
+                      <div className="mt-5">
+                        <p className={`flex items-center gap-3 text-[21px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[8px] border-2 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] text-sky-300" : "border-sky-300 bg-white text-[#0b3d91]"}`}><MessageSquare className="h-5 w-5" /></span> Observação</p>
+                        <textarea value={selectedClient?.notes || ""} readOnly aria-label="Observação do local" className={`mt-2.5 h-28 w-full resize-y rounded-[10px] border-2 px-4 py-3 text-[18px] leading-relaxed outline-none sm:h-32 ${occurrenceDark ? "border-sky-400/60 bg-[#071e38] text-white" : "border-sky-300 bg-gradient-to-b from-[#eef6fe] to-white text-[#0b2a5b]"}`} placeholder="Nenhuma observação cadastrada." />
+                      </div>
+                      <div className="mt-4">
+                        <p className={`flex items-center gap-3 text-[21px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[8px] border-2 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] text-sky-300" : "border-sky-300 bg-white text-[#0b3d91]"}`}><Layers className="h-5 w-5" /></span> Complemento</p>
+                        <textarea value={selectedClient?.complement || ""} readOnly aria-label="Complemento do local" className={`mt-2.5 h-24 w-full resize-y rounded-[10px] border-2 px-4 py-3 text-[18px] leading-relaxed outline-none sm:h-28 ${occurrenceDark ? "border-sky-400/60 bg-[#071e38] text-white" : "border-sky-300 bg-gradient-to-b from-[#eef6fe] to-white text-[#0b2a5b]"}`} placeholder="Nenhum complemento cadastrado." />
+                      </div>
+                      <div className="mt-4 flex justify-end">
+                        <button type="button" className="pc-btn pc-btn-secondary" onClick={openClientRegistration}><ExternalLink className="h-4 w-4" /> Abrir cadastro do cliente</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {detailTab === "patrol" && (
+                  <div className="flex flex-col gap-4" data-testid="patrol-tab">
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[10px] ${occurrenceDark ? "border-2 border-sky-400/70 bg-[#0a2b4a] text-sky-200 shadow-[0_0_16px_rgba(56,189,248,0.35)]" : "bg-[#0b5c9e] text-white shadow-sm"}`}><OccurrencePatrolCarIcon className="h-7 w-7" /></span>
+                      <h2 className={`shrink-0 text-[28px] font-extrabold leading-none sm:text-[32px] ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>Patrulheiro</h2>
+                      <span className={`h-[3px] flex-1 rounded-full ${occurrenceDark ? "bg-gradient-to-r from-sky-500 via-sky-500/60 to-sky-400/10" : "bg-gradient-to-r from-sky-500 via-sky-400/60 to-sky-200/30"}`} />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div className="relative w-full max-w-[560px] flex-1">
+                        <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+                        <input value={patrolSearch} onChange={(event) => setPatrolSearch(event.target.value)} placeholder="Pesquisar patrulheiro..." aria-label="Pesquisar patrulheiro" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${occurrenceDark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-sky-300 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-sky-500"}`} />
+                      </div>
+                      <button type="button" onClick={() => window.open("/partners", "_blank", "noopener,noreferrer")} className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[17px] font-extrabold shadow-sm transition ${occurrenceDark ? "border-sky-400 bg-sky-600/20 text-white hover:bg-sky-600/30" : "border-sky-600 bg-sky-600 text-white hover:bg-sky-700"}`}>
+                        <Plus className="h-6 w-6" /> Cadastrar Patrulheiro
+                      </button>
+                    </div>
+                    {filteredTacticalMobiles.length === 0 ? (
+                      <OccurrenceEmptyState dark={occurrenceDark} icon={<CarFront className="h-5 w-5" />} title="Nenhum patrulheiro cadastrado" description="O cadastro de Tático Móvel é feito na tela da empresa parceira. Sem esse cadastro, não há equipe para acionar." action={<button type="button" className="pc-btn pc-btn-primary" onClick={() => window.open("/partners", "_blank", "noopener,noreferrer")}><ExternalLink className="h-3.5 w-3.5" /> Abrir cadastro da parceira</button>} />
+                    ) : (
+                      <div className={`overflow-auto rounded-[12px] border-2 ${occurrenceDark ? "border-sky-500/40" : "border-sky-200"}`}>
+                        <table className="w-full min-w-[900px] border-collapse text-left">
+                          <thead>
+                            <tr className={occurrenceDark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
+                              <th className="w-[22%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Nome</th>
+                              <th className="w-[24%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Contato <span className="font-semibold">(Telefone/WhatsApp)</span></th>
+                              <th className="w-[22%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Modelo do Veículo</th>
+                              <th className="w-[14%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Placa</th>
+                              <th className="w-[10%] whitespace-nowrap px-4 py-3 text-[16px] font-extrabold">Status</th>
+                              <th className="px-4 py-3" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredTacticalMobiles.map((mobile: any, index: number) => (
+                              <tr key={mobile.id} className={occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : "bg-white"}>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <div className="flex items-center gap-2.5"><UserRound className={`h-5 w-5 shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} fill="currentColor" /><strong className={`text-[17px] font-semibold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{mobile.name}</strong></div>
+                                </td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <div className="flex items-center gap-2"><OccurrenceWhatsAppIcon className="h-6 w-6 shrink-0 text-emerald-500" /><span className={`text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{mobile.whatsapp || mobile.phone || "Telefone não informado"}</span></div>
+                                </td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 text-[17px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-100 text-[#0b2a5b]"}`}>{mobile.vehicle || "—"}</td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 text-[17px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-100 text-[#0b2a5b]"}`}>{mobile.plate || "—"}</td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}><span className={`inline-flex items-center rounded-full px-3 py-1 text-[14px] font-bold ${mobile.isActive === false ? (occurrenceDark ? "bg-slate-600 text-white" : "bg-slate-200 text-slate-700") : (occurrenceDark ? "bg-emerald-600 text-white" : "bg-emerald-200 text-emerald-900")}`}>{mobile.isActive === false ? "Inativo" : "Ativo"}</span></td>
+                                <td className={`whitespace-nowrap border-b px-4 py-3 text-right ${occurrenceDark ? "border-sky-500/20" : "border-sky-100"}`}>
+                                  <button type="button" onClick={() => { setTacticalReason(""); setTacticalReasonOpen(true); }} disabled={!canOperateSelected} className={`inline-flex items-center gap-2 rounded-[8px] px-3 py-2 text-[14px] font-extrabold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border border-sky-300 bg-gradient-to-b from-sky-500 to-blue-600 shadow-[0_0_12px_rgba(56,189,248,0.45)] hover:from-sky-400" : "bg-[#0b5c9e] hover:bg-[#0a4f88]"}`}><CarFront className="h-4 w-4" /> Acionar Tático</button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    <p className={`text-[13px] ${occurrenceDark ? "text-slate-400" : "text-slate-500"}`}>Cadastro de Tático Móvel da empresa parceira. O acionamento abre o registro de motivo obrigatório do atendimento.</p>
+                  </div>
+                )}
+
+                {detailTab === "history" && (
+                  <div className="flex flex-col gap-4" data-testid="history-tab">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <OccurrenceHistoryHeading dark={occurrenceDark} icon={<History className="h-7 w-7" />} title="Histórico de Eventos" />
+                      <button type="button" onClick={() => void eventHistoryQuery.refetch()} disabled={eventHistoryQuery.isFetching} className={`inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-4 py-2 text-[15px] font-extrabold transition disabled:opacity-50 ${occurrenceDark ? "border-sky-400 bg-sky-600/20 text-white hover:bg-sky-600/30" : "border-[#0b6cc9] bg-[#0b6cc9] text-white hover:bg-[#0a5fb2]"}`}>
+                        <RefreshCw className={`h-5 w-5 ${eventHistoryQuery.isFetching ? "animate-spin" : ""}`} /> Atualizar
+                      </button>
+                    </div>
+                    <div className={`overflow-auto rounded-[14px] border-2 ${occurrenceDark ? "border-sky-500/50" : "border-sky-200"}`}>
+                      <table className="w-full min-w-[980px] border-collapse text-left">
+                        <thead>
+                          <tr className={occurrenceDark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
+                            <th className="w-[12%] whitespace-nowrap px-5 py-3 text-[17px] font-extrabold">Evento</th>
+                            <th className="w-[30%] whitespace-nowrap px-5 py-3 text-[17px] font-extrabold">Descrição</th>
+                            <th className="w-[28%] whitespace-nowrap px-5 py-3 text-[17px] font-extrabold">Usuário / Zona</th>
+                            <th className="w-[16%] whitespace-nowrap px-5 py-3 text-[17px] font-extrabold">Data</th>
+                            <th className="w-[10%] whitespace-nowrap px-5 py-3 text-[17px] font-extrabold">Hora</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {eventHistoryQuery.isLoading ? (
+                            <tr><td colSpan={5} className={`px-5 py-10 text-center text-[15px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Consultando eventos do cliente…</td></tr>
+                          ) : eventHistoryPageRows.length === 0 ? (
+                            <tr><td colSpan={5} className={`px-5 py-10 text-center text-[15px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Nenhum evento encontrado para este cliente.</td></tr>
+                          ) : eventHistoryPageRows.map((event: any, index: number) => {
+                            const received = formatOccurrenceDateTime(event.receivedAt);
+                            const argument = getContactIdArgumentContext({ eventCode: event.eventCode, qualifier: event.qualifier, value: event.zoneUser });
+                            const argumentLabel = argument.label === "Argumento" ? (event.zoneUser ? `Zona/usuário ${event.zoneUser}` : "—") : `${argument.label} ${argument.value}`;
+                            const tone = occurrenceEventTone(event.category, event.description);
+                            return (
+                              <tr key={`${event.id}-${index}`} className={occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                                <td className="whitespace-nowrap px-5 py-2.5"><div className="flex items-center gap-4"><span className={`inline-block h-9 w-1.5 shrink-0 rounded-full ${occurrenceToneBar[tone]}`} /><strong className={`text-[18px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{event.qualifier}{event.eventCode}</strong></div></td>
+                                <td className={`whitespace-nowrap px-5 py-2.5 text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{event.description || "Evento sem descrição"}</td>
+                                <td className={`whitespace-nowrap px-5 py-2.5 text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{argumentLabel}</td>
+                                <td className={`whitespace-nowrap px-5 py-2.5 text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{received.date}</td>
+                                <td className={`whitespace-nowrap px-5 py-2.5 text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{received.time}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <OccurrencePagination dark={occurrenceDark} page={historyPage} onPageChange={setHistoryPage} totalPages={eventHistoryTotalPages} totalRecords={eventHistoryRows.length} />
+                  </div>
+                )}
+
+                {detailTab === "occurrences" && (
+                  <div className="flex flex-col gap-4" data-testid="occurrences-tab">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <OccurrenceHistoryHeading dark={occurrenceDark} icon={<History className="h-7 w-7" />} title="Histórico de Ocorrências" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div className="relative w-full max-w-[900px] flex-1">
+                        <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+                        <input value={occurrenceSearch} onChange={(event) => { setOccurrenceSearch(event.target.value); setOccurrencePage(1); }} placeholder="Pesquisar ocorrências..." aria-label="Pesquisar ocorrências" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${occurrenceDark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-[#0b5c9e]/50 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-[#0b5c9e]"}`} />
+                      </div>
+                      <button type="button" onClick={() => void occurrenceHistoryQuery.refetch()} disabled={occurrenceHistoryQuery.isFetching} className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[18px] font-extrabold text-white shadow-sm transition disabled:opacity-50 ${occurrenceDark ? "border-sky-400 bg-gradient-to-b from-sky-500 to-blue-600 hover:from-sky-400" : "border-[#0b6cc9] bg-[#0b6cc9] hover:bg-[#0a5fb2]"}`}>
+                        <RefreshCw className={`h-6 w-6 ${occurrenceHistoryQuery.isFetching ? "animate-spin" : ""}`} /> Atualizar
+                      </button>
+                    </div>
+                    <div className={`overflow-auto rounded-[14px] border-2 ${occurrenceDark ? "border-sky-500/50" : "border-sky-200"}`}>
+                      <table className="w-full min-w-[1000px] border-collapse text-left">
+                        <thead>
+                          <tr className={occurrenceDark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
+                            <th className="w-[5%] px-3 py-3" />
+                            <th className="w-[23%] whitespace-nowrap px-4 py-3 text-[17px] font-extrabold">Primeiro evento</th>
+                            <th className="w-[21%] whitespace-nowrap px-4 py-3 text-[17px] font-extrabold">Data/Hora</th>
+                            <th className="w-[27%] whitespace-nowrap px-4 py-3 text-[17px] font-extrabold">Operador</th>
+                            <th className="w-[16%] whitespace-nowrap px-4 py-3 text-[17px] font-extrabold">Status</th>
+                            <th className="w-[8%] whitespace-nowrap px-4 py-3 text-center text-[17px] font-extrabold">Ação</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {occurrenceHistoryQuery.isLoading ? (
+                            <tr><td colSpan={6} className={`px-4 py-10 text-center text-[15px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Consultando ocorrências do cliente…</td></tr>
+                          ) : occurrencePageRows.length === 0 ? (
+                            <tr><td colSpan={6} className={`px-4 py-10 text-center text-[15px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Nenhuma ocorrência encontrada para este cliente.</td></tr>
+                          ) : occurrencePageRows.map((row: any, index: number) => {
+                            const finalized = formatOccurrenceDateTime(row.finalizedAt);
+                            const expanded = expandedOccurrenceId === row.id;
+                            return (
+                              <Fragment key={row.id}>
+                                <tr className={occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                                  <td className="px-3 py-3">{occurrenceDark ? <span className="grid h-8 w-8 place-items-center text-white"><Play className="h-4 w-4" fill="currentColor" /></span> : <span className="grid h-8 w-8 place-items-center rounded-[6px] bg-[#dcecfb] text-[#0b3d91]"><Play className="h-4 w-4" fill="currentColor" /></span>}</td>
+                                  <td className={`whitespace-nowrap px-4 py-3 text-[18px] font-bold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{row.description || row.eventCode || "Ocorrência"}</td>
+                                  <td className={`whitespace-nowrap px-4 py-3 text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{finalized.date} {finalized.time}</td>
+                                  <td className={`whitespace-nowrap px-4 py-3 text-[17px] ${occurrenceDark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{row.operatorName || "—"}</td>
+                                  <td className="whitespace-nowrap px-4 py-3"><span className={`inline-flex items-center rounded-full px-4 py-1.5 text-[14px] font-bold ${occurrenceStatusClasses(row.status, occurrenceDark)}`}>{occurrenceStatusLabel(row.status)}</span></td>
+                                  <td className="px-4 py-3">
+                                    <div className="flex justify-center">
+                                      <button type="button" aria-label={`Consultar ${row.description || row.eventCode || "ocorrência"}`} onClick={() => setExpandedOccurrenceId(expanded ? null : row.id)} className={`inline-flex items-center gap-1.5 rounded-[8px] border-2 px-3 py-1.5 text-[15px] font-bold transition ${occurrenceDark ? "border-sky-400/70 text-sky-300 hover:bg-sky-500/10" : "border-[#0b5c9e] text-[#0b5c9e] hover:bg-sky-50"}`}><Search className="h-4 w-4" /> {expanded ? "Ocultar" : "Consultar"}</button>
+                                    </div>
+                                  </td>
+                                </tr>
+                                {expanded && (
+                                  <tr className={occurrenceDark ? "bg-[#0a2540]" : "bg-[#eef5fc]"}>
+                                    <td colSpan={6} className={`px-6 py-3 text-[14px] ${occurrenceDark ? "text-slate-200" : "text-slate-700"}`}>
+                                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                        <p><span className="font-semibold">Recebido:</span> {formatOccurrenceDateTime(row.eventReceivedAt).date} {formatOccurrenceDateTime(row.eventReceivedAt).time}</p>
+                                        <p><span className="font-semibold">Iniciado:</span> {formatOccurrenceDateTime(row.startedAt).date} {formatOccurrenceDateTime(row.startedAt).time}</p>
+                                        <p><span className="font-semibold">Finalizado:</span> {formatOccurrenceDateTime(row.finalizedAt).date} {formatOccurrenceDateTime(row.finalizedAt).time}</p>
+                                        <p><span className="font-semibold">Tempo:</span> {row.attendingTimeMs ? `${Math.floor(row.attendingTimeMs / 3600000)}h ${Math.floor((row.attendingTimeMs % 3600000) / 60000)}m` : "—"}</p>
+                                      </div>
+                                      {row.observations && <p className="mt-2 whitespace-pre-wrap"><span className="font-semibold">Observações:</span> {row.observations}</p>}
+                                    </td>
+                                  </tr>
+                                )}
+                              </Fragment>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <OccurrencePagination dark={occurrenceDark} page={occurrencePage} onPageChange={setOccurrencePage} totalPages={occurrenceTotalPages} totalRecords={filteredOccurrenceRows.length} />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       {!isOtherOperatorObservation && !isOtherOperatorAttendance && (
@@ -2981,6 +3579,9 @@ export default function Dashboard() {
             A finalização exige o registro do atendimento. Comandos enviados ficam registrados na auditoria.
           </div>
           <div className="pc-footer-actions">
+            <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => { setFinalizationSearch(""); setSelectedFinalization("open"); }}>
+              <FileText className="h-3.5 w-3.5" /> Finalização Rápida
+            </button>
             <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={openObservation}>
               <Clock className="h-3.5 w-3.5" /> Salvar e pausar
             </button>
