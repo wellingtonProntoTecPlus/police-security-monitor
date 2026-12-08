@@ -35,7 +35,7 @@ describe("painéis operacionais do tratamento", () => {
     expect(dashboardSource).toContain("trpc.clientProcedure.treatment.useQuery");
     expect(procedurePanelSource).toContain("Providências operacionais");
     expect(procedurePanelSource).toContain("Orientações cadastradas para este cliente");
-    expect(dashboardSource).toContain("Registros deste atendimento — não são o protocolo");
+    expect(dashboardSource).not.toContain("Registros deste atendimento — não são o protocolo");
     expect(dashboardSource).toContain("pc-occ-scroll");
     expect(dashboardSource).toContain("occurrenceTabsBar");
     expect(dashboardSource).toContain("Zonas e setores");

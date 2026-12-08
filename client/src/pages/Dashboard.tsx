@@ -7,13 +7,12 @@ import { getCompatecArmAuditReason, getCompatecArmAuthorizationOptions, type Com
 import { isManualCompatecNonApplication } from "@shared/compatecCommandReconciliation";
 import OperationalProcedurePanel from "@/components/OperationalProcedurePanel";
 import RecentClientEventsPanel from "@/components/RecentClientEventsPanel";
-import IncidentAuditTimeline from "@/components/IncidentAuditTimeline";
 import { Fragment, useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
 import { useSocket, AlarmEvent } from "@/hooks/useSocket";
 import {
   Bell, Phone, PhoneCall, Shield, Camera, FileText, Truck, X, Search,
-  CheckCircle2, AlertTriangle, Users, Eye, EyeOff, Wrench, ChevronLeft,
+  CheckCircle2, AlertTriangle, Users, Eye, Wrench, ChevronLeft,
   ChevronRight, Clock, Wifi, WifiOff, Send, Mail, Plus, MapPin, Maximize2,
   LogOut, Volume2, VolumeX, CarFront, Headphones, CalendarClock, History,
   Building2, Radio, Clock3, ChevronDown, Menu, ClipboardCopy, Check,
@@ -442,9 +441,9 @@ function OccurrencePagination({ dark, page, onPageChange, totalPages, totalRecor
   );
 }
 
-function OccurrenceSectorToggle({ dark, checked, onChange, label, disabled }: { dark: boolean; checked: boolean; onChange: () => void; label: string; disabled?: boolean }) {
+function OccurrenceSectorToggle({ dark, checked, onChange, label, disabled, title }: { dark: boolean; checked: boolean; onChange: () => void; label: string; disabled?: boolean; title?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={onChange} disabled={disabled} className={`relative inline-flex h-8 w-14 items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "bg-emerald-500" : dark ? "bg-slate-500" : "bg-slate-400"}`}>
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} title={title} onClick={onChange} disabled={disabled} className={`relative inline-flex h-8 w-14 items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${checked ? "bg-emerald-500" : dark ? "bg-slate-500" : "bg-slate-400"}`}>
       <span className={`inline-block h-7 w-7 rounded-full bg-white shadow transition ${checked ? "translate-x-[26px]" : "translate-x-0.5"}`} />
     </button>
   );
@@ -610,6 +609,7 @@ export default function Dashboard() {
   const queryBenchSectorsMut = trpc.remoteCommand.queryBenchSectors.useMutation();
   const armCompatecAllMut = trpc.remoteCommand.armCompatecAll?.useMutation?.() || { isPending: false, mutate: () => undefined };
   const disarmBenchAllMut = trpc.remoteCommand.disarmBenchAll.useMutation();
+  const configureCompatecZonesMut = trpc.remoteCommand.configureCompatecZones.useMutation();
   const sendIntelbrasPhysicalMut = trpc.remoteCommand.sendIntelbrasPhysical?.useMutation?.() || { isPending: false, mutate: () => undefined };
   const passwordConfirmationMut = trpc.auth.login.useMutation();
   const { data: finalizacoes = [] } = trpc.finalization.list.useQuery(undefined);
@@ -623,11 +623,12 @@ export default function Dashboard() {
   const [occurrenceSearch, setOccurrenceSearch] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
   const [occurrencePage, setOccurrencePage] = useState(1);
-  const [revealedContactPasswords, setRevealedContactPasswords] = useState<Record<string, boolean>>({});
+  const [inhibitedTreatmentZones, setInhibitedTreatmentZones] = useState<Record<number, boolean>>({});
+  const [silencedTreatmentZones, setSilencedTreatmentZones] = useState<Record<number, boolean>>({});
+  const [pendingSectorToggleZoneId, setPendingSectorToggleZoneId] = useState<number | null>(null);
+  const [remoteCommandZoneLocked, setRemoteCommandZoneLocked] = useState(false);
   const [expandedOccurrenceId, setExpandedOccurrenceId] = useState<number | null>(null);
   const occurrenceScrollRef = useRef<HTMLDivElement | null>(null);
-  const occurrenceHeaderRef = useRef<HTMLDivElement | null>(null);
-  const [occurrenceHeaderStuck, setOccurrenceHeaderStuck] = useState(false);
 
   useEffect(() => {
     setDetailTab("panel");
@@ -637,24 +638,14 @@ export default function Dashboard() {
     setOccurrenceSearch("");
     setHistoryPage(1);
     setOccurrencePage(1);
-    setRevealedContactPasswords({});
+    setInhibitedTreatmentZones({});
+    setSilencedTreatmentZones({});
+    setPendingSectorToggleZoneId(null);
+    setRemoteCommandZoneLocked(false);
     setExpandedOccurrenceId(null);
   }, [selectedEvent?.incidentId]);
 
-  useEffect(() => {
-    const scrollEl = occurrenceScrollRef.current;
-    const headerEl = occurrenceHeaderRef.current;
-    setOccurrenceHeaderStuck(false);
-    if (!scrollEl || !headerEl) return;
-    const updateStuckState = () => {
-      setOccurrenceHeaderStuck(headerEl.offsetHeight > 0 && scrollEl.scrollTop > 0 && scrollEl.scrollTop >= headerEl.offsetTop + headerEl.offsetHeight - 12);
-    };
-    updateStuckState();
-    scrollEl.addEventListener("scroll", updateStuckState, { passive: true });
-    return () => scrollEl.removeEventListener("scroll", updateStuckState);
-  }, [selectedEvent?.incidentId]);
   const [showProceduresModal, setShowProceduresModal] = useState(false);
-  const [auditIncidentId, setAuditIncidentId] = useState<number | null>(null);
   const [failedAuditAction, setFailedAuditAction] = useState<Parameters<typeof recordAuditActionMut.mutateAsync>[0] | null>(null);
   const auditActionInFlight = useRef(false);
   const auditOutboxKey = `police-incident-audit-pending-${user?.id || 0}`;
@@ -669,13 +660,9 @@ export default function Dashboard() {
         // Tokens de lease nunca são persistidos; a regravação só pode usar a lease atualmente ativa.
         delete payload.leaseToken;
         setFailedAuditAction(payload);
-        setAuditIncidentId(payload.incidentId);
       }
     } catch { toast.error("Não foi possível recuperar o registro de auditoria pendente neste navegador."); }
   }, [auditOutboxKey, user?.id]);
-  useEffect(() => {
-    if (selectedEvent?.incidentId) setAuditIncidentId(selectedEvent.incidentId);
-  }, [selectedEvent?.incidentId]);
   async function recordAuditAction(input: Omit<Parameters<typeof recordAuditActionMut.mutateAsync>[0], "incidentId" | "requestId" | "leaseToken"> & { targetId?: number; tacticalStatus?: "en_route" | "arrived" | "inspection" | "completed" }, incidentId = selectedEvent?.incidentId) {
     if (!incidentId) return false;
     const lease = panelLeaseRef.current;
@@ -1447,7 +1434,6 @@ export default function Dashboard() {
     stopAlertSound();
     if (!ev.incidentId) { setSelectedEvent(ev); return; }
     setOpenPending(true);
-    setAuditIncidentId(ev.incidentId);
     setAttendingNotes("");
     setLogs([]);
     setActiveTab("cameras");
@@ -2153,12 +2139,14 @@ export default function Dashboard() {
     }
     return true;
   }
-  function openRemoteCommand(commandType: RemoteCommandType, zoneNumber?: number) {
+  function openRemoteCommand(commandType: RemoteCommandType, zoneNumber?: number, sectorZoneId?: number) {
     if (!requireSelectedPanelForOperationalAction()) return;
     if (!selectedEvent || !selectedRemoteSystemId || !selectedRemoteBrand) {
       toast.error("Comandos remotos em simulação estão disponíveis somente para centrais Compatec, Vetti e Intelbras identificadas.");
       return;
     }
+    setPendingSectorToggleZoneId(sectorZoneId ?? null);
+    setRemoteCommandZoneLocked(sectorZoneId != null);
     setRemoteCommandType(commandType);
     setRemoteCommandReason("");
     setRemoteCommandArmAuthorizationBasis("");
@@ -2170,6 +2158,12 @@ export default function Dashboard() {
     setRemoteCommandPgm("");
     setRemoteCommandPartition("1");
     setRemoteCommandOpen(true);
+  }
+
+  function closeRemoteCommand() {
+    setRemoteCommandOpen(false);
+    setPendingSectorToggleZoneId(null);
+    setRemoteCommandZoneLocked(false);
   }
 
   function submitRemoteCommandSimulation() {
@@ -2212,6 +2206,50 @@ export default function Dashboard() {
         addLog(summary);
         toast.success(`${summary}. Nenhum comando foi enviado à central.`);
         setRemoteCommandOpen(false);
+        setPendingSectorToggleZoneId(null);
+        setRemoteCommandZoneLocked(false);
+        void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedRemoteSystemId, limit: 8 });
+      },
+      onError: (error) => toast.error(error.message),
+    });
+  }
+
+  function submitCompatecZoneBypass() {
+    if (!requireSelectedPanelForOperationalAction()) return;
+    if (!selectedEvent || !selectedRemoteSystemId || selectedRemoteBrand !== "COMPATEC") return;
+    if (remoteCommandType !== "isolate_zone" && remoteCommandType !== "restore_zone") return;
+    const zoneNumber = Number(remoteCommandZone);
+    if (!Number.isInteger(zoneNumber) || zoneNumber < 1) {
+      toast.error("Selecione o setor a ser inibido ou restaurado.");
+      return;
+    }
+    if (remoteCommandReason.trim().length < 5) {
+      toast.error("Informe o motivo operacional do comando.");
+      return;
+    }
+    const lease = panelLeaseRef.current;
+    if (!lease || lease.incidentId !== selectedEvent.incidentId || leaseBlocked) {
+      toast.error("Abra ou assuma novamente o painel desta ocorrência antes de comandar a central.");
+      return;
+    }
+    const isolating = remoteCommandType === "isolate_zone";
+    configureCompatecZonesMut.mutate({
+      alarmSystemId: selectedRemoteSystemId,
+      incidentId: selectedEvent.incidentId,
+      leaseToken: lease.leaseToken,
+      reason: remoteCommandReason.trim(),
+      zoneChanges: [{ zoneNumber, bypassState: isolating ? "annulled" : "restored" }],
+    }, {
+      onSuccess: () => {
+        const actionLabel = isolating ? "Inibição" : "Restauração";
+        addLog(`${actionLabel} do setor ${zoneNumber} enviada à central Compatec; aguardando confirmação de recebimento.`);
+        if (pendingSectorToggleZoneId != null) {
+          setInhibitedTreatmentZones((current) => ({ ...current, [pendingSectorToggleZoneId]: isolating }));
+        }
+        toast.success(`${actionLabel} do setor ${zoneNumber} enviada. Confira o estado final no painel.`);
+        setRemoteCommandOpen(false);
+        setPendingSectorToggleZoneId(null);
+        setRemoteCommandZoneLocked(false);
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedRemoteSystemId, limit: 8 });
       },
       onError: (error) => toast.error(error.message),
@@ -2616,19 +2654,6 @@ export default function Dashboard() {
   const occurrenceBannerToneValue = occurrenceBannerTone(selectedEvent);
   const occurrenceTabsBar = (
     <div className={`sticky top-0 z-20 -mx-1 px-1 pb-1 pt-2 backdrop-blur-sm ${occurrenceDark ? "bg-[#04101f]/95" : "bg-[#f3f8ff]/95"}`}>
-      {occurrenceHeaderStuck && (
-        <div className={`mb-1 flex items-center gap-2.5 rounded-[10px] border-2 px-3 py-1.5 shadow-sm ${occurrenceDark ? "border-sky-400/50 bg-[#061a33]" : "border-sky-300 bg-white"}`}>
-          <AlertTriangle className="h-5 w-5 shrink-0 text-red-500" />
-          <span className="shrink-0 text-[15px] font-extrabold text-sky-500 sm:text-[16px]">Conta {selectedEvent?.account || "—"}</span>
-          <span className={`min-w-0 truncate text-[16px] font-extrabold sm:text-[17px] ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{clientDisplayName}</span>
-          <span className={`hidden min-w-0 truncate text-[14px] font-semibold lg:inline ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
-            {selectedEvent?.qualifier}{selectedEvent?.eventCode} · {eventTitle}{eventZone ? ` · ${eventZone.name}` : ""}
-          </span>
-          <span className={`ml-auto hidden shrink-0 items-center rounded-full px-2.5 py-0.5 text-[13px] font-bold sm:inline-flex ${occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800"}`}>{occurrenceQueueStatusLabel(selectedEvent?.queueStatus)}</span>
-          <span className={`hidden shrink-0 text-[13px] font-extrabold md:inline ${occurrencePriorityClasses(selectedEvent?.priority)}`}>{selectedPriority.label}</span>
-          <Timer startTime={attendStartTime} compact />
-        </div>
-      )}
       <div className={`overflow-x-auto rounded-[10px] border-2 ${occurrenceDark ? "border-sky-400/30 bg-[#061a33]/80" : "border-sky-300 bg-white/85 shadow-sm"}`}>
         <div className="grid min-w-[820px] grid-cols-9 2xl:min-w-[980px]">
           {occurrenceTabs.map((item) => {
@@ -2667,7 +2692,7 @@ export default function Dashboard() {
       <div className="pc-occ-scroll" ref={occurrenceScrollRef}>
         <div className="mx-auto w-full max-w-[1520px]">
           {/* Cabeçalho do atendimento */}
-          <div ref={occurrenceHeaderRef} className={`border-b pb-3 ${occurrenceDark ? "border-sky-400/20" : "border-sky-200"}`}>
+          <div className={`border-b pb-3 ${occurrenceDark ? "border-sky-400/20" : "border-sky-200"}`}>
             <header className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
               <AlertTriangle className={`h-9 w-9 shrink-0 sm:h-11 sm:w-11 ${occurrenceDark ? "text-red-500 drop-shadow-[0_0_14px_rgba(239,68,68,0.65)]" : "text-red-600"}`} />
               <div className="min-w-0 text-center">
@@ -2937,32 +2962,6 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className={`mt-2 rounded-[10px] border px-4 py-2 ${occurrenceDark ? "border-sky-400/20 bg-[#061a33]/50" : "border-sky-200 bg-white/60"}`}>
-                <details>
-                  <summary className={`cursor-pointer text-[13px] font-semibold ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Registros deste atendimento — não são o protocolo</summary>
-                  <div className="mt-2 space-y-2">
-                    {attendingNotes.trim() && (
-                      <div className={`rounded-md border p-3 ${occurrenceDark ? "border-emerald-400/30 bg-emerald-500/5" : "border-emerald-200 bg-emerald-50"}`}>
-                        <p className={`text-[10px] font-bold uppercase tracking-wide ${occurrenceDark ? "text-emerald-300" : "text-emerald-700"}`}>Registro em andamento</p>
-                        <p className={`mt-1 whitespace-pre-wrap text-[12px] ${occurrenceDark ? "text-slate-200" : "text-slate-700"}`}>{attendingNotes}</p>
-                      </div>
-                    )}
-                    {logs.slice(-3).map((log, index) => (
-                      <p key={index} className={`rounded px-3 py-2 font-mono text-[12px] ${occurrenceDark ? "bg-slate-800/50 text-slate-300" : "bg-slate-50 text-slate-600"}`}>{log}</p>
-                    ))}
-                  </div>
-                </details>
-              </div>
-
-              {selectedIncidentNotesForDisplay && (
-                <div className={`mt-2 rounded-[10px] border px-4 py-2 ${occurrenceDark ? "border-sky-400/20 bg-[#061a33]/50" : "border-sky-200 bg-white/60"}`}>
-                  <details>
-                    <summary className={`cursor-pointer text-[13px] font-semibold ${occurrenceDark ? "text-sky-300" : "text-sky-700"}`}>Registro anterior e transferência do atendimento</summary>
-                    <p className={`mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed ${occurrenceDark ? "text-slate-300" : "text-slate-700"}`}>{selectedIncidentNotesForDisplay}</p>
-                  </details>
-                </div>
-              )}
-
               <div className="mt-4">{occurrenceTabsBar}</div>
 
               <div className="pt-4">
@@ -3017,6 +3016,13 @@ export default function Dashboard() {
                       </div>
                     )}
 
+                    {failedAuditAction && (
+                      <div role="alert" className="pc-procedure-alert">
+                        Registro de auditoria pendente para ocorrência #{failedAuditAction.incidentId}.
+                        <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm mt-2" onClick={() => void retryFailedAuditAction()} disabled={recordAuditActionMut.isPending}>Tentar gravar novamente</button>
+                      </div>
+                    )}
+
                     {selectedEvent.queueStatus === "tactical" && (
                       <div className={`rounded-[12px] border-2 px-4 py-3 ${occurrenceDark ? "border-sky-400/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
                         <label htmlFor="patrol-audit-status" className={`text-[15px] font-bold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>Atualizar status informado do patrulheiro</label>
@@ -3062,11 +3068,7 @@ export default function Dashboard() {
                         <span className="rounded-full bg-white/15 px-3 py-0.5 text-[13px] font-bold text-white">{activeTreatmentZones.length} zona(s)</span>
                       </div>
                       <div className="overflow-auto">
-                        {selectedRemoteBrand === "COMPATEC" && selectedRemoteSystemId && selectedEvent.incidentId ? (
-                          <fieldset disabled={!canOperateSelected} className="p-3">
-                            <CompatecZoneConfigurationPanel alarmSystemId={selectedRemoteSystemId} incidentId={selectedEvent.incidentId} leaseToken={panelLease?.leaseToken} account={selectedEvent.account} model={selectedSystem?.model || selectedEvent.systemModel} macAddress={selectedSystem?.macAddress} imeiGprs={selectedSystem?.imeiGprs} receiverPort={selectedSystem?.receiverPort || selectedEvent.receiverPort} canOperate={canOperateSelected && Boolean(panelLease?.leaseToken)} />
-                          </fieldset>
-                        ) : noTreatmentZones ? (
+                        {noTreatmentZones ? (
                           <OccurrenceEmptyState
                             dark={occurrenceDark}
                             icon={<MapPin className="h-5 w-5" />}
@@ -3085,35 +3087,54 @@ export default function Dashboard() {
                             <table className="w-full min-w-[760px] border-collapse text-left">
                               <thead>
                                 <tr className={occurrenceDark ? "bg-[#0a3a66] text-slate-100" : "bg-[#dbeafe] text-[#0b2a5b]"}>
-                                  <th className={`w-[180px] border-b border-r px-4 py-2 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Setor / Usuário</th>
-                                  <th className={`border-b border-r px-4 py-2 text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Descrição</th>
-                                  <th className={`w-[150px] border-b border-r px-4 py-2 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Tipo</th>
-                                  <th className={`w-[150px] border-b border-r px-4 py-2 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Inibir</th>
-                                  <th className={`w-[150px] border-b px-4 py-2 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Restaurar</th>
+                                  <th className={`w-[200px] border-b border-r px-4 py-1 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Setor / Usuário</th>
+                                  <th className={`border-b border-r px-4 py-1 text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Descrição</th>
+                                  <th className={`w-[190px] border-b border-r px-4 py-1 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Inibir</th>
+                                  <th className={`w-[250px] border-b px-4 py-1 text-center text-[15px] font-extrabold sm:text-[16px] ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>Silenciar setor</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 {activeTreatmentZones.map((zone: any, index: number) => {
                                   const isEventZone = eventZone?.id === zone.id;
+                                  const inhibited = Boolean(inhibitedTreatmentZones[zone.id]);
+                                  const silenced = Boolean(silencedTreatmentZones[zone.id]);
                                   return (
                                     <tr key={zone.id} className={occurrenceDark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
-                                      <td className={`border-b border-r px-4 py-2 text-center text-[16px] font-extrabold sm:text-[17px] ${occurrenceDark ? "border-sky-500/20 text-white" : "border-sky-200 text-[#0b2a5b]"}`}>
+                                      <td className={`border-b border-r px-4 py-1 text-center text-[16px] font-extrabold sm:text-[17px] ${occurrenceDark ? "border-sky-500/20 text-white" : "border-sky-200 text-[#0b2a5b]"}`}>
                                         {String(zone.zoneNumber).padStart(3, "0")}
                                         {isEventZone && <span className={`mt-1 block text-[11px] font-bold ${occurrenceDark ? "text-amber-300" : "text-amber-700"}`}>Zona do evento</span>}
                                       </td>
-                                      <td className={`border-b border-r px-4 py-2 text-[15px] font-medium sm:text-[16px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-200 text-[#0b2a5b]"}`}>
+                                      <td className={`border-b border-r px-4 py-1 text-[15px] font-medium sm:text-[16px] ${occurrenceDark ? "border-sky-500/20 text-slate-100" : "border-sky-200 text-[#0b2a5b]"}`}>
                                         {zone.name}
                                         {zone.partition && Number(zone.partition) !== Number(selectedEvent.partition || 1) ? <span className={`ml-2 text-[12px] ${occurrenceDark ? "text-slate-400" : "text-slate-500"}`}>Partição {zone.partition}</span> : null}
                                       </td>
-                                      <td className={`border-b border-r px-4 py-2 text-center text-[14px] ${occurrenceDark ? "border-sky-500/20 text-slate-200" : "border-sky-200 text-slate-700"}`}>{zone.type || "Setor"}</td>
-                                      <td className={`border-b border-r px-4 py-2 text-center ${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
-                                        <button type="button" onClick={() => openRemoteCommand("isolate_zone", Number(zone.zoneNumber))} disabled={!canOperateSelected} className={`inline-flex w-full max-w-[150px] items-center justify-center gap-1.5 rounded-[10px] border-2 px-2 py-1.5 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20" : "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100"}`}>
-                                          <LockKeyhole className="h-4 w-4" /> Inibir
-                                        </button>
+                                      <td className={`border-b border-r px-4 py-1 text-center ${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
+                                        <OccurrenceSectorToggle
+                                          dark={occurrenceDark}
+                                          checked={inhibited}
+                                          disabled={!canOperateSelected}
+                                          label={`Inibir setor ${zone.zoneNumber}`}
+                                          title={`Inibir ou restaurar o setor ${zone.zoneNumber}; confirme o estado final na central`}
+                                          onChange={() => openRemoteCommand(inhibited ? "restore_zone" : "isolate_zone", Number(zone.zoneNumber), Number(zone.id))}
+                                        />
                                       </td>
-                                      <td className={`border-b px-4 py-2 text-center ${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
-                                        <button type="button" onClick={() => openRemoteCommand("restore_zone", Number(zone.zoneNumber))} disabled={!canOperateSelected || (selectedRemoteBrand === "VETTI" && !isVetti24HourZone(zone))} title={selectedRemoteBrand === "VETTI" && !isVetti24HourZone(zone) ? "Na Vetti, Restaurar Zona é usado somente em zonas 24 horas." : undefined} className={`inline-flex w-full max-w-[150px] items-center justify-center gap-1.5 rounded-[10px] border-2 px-2 py-1.5 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${occurrenceDark ? "border-sky-400/50 bg-[#0a2b4a] text-white hover:bg-sky-500/10" : "border-sky-300 bg-white text-[#0b2a5b] hover:bg-sky-50"}`}>
-                                          <ShieldCheck className="h-4 w-4" /> Restaurar
+                                      <td className={`border-b px-4 py-1 text-center ${occurrenceDark ? "border-sky-500/20" : "border-sky-200"}`}>
+                                        <button
+                                          type="button"
+                                          disabled={!canOperateSelected}
+                                          title="Silenciar setor (comando em homologação)"
+                                          onClick={() => setSilencedTreatmentZones((current) => ({ ...current, [zone.id]: !current[zone.id] }))}
+                                          className={`inline-flex w-full max-w-[190px] items-center justify-center gap-2 rounded-[10px] border-2 px-3 py-1.5 text-[15px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                                            silenced
+                                              ? occurrenceDark
+                                                ? "border-amber-400/60 bg-amber-500/15 text-amber-300"
+                                                : "border-amber-400 bg-amber-50 text-amber-800"
+                                              : occurrenceDark
+                                                ? "border-sky-400/50 bg-[#0a2b4a] text-white hover:bg-sky-500/10"
+                                                : "border-sky-300 bg-white text-[#0b2a5b] hover:bg-sky-50"
+                                          }`}
+                                        >
+                                          <VolumeX className="h-4 w-4" /> {silenced ? "Silenciado" : "Silenciar"}
                                         </button>
                                       </td>
                                     </tr>
@@ -3165,20 +3186,6 @@ export default function Dashboard() {
                       </p>
                     </div>
 
-                    <div role="complementary" aria-label="Logs da Ocorrência" className={`rounded-[10px] border px-4 py-2 ${occurrenceDark ? "border-sky-400/20 bg-[#061a33]/50" : "border-sky-200 bg-white/60"}`}>
-                      <details open>
-                        <summary className={`cursor-pointer text-[13px] font-semibold ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>Auditoria deste atendimento</summary>
-                        <div className="mt-2">
-                          <IncidentAuditTimeline incidentId={selectedEvent.incidentId || auditIncidentId} active light />
-                          {failedAuditAction && (
-                            <div role="alert" className="pc-procedure-alert mt-2">
-                              Registro de auditoria pendente para ocorrência #{failedAuditAction.incidentId}.
-                              <button type="button" className="pc-btn pc-btn-secondary pc-btn-sm mt-2" onClick={() => void retryFailedAuditAction()} disabled={recordAuditActionMut.isPending}>Tentar gravar novamente</button>
-                            </div>
-                          )}
-                        </div>
-                      </details>
-                    </div>
                   </div>
                 )}
 
@@ -3216,7 +3223,6 @@ export default function Dashboard() {
                         const whatsappDigits = whatsapp.replace(/\D/g, "");
                         const whatsappInternational = whatsappDigits.startsWith("55") ? whatsappDigits : `55${whatsappDigits}`;
                         const initials = String(contact.name || "Contato").split(/\s+/).filter(Boolean).slice(0, 2).map((part: string) => part[0]?.toUpperCase()).join("") || "CT";
-                        const credentialsKey = `${contact.id}`;
                         return (
                           <div key={contact.id} className={`rounded-[16px] border-2 p-4 shadow-sm ${occurrenceDark ? "border-sky-500/40 bg-[#071e38]" : "border-sky-200 bg-white"}`}>
                             <div className="flex flex-wrap items-center gap-4">
@@ -3248,18 +3254,13 @@ export default function Dashboard() {
                                 { key: "counterPassword", label: "Contra Senha", icon: <ShieldCheck className="h-6 w-6" />, value: contact.counterPassword },
                                 { key: "coercionPassword", label: "Senha de Coação", icon: <Siren className="h-6 w-6" />, value: contact.coercionPassword },
                               ].map((field) => {
-                                const fieldKey = `${credentialsKey}-${field.key}`;
-                                const revealed = Boolean(revealedContactPasswords[fieldKey]);
                                 return (
                                   <div key={field.key} className={`flex items-center gap-3 px-4 py-2.5 sm:border-r sm:last:border-r-0 ${occurrenceDark ? "border-sky-500/30" : "border-sky-200"}`}>
                                     <span className={`shrink-0 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`}>{field.icon}</span>
                                     <div className="min-w-0 flex-1">
                                       <p className={`text-[15px] font-medium ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>{field.label}:</p>
-                                      <p className={`text-[18px] font-extrabold tracking-[0.12em] ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{revealed ? (field.value || "—") : "••••••"}</p>
+                                      <p className={`text-[18px] font-extrabold tracking-[0.12em] ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{field.value || "—"}</p>
                                     </div>
-                                    <button type="button" onClick={() => setRevealedContactPasswords((current) => ({ ...current, [fieldKey]: !current[fieldKey] }))} aria-label={`${revealed ? "Ocultar" : "Mostrar"} ${field.label}`} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition ${occurrenceDark ? "text-sky-300 hover:bg-sky-500/10" : "text-[#0b3d91] hover:bg-sky-100"}`}>
-                                      {revealed ? <EyeOff className="h-5 w-5" /> : <Eye className="h-6 w-6" />}
-                                    </button>
                                   </div>
                                 );
                               })}
@@ -3618,22 +3619,22 @@ export default function Dashboard() {
 
 
       {remoteCommandOpen && selectedEvent && selectedRemoteSystemId && (
-        <div className="fixed inset-0 z-[96] flex items-end justify-center bg-black/75 p-2 sm:items-center sm:p-5" onClick={() => !simulateRemoteCommandMut.isPending && setRemoteCommandOpen(false)}>
+        <div className="fixed inset-0 z-[96] flex items-end justify-center bg-black/75 p-2 sm:items-center sm:p-5" onClick={() => !simulateRemoteCommandMut.isPending && closeRemoteCommand()}>
           <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-xl border border-cyan-400/35 bg-card shadow-2xl sm:max-h-[90dvh] sm:w-[min(760px,96vw)] sm:rounded-xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between border-b border-cyan-400/25 bg-cyan-400/5 px-5 py-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-cyan-300">{selectedRemoteBrand === "VETTI" ? "Comando remoto Vetti VSec · simulações e controle físico de bancada" : selectedRemoteBrand === "INTELBRAS" ? "Comando remoto Intelbras AMT-8000 · simulação" : "Comando remoto Compatec · Arme/Desarme total físicos"}</p>
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-cyan-300">{selectedRemoteBrand === "VETTI" ? "Comando remoto Vetti VSec · simulações e controle físico de bancada" : selectedRemoteBrand === "INTELBRAS" ? "Comando remoto Intelbras AMT-8000 · simulação" : "Comando remoto Compatec · Arme/Desarme total e setores físicos"}</p>
                 <h3 className="mt-1 text-lg font-bold text-foreground">Conta {selectedEvent.account} · {selectedEvent.systemModel}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{selectedRemoteBrand === "VETTI" ? "Simulados: Arme, Zona e PGM. Físicos controlados: consulta de status e Desarme, exclusivamente na bancada Vetti autorizada." : selectedRemoteBrand === "INTELBRAS" ? "A simulação não transmite. O comando físico está temporariamente bloqueado: o fluxo implementado usa uma credencial de programação, mas Arme/Desarme deve usar a Senha Master (ou usuário permitido) no protocolo da central." : "Arme e Desarme total são ações separadas. A configuração de vários setores fica no painel do atendimento e não envia comando de Arme/Desarme; o estado final deve ser conferido no painel. A sessão usa a identidade física cadastrada e a porta do receptor."}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{selectedRemoteBrand === "VETTI" ? "Simulados: Arme, Zona e PGM. Físicos controlados: consulta de status e Desarme, exclusivamente na bancada Vetti autorizada." : selectedRemoteBrand === "INTELBRAS" ? "A simulação não transmite. O comando físico está temporariamente bloqueado: o fluxo implementado usa uma credencial de programação, mas Arme/Desarme deve usar a Senha Master (ou usuário permitido) no protocolo da central." : "Arme e Desarme total são ações separadas. A inibição ou restauração de setor é enviada individualmente, com motivo registrado, e o estado final deve ser conferido no painel. A sessão usa a identidade física cadastrada e a porta do receptor."}</p>
               </div>
-              <button type="button" className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setRemoteCommandOpen(false)} aria-label="Fechar comando remoto"><X className="h-5 w-5" /></button>
+              <button type="button" className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={closeRemoteCommand} aria-label="Fechar comando remoto"><X className="h-5 w-5" /></button>
             </div>
             <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 sm:p-5 lg:grid-cols-[0.92fr_1.08fr] lg:gap-5">
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-2">
-                  {(Object.keys(REMOTE_COMMAND_LABELS) as RemoteCommandType[]).filter((command) => selectedRemoteBrand === "COMPATEC" ? command === "arm" || command === "disarm" : selectedRemoteBrand === "INTELBRAS" ? command === "arm" || command === "disarm" : selectedRemoteBrand !== "VETTI" || command !== "restore_zone" || vettiTwentyFourHourZones.length > 0).map((command) => <Button key={command} type="button" variant={remoteCommandType === command ? "default" : "outline"} className="h-auto min-h-11 justify-start whitespace-normal text-left text-xs" onClick={() => setRemoteCommandType(command)}>{REMOTE_COMMAND_LABELS[command]}</Button>)}
+                  {(Object.keys(REMOTE_COMMAND_LABELS) as RemoteCommandType[]).filter((command) => selectedRemoteBrand === "COMPATEC" ? command === "arm" || command === "disarm" || command === "isolate_zone" || command === "restore_zone" : selectedRemoteBrand === "INTELBRAS" ? command === "arm" || command === "disarm" : selectedRemoteBrand !== "VETTI" || command !== "restore_zone" || vettiTwentyFourHourZones.length > 0).map((command) => <Button key={command} type="button" variant={remoteCommandType === command ? "default" : "outline"} className="h-auto min-h-11 justify-start whitespace-normal text-left text-xs" onClick={() => setRemoteCommandType(command)}>{REMOTE_COMMAND_LABELS[command]}</Button>)}
                 </div>
-                {(remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && <label className="block text-sm font-medium text-foreground">{selectedRemoteBrand === "VETTI" && remoteCommandType === "restore_zone" ? "Zona 24 horas" : "Zona"}{selectedRemoteBrand === "VETTI" && remoteCommandType === "restore_zone" ? <select value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">Selecione a zona 24 horas</option>{vettiTwentyFourHourZones.map((zone: any) => <option key={zone.id} value={zone.zoneNumber}>Zona {zone.zoneNumber} · {zone.name}</option>)}</select> : selectedRemoteBrand === "COMPATEC" ? <select value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} disabled={remoteCompatecZonesLoading} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">{remoteCompatecZonesLoading ? "Carregando zonas..." : "Selecione uma zona ativa cadastrada"}</option>{remoteCompatecZones.filter((zone: any) => zone.isActive && zone.zoneNumber >= 1 && zone.zoneNumber <= 23).map((zone: any) => <option key={zone.id} value={zone.zoneNumber}>Zona {zone.zoneNumber} · {zone.name}</option>)}</select> : <input type="number" min="1" max={selectedRemoteBrand === "VETTI" ? "511" : "10"} value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder={selectedRemoteBrand === "VETTI" ? "De 1 a 511" : "De 1 a 10"} />}</label>}
+                {(remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && <label className="block text-sm font-medium text-foreground">{selectedRemoteBrand === "VETTI" && remoteCommandType === "restore_zone" ? "Zona 24 horas" : "Zona"}{selectedRemoteBrand === "VETTI" && remoteCommandType === "restore_zone" ? <select value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">Selecione a zona 24 horas</option>{vettiTwentyFourHourZones.map((zone: any) => <option key={zone.id} value={zone.zoneNumber}>Zona {zone.zoneNumber} · {zone.name}</option>)}</select> : selectedRemoteBrand === "COMPATEC" ? <select value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} disabled={remoteCompatecZonesLoading || remoteCommandZoneLocked} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">{remoteCompatecZonesLoading ? "Carregando zonas..." : "Selecione uma zona ativa cadastrada"}</option>{remoteCompatecZones.filter((zone: any) => zone.isActive && zone.zoneNumber >= 1 && zone.zoneNumber <= 23).map((zone: any) => <option key={zone.id} value={zone.zoneNumber}>Zona {zone.zoneNumber} · {zone.name}</option>)}</select> : <input type="number" min="1" max={selectedRemoteBrand === "VETTI" ? "511" : "10"} value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder={selectedRemoteBrand === "VETTI" ? "De 1 a 511" : "De 1 a 10"} />}</label>}
                 {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && !remoteCompatecZonesLoading && remoteCompatecZones.filter((zone: any) => zone.isActive && zone.zoneNumber >= 1 && zone.zoneNumber <= 23).length === 0 && <p className="-mt-2 text-xs text-amber-900 dark:text-amber-100">Não há zonas ativas (1–23) cadastradas para esta central. Nenhum comando físico será habilitado.</p>}
                 {selectedRemoteBrand === "VETTI" && <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">Para zona comum: desarme, isole e arme novamente; o próximo Desarme a restaura. <strong className="text-amber-800 dark:text-amber-200">Restaurar Zona</strong> só é exibido para zonas 24 horas.</p>}
                 {remoteCommandType === "activate_pgm" && <label className="block text-sm font-medium text-foreground">PGM <select value={remoteCommandPgm} onChange={(event) => setRemoteCommandPgm(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">Selecione a PGM</option>{remoteCommandPgms.map((pgm: any) => <option key={pgm.id} value={pgm.pgmNumber}>PGM {pgm.pgmNumber} · {pgm.name}</option>)}{remoteCommandPgms.length === 0 && Array.from({ length: selectedRemoteBrand === "VETTI" ? 32 : 16 }, (_, index) => <option key={index + 1} value={index + 1}>PGM {index + 1}</option>)}</select></label>}
@@ -3643,7 +3644,7 @@ export default function Dashboard() {
                     {getCompatecArmAuthorizationOptions().map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </label> : <label className="block text-sm font-medium text-foreground">Descrição / motivo <Textarea className="mt-1 min-h-24" value={remoteCommandReason} onChange={(event) => setRemoteCommandReason(event.target.value)} placeholder="Ex.: cliente confirmou a solicitação por telefone." /></label>}
-                <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50"><strong>Auditoria automática:</strong> operador, base quando aplicável e resposta da central ficam registrados. Não é necessário digitar solicitante ou descrição para Arme. {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") ? "A central confirma o recebimento, mas o estado final do setor deve ser conferido no painel." : "Os comandos físicos seguem as validações e confirmações do protocolo da central."}</div>
+                <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-900 dark:text-cyan-50"><strong>Auditoria automática:</strong> operador, base quando aplicável e resposta da central ficam registrados. Não é necessário digitar solicitante ou descrição para Arme. {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") ? "A central confirma o recebimento, mas o estado final do setor deve ser conferido no painel." : "Os comandos físicos seguem as validações e confirmações do protocolo da central."}</div>
                 {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "arm" || remoteCommandType === "disarm") ? (
                   <Button
                     className={remoteCommandType === "arm" ? "w-full bg-emerald-600 text-white hover:bg-emerald-700" : "w-full bg-red-600 text-white hover:bg-red-700"}
@@ -3656,10 +3657,18 @@ export default function Dashboard() {
                       ? armCompatecAllMut.isPending ? "Enviando Arme..." : "Enviar ARMAR central"
                       : disarmBenchAllMut.isPending ? "Enviando Desarme..." : "Enviar DESARMAR central"}
                   </Button>
-                ) : !(selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone")) && (
+                ) : selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") ? (
+                  <Button
+                    className={remoteCommandType === "isolate_zone" ? "w-full bg-amber-600 text-white hover:bg-amber-700" : "w-full bg-sky-600 text-white hover:bg-sky-700"}
+                    disabled={configureCompatecZonesMut.isPending || remoteCommandReason.trim().length < 5 || !remoteCommandZone}
+                    onClick={submitCompatecZoneBypass}
+                  >
+                    {configureCompatecZonesMut.isPending ? "Enviando..." : remoteCommandType === "isolate_zone" ? "Enviar INIBIR setor" : "Enviar RESTAURAR setor"}
+                  </Button>
+                ) : (
                   <Button className="w-full bg-cyan-600 text-white hover:bg-cyan-700" disabled={simulateRemoteCommandMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitRemoteCommandSimulation}>{simulateRemoteCommandMut.isPending ? "Registrando..." : `Confirmar simulação: ${REMOTE_COMMAND_LABELS[remoteCommandType]}`}</Button>
                 )}
-                {selectedRemoteBrand === "COMPATEC" && <p className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50">A configuração de setores fica no painel central desta ocorrência. Ela permite alterar vários setores em uma única solicitação e confirma o recebimento pela central; o estado final deve ser conferido no painel.</p>}
+                {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && <p className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-900 dark:text-cyan-50">A inibição ou restauração abaixo envia um setor por vez e registra o motivo na auditoria. A central confirma o recebimento; o estado final deve ser conferido no painel.</p>}
                 {selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" && <div className="rounded-md border border-amber-400/30 bg-amber-400/5 p-3"><label className="block text-sm font-medium text-foreground">Preparação do futuro Arme por partição / Stay<select value={remoteCommandPartition} onChange={(event) => setRemoteCommandPartition(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="1">Partição 1</option><option value="2">Partição 2</option><option value="3">Partição 3</option></select></label><Button type="button" variant="outline" className="mt-2 w-full" disabled>Arme por partição indisponível até homologação Compatec</Button><p className="mt-2 text-xs leading-relaxed text-amber-900 dark:text-amber-100">A Compatec informou que ainda não identifica o estado individual das partições. Os comandos AK4[9–11] são toggle; não serão enviados para evitar armar/desarmar sem saber o estado real.</p></div>}
                 {selectedRemoteBrand === "COMPATEC" && <><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchStatusQuery}>{queryBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar central de bancada (MB=AK0)"}</Button><Button className="w-full border border-violet-400/50 bg-violet-500/10 text-violet-100 hover:bg-violet-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchSectorsMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchSectorsQuery}>{queryBenchSectorsMut.isPending ? "Consultando setores..." : "Consultar setores da bancada (MB=AK1)"}</Button><p className="text-center text-[11px] text-muted-foreground">O Arme e o Desarme são enviados pelos botões principais desta tela. As consultas de bancada servem para conferir o estado e os setores da central. Inibir/Restaurar Zona utiliza somente AK2→AK1. KA1 informa recebimento, não o estado final.</p></>}
                 {selectedRemoteBrand === "VETTI" && <><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={queryVettiBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitVettiBenchStatusQuery}>{queryVettiBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar status da central de testes (VSec 0x14)"}</Button><Button className="w-full border border-red-400/60 bg-red-500/15 text-red-50 hover:bg-red-500/25" disabled={disarmVettiBenchMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitVettiBenchDisarm}>{disarmVettiBenchMut.isPending ? "Enviando Desarme..." : "Desarmar central de testes (VSec 0x43)"}</Button><p className="text-center text-[11px] text-muted-foreground">Na bancada Vetti 0336, a consulta `0x14` e o Desarme `0x43` exigem modo de bancada ativo, login remoto, auditoria e resposta da central. Arme, Zona e PGM continuam somente em simulação.</p></>}
@@ -3803,7 +3812,7 @@ export default function Dashboard() {
                   <Textarea className="mt-1 min-h-24" value={standaloneRemoteReason} onChange={(event) => setStandaloneRemoteReason(event.target.value)} placeholder="Ex.: Desarmado para entrada de funcionários." />
                 </label>}
                 {standaloneRemoteRequest.commandType === "disarm" && standaloneRemoteReason.trim().length < 5 && <p className="text-xs text-amber-800 dark:text-amber-200">Digite um motivo com pelo menos 5 caracteres para liberar a confirmação.</p>}
-                <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-50"><strong>Auditoria automática:</strong> o operador e a base autorizadora do Arme (ou descrição do Desarme) ficarão no histórico. A confirmação da central será registrada separadamente.</div>
+                <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-900 dark:text-cyan-50"><strong>Auditoria automática:</strong> o operador e a base autorizadora do Arme (ou descrição do Desarme) ficarão no histórico. A confirmação da central será registrada separadamente.</div>
               </div>
               <div className="mt-5 flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setStandaloneRemoteRequest(null)}>Cancelar</Button>

@@ -419,8 +419,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(screen.getAllByLabelText(/início|fim/i)).toHaveLength(2);
   });
 
-  it("abre o tratamento na área central, mantém os logs visíveis à direita e preserva o cliente correto", async () => {
-    mockedAuditItems = [{ id: 9001, incidentId: 91, operatorName: "Amanda", action: "police_action_registered", note: "Acionamento acompanhado", createdAt: new Date("2026-11-14T20:00:00Z") }];
+  it("abre o tratamento na área central e preserva o cliente correto", async () => {
     const user = userEvent.setup();
     render(<Dashboard />);
 
@@ -432,9 +431,6 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(screen.getByTestId("active-occurrence-inline")).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Aguardando/i }).getAttribute("aria-selected")).toBe("false");
     expect(screen.getByRole("tab", { name: /Atendimento/i }).getAttribute("aria-selected")).toBe("true");
-    const auditSidebar = screen.getByRole("complementary", { name: "Logs da Ocorrência" });
-    expect(within(auditSidebar).getByText("Amanda · Registrou acionamento manual da Polícia")).toBeTruthy();
-    expect(within(auditSidebar).getByText("Acionamento acompanhado")).toBeTruthy();
     expect(screen.getByText("Tratamento de ocorrência")).toBeTruthy();
     expect(screen.getAllByText("Cliente de Teste").length).toBeGreaterThan(0);
     expect(screen.queryByText("Cliente incorreto")).toBeNull();
@@ -451,13 +447,12 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(screen.getByRole("heading", { name: "Histórico de Eventos" })).toBeTruthy();
   });
 
-  it("ao fechar o tratamento pede motivo e ACK da pausa, sem finalizar nem perder a auditoria", async () => {
+  it("ao fechar o tratamento pede motivo e ACK da pausa, sem finalizar", async () => {
     const user = userEvent.setup();
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
     await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
     expect(screen.getByTestId("active-occurrence-inline").closest("main")?.getAttribute("aria-label")).toBe("Área central de atendimento");
-    expect(screen.getByRole("complementary", { name: "Logs da Ocorrência" }).closest("main")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Fechar tratamento" }));
     expect(screen.getByRole("dialog", { name: "Pausar atendimento" })).toBeTruthy();
     const confirmPause = screen.getByRole("button", { name: "Confirmar pausa" });
@@ -562,7 +557,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     finalizeOptions.onSettled();
   });
 
-  it("oculta auditoria técnica e envia apenas a descrição atual para o servidor compor o relatório persistido", async () => {
+  it("não exibe os registros internos removidos e envia apenas a descrição atual para o servidor", async () => {
     const commandAudit = [
       "Operador anterior: confira o estado final no painel.",
       buildRemoteCommandRequestNote({ commandId: 109, commandType: "arm", operatorName: "Wellington", reason: "Teste autorizado" }),
@@ -580,9 +575,9 @@ describe("Dashboard — Ocorrência Manual", () => {
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
     expect(screen.queryByText("Ação remota registrada")).toBeNull();
-    const displayedNotes = screen.getByText(/Operador anterior: confira o estado final no painel/).textContent;
-    expect(displayedNotes).toContain("Cliente solicitou retorno após verificação.");
-    expect(displayedNotes).toContain("Tático informou que não há anormalidades.");
+    expect(screen.queryByText(/Operador anterior: confira o estado final no painel/)).toBeNull();
+    expect(screen.queryByText("Cliente solicitou retorno após verificação.")).toBeNull();
+    expect(screen.queryByText("Tático informou que não há anormalidades.")).toBeNull();
     expect(screen.queryByText(/COMANDO REMOTO #109|MB=KA4/)).toBeNull();
     await user.type(screen.getByPlaceholderText("Registro do atendimento, contatos realizados e providências..."), "Conferi o estado do painel.");
     await user.click(screen.getByRole("button", { name: /^Finalizar atendimento$/ }));
@@ -619,7 +614,8 @@ describe("Dashboard — Ocorrência Manual", () => {
     ];
     const view = render(<Dashboard />);
     await userEvent.click(await screen.findByText("Disparo de alarme"));
-    expect(screen.getAllByRole("region", { name: "Logs persistidos da ocorrência" })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "Logs persistidos da ocorrência" })).toBeNull();
+    expect(screen.getByTestId("active-occurrence-inline")).toBeTruthy();
     if (process.env.POLICE_INLINE_VISUAL_HTML) {
       const assets = resolve(process.cwd(), "dist/public/assets");
       const css = readFileSync(resolve(assets, readdirSync(assets).find((file) => file.endsWith(".css"))!), "utf8");
@@ -906,7 +902,6 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(toast.success).not.toHaveBeenCalled();
     if (result.count === 0) {
       expect(screen.getByTestId("active-occurrence-inline")).toBeTruthy();
-      expect(screen.getByRole("complementary", { name: "Logs da Ocorrência" })).toBeTruthy();
       expect(screen.queryByText("Outra central da mesma conta")).toBeNull();
     } else {
       expect(screen.queryByTestId("active-occurrence-inline")).toBeNull();

@@ -46,13 +46,13 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("Usuários programados no painel");
   });
 
-  it("abre o tratamento no espaço central e mantém o histórico na coluna lateral", () => {
+  it("abre o tratamento no espaço central e mantém a fila na coluna lateral", () => {
     expect(source).toContain("Atendimento de ocorrência");
     expect(source).toContain('data-testid="active-occurrence-inline"');
     expect(source).toContain("pc-workspace");
     expect(source).toContain("pc-workspace-body");
     expect(source).toContain('aria-label="Área central de atendimento"');
-    expect(source).toContain('role="complementary" aria-label="Logs da Ocorrência"');
+    expect(source).not.toContain('role="complementary" aria-label="Logs da Ocorrência"');
     expect(source).toContain("pc-occ-scroll");
     expect(source).toContain("occurrenceTabsBar");
     expect(source).toContain("data-testid=\"panel-tab\"");
@@ -87,7 +87,7 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("isOtherOperatorAttendance");
     expect(source).toContain("Modo consulta: nenhum controle operacional será enviado.");
     expect(source).toContain("Você pode consultar contatos, notas e logs");
-    expect(source).toContain("Registro anterior e transferência do atendimento");
+    expect(source).not.toContain("Registro anterior e transferência do atendimento");
   });
 
   it("mantém lease em memória, renova periodicamente e bloqueia ações ao perder a renovação", () => {
