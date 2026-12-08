@@ -598,11 +598,11 @@ export default function Clients() {
 
         {/* BUSCA E EMPRESA PARCEIRA */}
         <div className="mb-6 flex flex-wrap items-end gap-3">
-          <div className="relative w-full max-w-lg">
+          <div className="relative w-full min-w-0 max-w-lg flex-1 basis-80">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input placeholder="Buscar por conta, nome, fantasia ou documento..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          {!isPartner && <div className="w-full sm:w-72">
+          {!isPartner && <div className="w-full min-w-0 sm:w-72">
             <Label className="mb-1 block text-xs font-medium text-muted-foreground">Empresa parceira</Label>
             <Select value={partnerFilter} onValueChange={setPartnerFilter}>
               <SelectTrigger><SelectValue placeholder="Todas as parceiras" /></SelectTrigger>
@@ -614,7 +614,7 @@ export default function Clients() {
               </SelectContent>
             </Select>
           </div>}
-          <div className="w-full sm:w-52">
+          <div className="w-full min-w-0 sm:w-52">
             <Label className="mb-1 block text-xs font-medium text-muted-foreground">Status de monitoramento</Label>
             <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}>
               <SelectTrigger aria-label="Filtrar por status de monitoramento"><SelectValue /></SelectTrigger>
@@ -627,7 +627,7 @@ export default function Clients() {
               </SelectContent>
             </Select>
           </div>
-          <div className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
+          <div className="max-w-full truncate rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-medium text-primary" title={selectedPartner ? `${filteredClients.length} clientes encontrados · ${selectedPartner.name}` : undefined}>
             {filteredClients.length} {filteredClients.length === 1 ? "cliente encontrado" : "clientes encontrados"}{selectedPartner ? ` · ${selectedPartner.name}` : ""}
           </div>
         </div>
