@@ -877,6 +877,12 @@ export const occurrences = mysqlTable("occurrences", {
   attendingTimeMs: int("attendingTimeMs"), // tempo de atendimento em ms
   sendEmail: boolean("sendEmail").default(false),
   sendPush: boolean("sendPush").default(false),
+  // Resultado real do aviso ao cliente. O envio nunca bloqueia a finalização.
+  emailStatus: varchar("emailStatus", { length: 24 }).default("not_requested"),
+  emailDetail: text("emailDetail"),
+  emailSentAt: timestamp("emailSentAt"),
+  pushStatus: varchar("pushStatus", { length: 24 }).default("not_requested"),
+  pushDetail: text("pushDetail"),
   // Timestamps
   eventReceivedAt: timestamp("eventReceivedAt"),
   startedAt: timestamp("startedAt"),

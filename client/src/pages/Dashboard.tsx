@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -820,7 +821,6 @@ export default function Dashboard() {
       utils.incident.openQueue.invalidate(),
       utils.incident.auditTrail.invalidate(),
       utils.dashboard.armDisarmStatus.invalidate(),
-      utils.dashboard.recentAutoFinalizedArmDisarm.invalidate(),
       utils.dashboard.connectionStatus.invalidate(),
       utils.dashboard.scheduleAlerts.invalidate(),
     ]);
@@ -834,7 +834,6 @@ export default function Dashboard() {
         utils.incident.openQueue.refetch(),
         utils.incident.auditTrail.invalidate(),
         utils.dashboard.armDisarmStatus.refetch(),
-        utils.dashboard.recentAutoFinalizedArmDisarm.refetch(),
         utils.dashboard.connectionStatus.refetch(),
         utils.dashboard.scheduleAlerts.refetch(),
       ]);
@@ -1041,7 +1040,6 @@ export default function Dashboard() {
   const { data: systemData } = trpc.alarmSystem.list.useQuery(undefined);
   const { data: operationalAlarmUsers = [] } = trpc.alarmUser.operationalList.useQuery(undefined);
   const { data: armDisarmData } = trpc.dashboard.armDisarmStatus.useQuery(undefined, { refetchInterval: 30_000, retry: false });
-  const { data: recentAutoFinalizedArmDisarm } = trpc.dashboard.recentAutoFinalizedArmDisarm.useQuery(undefined, { refetchInterval: 30_000, retry: false });
   const { data: scheduleAlerts = [] } = trpc.dashboard.scheduleAlerts.useQuery(undefined, { refetchInterval: 30_000, retry: false });
   const acknowledgeScheduleAlert = trpc.dashboard.acknowledgeScheduleAlert.useMutation({
     onSuccess: async () => {
@@ -1207,7 +1205,6 @@ export default function Dashboard() {
           toast.error(alertMessage, { duration: 12_000 });
         } else {
           void utils.dashboard.armDisarmStatus.invalidate();
-          void utils.dashboard.recentAutoFinalizedArmDisarm.invalidate();
         }
         return;
       }
@@ -1705,6 +1702,20 @@ export default function Dashboard() {
     { clientId: selectedClient?.id || 0, alarmSystemId: selectedSystem?.id || 0 },
     { enabled: !!selectedClient?.id && !!selectedSystem?.id }
   );
+  const emailStatusQuery = trpc.reportExport.emailStatus.useQuery(undefined, { enabled: !!selectedClient?.id, staleTime: 60_000, retry: false });
+  const emailRecipientCount = useMemo(() => {
+    const emails = new Set<string>();
+    const add = (value?: string | null) => {
+      const email = value?.trim().toLowerCase();
+      if (email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) emails.add(email);
+    };
+    add((selectedClient as any)?.email);
+    for (const contact of treatmentContacts as any[]) {
+      if (contact.isActive === false) continue;
+      add(contact.email);
+    }
+    return emails.size;
+  }, [selectedClient, treatmentContacts]);
   const { data: treatmentZones = [] } = trpc.alarmZone.list.useQuery(
     { alarmSystemId: selectedSystem?.id || 0 },
     { enabled: !!selectedSystem?.id }
@@ -2106,7 +2117,7 @@ export default function Dashboard() {
       sendPush: sendPush,
       startedAt: new Date(attendStartTime),
     }, {
-      onSuccess: () => {
+      onSuccess: (data: any) => {
         void utils.incident.openQueue.invalidate();
         void utils.incident.auditTrail.invalidate({ incidentId: ev.incidentId });
         setQueues((prev) => prev.filter((q) => ev.incidentId ? q.incidentId !== ev.incidentId : q.id !== ev.id));
@@ -2124,6 +2135,7 @@ export default function Dashboard() {
           setSendPush(false);
         }
         toast.success("Ocorrência finalizada e salva no banco!");
+        showOccurrenceNotificationFeedback(data?.notification);
       },
       onError: (err: any) => {
         toast.error("Erro ao salvar ocorrência: " + err.message);
@@ -2164,6 +2176,8 @@ export default function Dashboard() {
         confirmedIncidentIds: bulkPreview.eligibleIncidentIds,
         currentIncidentId: ev.incidentId,
         leaseToken: lease.leaseToken,
+        sendEmail,
+        sendPush,
       });
       if (result.count !== bulkPreview.eligibleIncidentIds.length || result.closedIncidentIds.length !== result.count || !isConfirmedBulkSetEligible(bulkPreview.eligibleIncidentIds, result.closedIncidentIds)) {
         toast.error("O resultado do servidor não corresponde ao lote confirmado. Confira a fila antes de repetir a operação.");
@@ -2188,6 +2202,7 @@ export default function Dashboard() {
       if (feedback.type === "success") toast.success(feedback.message);
       else if (feedback.type === "warning") toast.warning(feedback.message);
       else toast.info(feedback.message);
+      showOccurrenceNotificationFeedback((result as any)?.notification);
       await Promise.all([utils.incident.openQueue.invalidate(), utils.incident.history.invalidate(), utils.occurrence.list.invalidate()]);
     } catch (error: any) {
       toast.error("Não foi possível finalizar todos os eventos: " + error.message);
@@ -3118,17 +3133,18 @@ export default function Dashboard() {
                     sendEmail
                       ? occurrenceDark ? "border-sky-400 bg-sky-500/25 text-white" : "border-sky-600 bg-sky-100 text-sky-950"
                       : occurrenceDark ? "border-slate-500 bg-slate-800 text-white hover:border-sky-400 hover:bg-slate-700" : "border-slate-400 bg-white text-slate-900 hover:border-sky-500 hover:bg-sky-50"
-                  } ${!canOperateSelected ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                  } ${!canOperateSelected ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`} title={emailRecipientCount === 0 ? "O cliente e os contatos ativos não possuem e-mail cadastrado." : `${emailRecipientCount} destinatário(s) de e-mail cadastrado(s).`}>
                     <input type="checkbox" className="h-[18px] w-[18px] accent-sky-600" disabled={!canOperateSelected} checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} />
                     <Mail className="h-4 w-4" /> E-mail
+                    <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ${emailRecipientCount === 0 ? occurrenceDark ? "bg-amber-500/25 text-amber-200" : "bg-amber-100 text-amber-900" : occurrenceDark ? "bg-sky-500/25 text-sky-100" : "bg-sky-200 text-sky-900"}`}>{emailRecipientCount}</span>
                   </label>
                   <label className={`inline-flex items-center gap-2 rounded-[8px] border-2 px-3 py-2 text-[14px] font-bold shadow-sm transition ${
                     sendPush
                       ? occurrenceDark ? "border-sky-400 bg-sky-500/25 text-white" : "border-sky-600 bg-sky-100 text-sky-950"
                       : occurrenceDark ? "border-slate-500 bg-slate-800 text-white hover:border-sky-400 hover:bg-slate-700" : "border-slate-400 bg-white text-slate-900 hover:border-sky-500 hover:bg-sky-50"
-                  } ${!canOperateSelected ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                  } ${!canOperateSelected ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`} title="O aplicativo do cliente ainda está em implantação. O pedido fica registrado na ocorrência.">
                     <input type="checkbox" className="h-[18px] w-[18px] accent-sky-600" disabled={!canOperateSelected} checked={sendPush} onChange={(event) => setSendPush(event.target.checked)} />
-                    <Send className="h-4 w-4" /> Push
+                    <Send className="h-4 w-4" /> Push · app
                   </label>
                   <button
                     type="button"
@@ -3141,6 +3157,14 @@ export default function Dashboard() {
                     {notesExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                   </button>
                 </div>
+                {(sendEmail || sendPush) && (
+                  <div className={`space-y-1 border-t px-4 py-2 text-[12.5px] font-semibold ${occurrenceDark ? "border-sky-400/20 text-slate-300" : "border-sky-100 text-slate-600"}`}>
+                    {sendEmail && emailRecipientCount === 0 && <p className={occurrenceDark ? "text-amber-200" : "text-amber-800"}>O cliente e os contatos ativos não possuem e-mail cadastrado. O e-mail não será enviado.</p>}
+                    {sendEmail && emailStatusQuery.data?.configured === false && <p className={occurrenceDark ? "text-rose-200" : "text-rose-700"}>O servidor de e-mail ainda não está configurado em Configurações → E-mail.</p>}
+                    {sendEmail && emailRecipientCount > 0 && <p>O e-mail será enviado para {emailRecipientCount} destinatário(s) do cliente ao finalizar.</p>}
+                    {sendPush && <p>O Push será registrado; o aplicativo do cliente ainda não possui dispositivo conectado.</p>}
+                  </div>
+                )}
               </div>
 
               <div className="mt-4">{occurrenceTabsBar}</div>
@@ -4020,20 +4044,6 @@ export default function Dashboard() {
             <ShieldCheck aria-hidden="true" />
             <span>Police Central</span>
           </div>
-          <label className="pc-top-search">
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <input
-              value={queueSearch}
-              onChange={(event) => setQueueSearch(event.target.value)}
-              placeholder="Buscar conta, cliente ou evento..."
-              aria-label="Buscar na fila de ocorrências"
-            />
-            {queueSearch && (
-              <button type="button" className="pc-search-clear" onClick={() => setQueueSearch("")} aria-label="Limpar busca">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </label>
           <div className="pc-top-actions">
             <button
               type="button"
@@ -4104,38 +4114,46 @@ export default function Dashboard() {
             >
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
-            <div className="pc-top-user">
-              <div className="pc-top-avatar">
-                {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={`Foto de ${user.name || "atendente"}`} className="h-full w-full object-cover" />
-                ) : (
-                  getAvatarInitials(user?.name)
-                )}
-              </div>
-              <div className="min-w-0">
-                <strong className="truncate">{user?.name || "Operador"}</strong>
-                <span>{user?.role === "admin" ? "Administrador" : user?.role === "supervisor" ? "Supervisor" : "Operador"}</span>
-              </div>
-              <ChevronDown className="h-3.5 w-3.5 pc-muted-icon" aria-hidden="true" />
-            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className="pc-top-user" aria-label="Abrir menu do usuário" title={`${user?.name || "Operador"} — dados do usuário`}>
+                  <div className="pc-top-avatar">
+                    {user?.avatarUrl ? (
+                      <img src={user.avatarUrl} alt={`Foto de ${user.name || "atendente"}`} className="h-full w-full object-cover" />
+                    ) : (
+                      getAvatarInitials(user?.name)
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <strong className="truncate">{user?.name || "Operador"}</strong>
+                    <span>{user?.role === "admin" ? "Administrador" : user?.role === "supervisor" ? "Supervisor" : "Operador"}</span>
+                  </div>
+                  <ChevronDown className="h-3.5 w-3.5 pc-muted-icon" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-72">
+                <div className="border-b border-border px-3 py-3">
+                  <p className="truncate text-[15px] font-bold text-foreground">{user?.name || "Operador"}</p>
+                  <p className="mt-1 truncate text-[13px] text-muted-foreground">{user?.email || "E-mail não informado"}</p>
+                  <p className="mt-1 text-[13px] font-semibold text-primary">Perfil: {user?.role === "admin" ? "Administrador" : user?.role === "supervisor" ? "Supervisor" : "Operador"}</p>
+                </div>
+                <DropdownMenuItem className="cursor-pointer py-2.5 text-[14px]" onClick={() => window.dispatchEvent(new Event("policecentral:open-handoff-message"))}>
+                  <MessageSquare className="mr-2 h-4 w-4" /> Mensagem de passagem
+                </DropdownMenuItem>
+                <DropdownMenuItem className="cursor-pointer py-2.5 text-[14px]" onClick={() => window.open("/admin", "_blank", "noopener,noreferrer")}>
+                  <Settings className="mr-2 h-4 w-4" /> Administrativo
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="cursor-pointer py-2.5 text-[14px] text-destructive focus:text-destructive" onClick={() => window.dispatchEvent(new Event("policecentral:request-logout"))}>
+                  <LogOut className="mr-2 h-4 w-4" /> Sair
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <button type="button" className="pc-icon-btn pc-queue-toggle" onClick={() => setQueueOpen(true)} aria-label="Abrir fila de ocorrências">
               <Menu className="h-4 w-4" />
             </button>
           </div>
         </header>
-
-        {recentAutoFinalizedArmDisarm?.[0] && (
-          <div className="pc-auto-confirmation" aria-live="polite">
-            <CheckCircle2 className={`h-4 w-4 shrink-0 ${theme === "dark" ? "text-emerald-300" : "text-emerald-600"}`} aria-hidden="true" />
-            <span className={`shrink-0 font-bold ${theme === "dark" ? "text-emerald-200" : "text-emerald-800"}`}>Última confirmação automática</span>
-            <span className={`min-w-0 flex-1 leading-snug ${theme === "dark" ? "text-emerald-100" : "text-emerald-900"}`}>
-              {recentAutoFinalizedArmDisarm[0].stateLabel} · Conta {recentAutoFinalizedArmDisarm[0].account} · {recentAutoFinalizedArmDisarm[0].brand} · {recentAutoFinalizedArmDisarm[0].description || `Evento ${recentAutoFinalizedArmDisarm[0].eventCode}`}
-            </span>
-            <span className={`ml-auto shrink-0 ${theme === "dark" ? "text-emerald-300" : "text-emerald-700"}`}>
-              {recentAutoFinalizedArmDisarm[0].receivedAt ? new Date(recentAutoFinalizedArmDisarm[0].receivedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""}
-            </span>
-          </div>
-        )}
 
         <div className="pc-workspace-body">
           {queueOpen && <div className="pc-queue-overlay" onClick={() => setQueueOpen(false)} aria-hidden="true" />}
@@ -4478,7 +4496,22 @@ export default function Dashboard() {
               : bulkPreview && <div className="space-y-2 text-sm">
                 <p className="text-muted-foreground">Conta <strong className="text-foreground">{selectedEvent.account}</strong>: <strong className="text-foreground">{bulkPreview.totalCount} atendimentos</strong> persistidos nesta central.</p>
                 {bulkPreview.eventCount !== bulkPreview.totalCount && <p className="text-amber-800 dark:text-amber-300">São {bulkPreview.eventCount} eventos recebidos e {bulkPreview.totalCount} atendimentos, pois existem registros legados vinculados ao mesmo evento.</p>}
-                <p className="text-muted-foreground">Serão finalizados exatamente <strong className="text-foreground">{bulkPreview.eligibleCount} {bulkPreview.eligibleCount === 1 ? "atendimento" : "atendimentos"}</strong> elegíveis, incluindo observações automáticas sem operador. Cada registro terá seu relatório preservado, sem enviar notificações individuais.</p>
+                <p className="text-muted-foreground">Serão finalizados exatamente <strong className="text-foreground">{bulkPreview.eligibleCount} {bulkPreview.eligibleCount === 1 ? "atendimento" : "atendimentos"}</strong> elegíveis, incluindo observações automáticas sem operador. Cada registro terá seu relatório preservado; o aviso ao cliente é opcional e, se marcado, será enviado uma única vez para todo o lote.</p>
+                <div className="rounded-md border border-border bg-muted/20 p-3">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-muted-foreground">Enviar todas as ocorrências deste cliente</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-[13px] font-bold text-foreground">
+                      <input data-testid="bulk-email-checkbox" type="checkbox" className="h-4 w-4 accent-sky-600" checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} />
+                      <Mail className="h-4 w-4" /> E-mail <span className="text-muted-foreground">({emailRecipientCount})</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-[13px] font-bold text-foreground">
+                      <input data-testid="bulk-push-checkbox" type="checkbox" className="h-4 w-4 accent-sky-600" checked={sendPush} onChange={(event) => setSendPush(event.target.checked)} />
+                      <Send className="h-4 w-4" /> Push · app
+                    </label>
+                  </div>
+                  {sendEmail && emailRecipientCount === 0 && <p className="mt-2 text-[12px] font-semibold text-amber-800 dark:text-amber-300">O cliente e os contatos ativos não possuem e-mail cadastrado.</p>}
+                  {sendEmail && emailStatusQuery.data?.configured === false && <p className="mt-2 text-[12px] font-semibold text-red-700 dark:text-red-300">O servidor de e-mail ainda não está configurado.</p>}
+                </div>
                 {bulkPreview.eligibleCount === 0 && (
                   <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-amber-900 dark:text-amber-200" role="alert">
                     Nenhum atendimento pode ser finalizado em massa agora. As ocorrências em observação pertencem a outro operador ou estão em manutenção; abra e assuma cada uma individualmente, ou entre com o operador que as colocou em observação.
@@ -4697,4 +4730,23 @@ export default function Dashboard() {
       />}
     </DashboardLayout>
   );
+}
+
+type OccurrenceNotificationFeedback = {
+  email?: { requested?: boolean; status?: string; detail?: string | null };
+  push?: { requested?: boolean; status?: string; detail?: string | null };
+};
+
+function showOccurrenceNotificationFeedback(notification?: OccurrenceNotificationFeedback | null) {
+  if (!notification) return;
+  const email = notification.email;
+  if (email?.requested) {
+    if (email.status === "sent") toast.success(email.detail || "E-mail enviado ao cliente.");
+    else if (email.status === "no_recipients") toast.warning(`Ocorrência finalizada. ${email.detail || "O cliente não possui e-mail cadastrado."}`);
+    else if (email.status === "not_configured") toast.error(`Ocorrência finalizada. ${email.detail || "O servidor de e-mail não está configurado."}`);
+    else if (email.status === "failed") toast.error(`Ocorrência finalizada, mas o e-mail não foi enviado. ${email.detail || ""}`.trim());
+  }
+  if (notification.push?.requested) {
+    toast.info(notification.push.detail || "Push registrado para o aplicativo do cliente.");
+  }
 }

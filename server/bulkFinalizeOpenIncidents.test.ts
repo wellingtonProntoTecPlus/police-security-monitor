@@ -65,7 +65,7 @@ describe("finalização em massa persiste exatamente os registros elegíveis", (
   it.each(["0041", "0334"])("encerra observações KOFF sem operador da conta %s, mantendo terceiros e outros sistemas", async (account) => {
     const state = fakeDb([row(1, "observing", null, account), row(2, "attending", 7, account), row(3, "observing", 8, account), row(4, "maintenance", null, account), row(5, "waiting", null, account, 99), row(6, "waiting", null, "9999")]);
     const result = await bulkFinalizeOpenIncidentsWithDb(state.db, { ...input, account });
-    expect(result).toEqual({ count: 2, closedIncidentIds: [1, 2], skippedCount: 2 });
+    expect(result).toEqual({ count: 2, closedIncidentIds: [1, 2], skippedCount: 2, occurrenceIds: [1, 2] });
     expect(state.locked).toHaveBeenCalledWith("update");
     expect(state.getWhere().params).toContain(41);
     expect(state.getSelection().event).not.toHaveProperty("rawData");
@@ -83,6 +83,14 @@ describe("finalização em massa persiste exatamente os registros elegíveis", (
     expect(result.closedIncidentIds).toEqual([1, 3]);
     expect(result.skippedCount).toBe(1);
     expect(state.history[1].parentIncidentId).toBe(2);
+  });
+
+  it("grava o pedido de E-mail e Push em todas as ocorrências do lote", async () => {
+    const state = fakeDb([row(1), row(2)]);
+    const result = await bulkFinalizeOpenIncidentsWithDb(state.db, { ...input, sendEmail: true, sendPush: true });
+
+    expect(result.occurrenceIds).toEqual([1, 2]);
+    expect(state.reports.every((report) => report.sendEmail === true && report.sendPush === true)).toBe(true);
   });
 
   it("confirma e fecha exatamente 25 atendimentos persistidos, sem confundir o último insertId com quantidade", async () => {
@@ -113,7 +121,7 @@ describe("finalização em massa persiste exatamente os registros elegíveis", (
 
   it("retorna zero e IDs vazios quando só há registros protegidos; não grava falso relatório", async () => {
     const state = fakeDb([row(1, "observing", 8), row(2, "maintenance")]);
-    expect(await bulkFinalizeOpenIncidentsWithDb(state.db, input)).toEqual({ count: 0, closedIncidentIds: [], skippedCount: 2 });
+    expect(await bulkFinalizeOpenIncidentsWithDb(state.db, input)).toEqual({ count: 0, closedIncidentIds: [], skippedCount: 2, occurrenceIds: [] });
     expect(state.reports).toHaveLength(0); expect(state.history).toHaveLength(0); expect(state.updates).toHaveLength(0);
   });
 

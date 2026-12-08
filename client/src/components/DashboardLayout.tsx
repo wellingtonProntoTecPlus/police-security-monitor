@@ -367,6 +367,11 @@ function DashboardLayoutContent({
   };
   const changeShift = () => { void startLogout("switch"); };
   const requestLogout = () => { void startLogout("logout"); };
+  useEffect(() => {
+    const handleTopbarLogout = () => { void startLogout("logout"); };
+    window.addEventListener("policecentral:request-logout", handleTopbarLogout);
+    return () => window.removeEventListener("policecentral:request-logout", handleTopbarLogout);
+  }, [logoutSubmitting, isOperational]);
   const returnToDashboard = () => {
     setLogoutDialogOpen(false);
     setLogoutError("");

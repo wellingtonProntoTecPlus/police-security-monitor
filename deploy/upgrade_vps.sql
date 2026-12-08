@@ -1553,3 +1553,30 @@ SET @statement = (
   FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='incidents' AND INDEX_NAME='incidents_restoration_wait_idx'
 );
 PREPARE migration_statement FROM @statement; EXECUTE migration_statement; DEALLOCATE PREPARE migration_statement;
+
+-- Resultado real do aviso ao cliente por e-mail/Push na ocorrência.
+SET @statement = (
+  SELECT IF(COUNT(*) = 0, 'ALTER TABLE `occurrences` ADD COLUMN `emailStatus` VARCHAR(24) DEFAULT ''not_requested''', 'SELECT 1')
+  FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='occurrences' AND COLUMN_NAME='emailStatus'
+);
+PREPARE migration_statement FROM @statement; EXECUTE migration_statement; DEALLOCATE PREPARE migration_statement;
+SET @statement = (
+  SELECT IF(COUNT(*) = 0, 'ALTER TABLE `occurrences` ADD COLUMN `emailDetail` TEXT NULL', 'SELECT 1')
+  FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='occurrences' AND COLUMN_NAME='emailDetail'
+);
+PREPARE migration_statement FROM @statement; EXECUTE migration_statement; DEALLOCATE PREPARE migration_statement;
+SET @statement = (
+  SELECT IF(COUNT(*) = 0, 'ALTER TABLE `occurrences` ADD COLUMN `emailSentAt` TIMESTAMP NULL', 'SELECT 1')
+  FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='occurrences' AND COLUMN_NAME='emailSentAt'
+);
+PREPARE migration_statement FROM @statement; EXECUTE migration_statement; DEALLOCATE PREPARE migration_statement;
+SET @statement = (
+  SELECT IF(COUNT(*) = 0, 'ALTER TABLE `occurrences` ADD COLUMN `pushStatus` VARCHAR(24) DEFAULT ''not_requested''', 'SELECT 1')
+  FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='occurrences' AND COLUMN_NAME='pushStatus'
+);
+PREPARE migration_statement FROM @statement; EXECUTE migration_statement; DEALLOCATE PREPARE migration_statement;
+SET @statement = (
+  SELECT IF(COUNT(*) = 0, 'ALTER TABLE `occurrences` ADD COLUMN `pushDetail` TEXT NULL', 'SELECT 1')
+  FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='occurrences' AND COLUMN_NAME='pushDetail'
+);
+PREPARE migration_statement FROM @statement; EXECUTE migration_statement; DEALLOCATE PREPARE migration_statement;

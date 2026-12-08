@@ -3907,6 +3907,8 @@ export async function bulkFinalizeOpenIncidents(input: {
   authSessionId?: number | null;
   currentIncidentId?: number;
   leaseToken?: string;
+  sendEmail?: boolean;
+  sendPush?: boolean;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Banco de dados indisponível");
@@ -3928,6 +3930,8 @@ export async function bulkFinalizeOpenIncidentsWithDb(db: any, input: {
   authSessionId?: number | null;
   currentIncidentId?: number;
   leaseToken?: string;
+  sendEmail?: boolean;
+  sendPush?: boolean;
 }) {
   if (!input.alarmSystemId) throw new Error("Selecione a central identificada para finalizar em massa");
   if (!input.operatorId) throw new Error("Operador autenticado obrigatório");
@@ -3978,7 +3982,7 @@ export async function bulkFinalizeOpenIncidentsWithDb(db: any, input: {
     const confirmed = input.confirmedIncidentIds ? new Set(input.confirmedIncidentIds) : undefined;
     const openRows = confirmed ? eligibleRows.filter(({ incident }) => confirmed.has(incident.id)) : eligibleRows;
     const skippedCount = scopedRows.length - eligibleRows.length;
-    if (openRows.length === 0) return { count: 0, closedIncidentIds: [] as number[], skippedCount };
+    if (openRows.length === 0) return { count: 0, closedIncidentIds: [] as number[], skippedCount, occurrenceIds: [] as number[] };
     const closedIncidentIds = openRows.map(({ incident }) => incident.id);
 
     const log = JSON.stringify([
@@ -4003,16 +4007,23 @@ export async function bulkFinalizeOpenIncidentsWithDb(db: any, input: {
       observations: resolution,
       logs: log,
       attendingTimeMs: Math.max(0, finalizedAt.getTime() - incident.createdAt.getTime()),
-      sendEmail: false,
-      sendPush: false,
+      sendEmail: Boolean(input.sendEmail),
+      sendPush: Boolean(input.sendPush),
       eventReceivedAt: event.receivedAt,
       startedAt: incident.createdAt,
       finalizedAt,
     }));
 
+    const occurrenceIds: number[] = [];
     for (let offset = 0; offset < occurrenceRows.length; offset += 500) {
-      const reportResult = await tx.insert(occurrences).values(occurrenceRows.slice(offset, offset + 500));
+      const batch = occurrenceRows.slice(offset, offset + 500);
+      const reportResult = await tx.insert(occurrences).values(batch);
       if (!canCloseIncidentAfterReport(Number(reportResult[0]?.insertId))) throw new Error("Relatório não foi persistido; os eventos permanecem abertos");
+      // O MySQL devolve o primeiro ID gerado do INSERT múltiplo; os demais são
+      // sequenciais dentro do mesmo comando. Assim o router sabe exatamente
+      // quais ocorrências atualizar com o resultado do aviso ao cliente.
+      const firstOccurrenceId = Number(reportResult[0]?.insertId);
+      occurrenceIds.push(...batch.map((_, index) => firstOccurrenceId + index));
       await tx.insert(incidentHistory).values(openRows.slice(offset, offset + 500).map(({ incident }) => ({
         incidentId: incident.id, parentIncidentId: incident.parentIncidentId,
         operatorId: input.operatorId, operatorName, action: "bulk_finalized",
@@ -4030,7 +4041,7 @@ export async function bulkFinalizeOpenIncidentsWithDb(db: any, input: {
     if (Number(closedResult[0]?.affectedRows) !== closedIncidentIds.length) throw new Error("Não foi possível confirmar o fechamento de todos os atendimentos; a operação foi revertida");
 
     if (input.authSessionId && input.currentIncidentId && closedIncidentIds.includes(input.currentIncidentId)) await clearPanelLease(tx, input.currentIncidentId, { operatorId: input.operatorId!, authSessionId: input.authSessionId, leaseToken: input.leaseToken! });
-    return { count: openRows.length, closedIncidentIds, skippedCount };
+    return { count: openRows.length, closedIncidentIds, skippedCount, occurrenceIds };
   });
 }
 

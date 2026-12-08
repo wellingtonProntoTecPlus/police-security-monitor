@@ -699,33 +699,6 @@
   font-weight: 600;
 }
 
-.pc-top-search {
-  display: flex;
-  width: min(280px, 22vw);
-  height: 34px;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--pc-border);
-  border-radius: 8px;
-  background: var(--pc-surface-2);
-  padding: 0 10px;
-  color: var(--pc-muted-2);
-}
-
-.pc-top-search input {
-  min-width: 0;
-  flex: 1;
-  border: 0;
-  background: transparent;
-  font-size: 11px;
-  color: var(--pc-text);
-  outline: none;
-}
-
-.pc-top-search input::placeholder {
-  color: var(--pc-muted-2);
-}
-
 .pc-search-clear {
   display: grid;
   flex-shrink: 0;
@@ -914,8 +887,19 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  border: 0;
   border-left: 1px solid var(--pc-border);
-  padding-left: 10px;
+  border-radius: 0 8px 8px 0;
+  background: transparent;
+  padding: 3px 4px 3px 12px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.pc-top-user:hover {
+  background: var(--pc-surface-2);
 }
 
 .pc-top-avatar {
@@ -943,19 +927,6 @@
   margin-top: 1px;
   font-size: 9px;
   color: var(--pc-muted-2);
-}
-
-.pc-auto-confirmation {
-  display: flex;
-  min-height: 28px;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 7px;
-  border-bottom: 1px solid var(--pc-green-border);
-  background: var(--pc-green-soft);
-  padding: 0 20px;
-  font-size: 10.5px;
-  color: var(--pc-green-text);
 }
 
 .pc-statusbar {
@@ -2692,10 +2663,6 @@
     grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
   }
 
-  .pc-top-search {
-    width: 260px;
-  }
-
   .pc-top-user .min-w-0 {
     display: none;
   }
@@ -2729,10 +2696,6 @@
     grid-column: 1 / -1;
   }
 
-  .pc-top-search {
-    display: none;
-  }
-
   .pc-queue-search {
     display: flex;
   }
@@ -2752,6 +2715,11 @@
   }
 
   .pc-top-user {
+    display: flex;
+    padding-left: 8px;
+  }
+
+  .pc-top-user .pc-muted-icon {
     display: none;
   }
 
@@ -3147,10 +3115,6 @@
 }
 
 @media (max-width: 1500px) {
-  .pc-top-search {
-    width: 260px;
-  }
-
   .pc-occ-header {
     flex-wrap: wrap;
   }
@@ -3901,78 +3865,60 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 }
 
 .pc-topbar {
-  min-height: 68px;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 0 12px;
+  min-height: 70px;
+  gap: 10px;
+  padding: 0 14px;
 }
 
 .pc-brand span {
-  font-size: 19px;
-}
-
-.pc-top-search {
-  height: 42px;
-}
-
-.pc-top-search input {
-  font-size: 14px;
+  font-size: 20px;
 }
 
 .pc-top-actions {
-  gap: 4px;
-  flex-wrap: wrap;
+  gap: 6px;
   justify-content: flex-end;
 }
 
 .pc-icon-btn {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
 }
 
 .pc-status-trigger {
-  height: 40px;
+  height: 42px;
   gap: 6px;
-  padding: 0 8px;
-  font-size: 14px;
+  padding: 0 9px;
+  font-size: 15px;
 }
 
 .pc-status-trigger strong {
-  font-size: 14px;
+  font-size: 15.5px;
 }
 
 .pc-manual-trigger {
-  height: 40px;
-  padding: 0 11px;
-  font-size: 14px;
+  height: 42px;
+  padding: 0 12px;
+  font-size: 15px;
 }
 
 .pc-admin-trigger {
-  height: 40px;
-  padding: 0 11px;
-  font-size: 14px;
+  height: 42px;
+  padding: 0 12px;
+  font-size: 15px;
 }
 
 .pc-top-avatar {
-  width: 38px;
-  height: 38px;
-  font-size: 13px;
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
 }
 
 .pc-top-user strong {
-  font-size: 14px;
+  font-size: 15.5px;
 }
 
 .pc-top-user span {
   font-size: 12.5px;
-}
-
-.pc-auto-confirmation {
-  min-height: 38px;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  padding: 6px 16px;
-  font-size: 13px;
 }
 
 .pc-statusbar {
@@ -4339,10 +4285,6 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
     padding-bottom: 10px;
   }
 
-  .pc-top-search {
-    display: none;
-  }
-
   .pc-queue-search {
     display: flex;
   }
@@ -4407,6 +4349,14 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 @media (max-width: 1100px) {
   .pc-statusbar-keys {
     display: none;
+  }
+
+  .pc-admin-trigger span {
+    display: none;
+  }
+
+  .pc-admin-trigger {
+    padding: 0 10px;
   }
 
   .pc-statusbar-action-full {
@@ -4868,6 +4818,23 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 }
 
 @media (max-width: 1400px) {
+  .pc-topbar {
+    gap: 6px;
+  }
+
+  .pc-top-actions {
+    gap: 3px;
+  }
+
+  .pc-status-trigger {
+    padding: 0 6px;
+  }
+
+  .pc-manual-trigger,
+  .pc-admin-trigger {
+    padding: 0 10px;
+  }
+
   .pc-status-label-full {
     display: none;
   }

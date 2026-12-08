@@ -33,6 +33,7 @@ import { buildReportTablePdf, reportTableFileName } from "./reportTablePdf";
 import { buildReportCsv } from "@shared/reportCsv";
 import { friendlySmtpError, isValidReportEmail, reportEmailBody, reportEmailMissingConfigMessage, sendReportEmailWithConfig } from "./reportEmail";
 import { getEffectiveSmtpConfig, getSmtpAdminView, resetSmtpSettings, saveSmtpSettings, sendSmtpTestEmail } from "./smtpSettingsDb";
+import { safeDeliverOccurrenceNotifications } from "./occurrenceNotification";
 
 // ============================================================
 // ADMIN PROCEDURE
@@ -1381,12 +1382,20 @@ export const appRouter = router({
       partnerCompanyId: z.number().optional(),
       observations: z.string().trim().min(1, "Informe a descrição da finalização"),
       confirmedIncidentIds: z.array(z.number().int().positive()).min(1, "Atualize o lote antes de confirmar").max(10000),
+      sendEmail: z.boolean().optional(),
+      sendPush: z.boolean().optional(),
     })).mutation(async ({ input, ctx }) => {
       if (!input.alarmSystemId) throw new TRPCError({ code: "BAD_REQUEST", message: "Selecione a central identificada para finalizar apenas os atendimentos desta conta" });
       await assertPartnerSystemScope(ctx, input.alarmSystemId);
       const result = await db.bulkFinalizeOpenIncidents({ ...input, operatorId: ctx.user.id, operatorName: ctx.user.name, authSessionId: ctx.authSessionId });
       if (result.count > 0) emitIncidentStateChanged({ incidentId: 0, incidentStatus: "closed", operatorId: ctx.user.id, operatorName: ctx.user.name || `Operador ${ctx.user.id}`, action: "status_changed" });
-      return result;
+      const notification = result.count > 0 ? await safeDeliverOccurrenceNotifications({
+        occurrenceIds: result.occurrenceIds,
+        emailRequested: Boolean(input.sendEmail),
+        pushRequested: Boolean(input.sendPush),
+        clientId: input.clientId,
+      }) : null;
+      return { ...result, notification };
     }),
     observe: operatorProcedure.input(z.object({
       incidentId: z.number(),
@@ -2101,10 +2110,25 @@ export const appRouter = router({
       const operatorName = ctx.user.name || `Operador ${ctx.user.id}`;
       if (incidentId && !occurrence.observations?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a descrição da finalização antes de finalizar a ocorrência." });
       if (incidentId) await assertIncidentPartnerScope(ctx, incidentId);
-      if (!incidentId) return db.createOccurrence({ ...occurrence, operatorId: ctx.user.id, operatorName });
+      if (!incidentId) {
+        const created = await db.createOccurrence({ ...occurrence, operatorId: ctx.user.id, operatorName });
+        const notification = await safeDeliverOccurrenceNotifications({
+          occurrenceIds: [created.id],
+          emailRequested: Boolean(occurrence.sendEmail),
+          pushRequested: Boolean(occurrence.sendPush),
+          clientId: occurrence.clientId,
+        });
+        return { ...created, notification };
+      }
       const result = await db.createOccurrenceAndCloseIncident(incidentId, occurrence, ctx.user.id, operatorName, ctx.authSessionId, leaseToken);
       emitIncidentStateChanged({ incidentId, incidentStatus: "closed", operatorId: ctx.user.id, operatorName, action: "status_changed" });
-      return result;
+      const notification = await safeDeliverOccurrenceNotifications({
+        occurrenceIds: [result.id],
+        emailRequested: Boolean(occurrence.sendEmail),
+        pushRequested: Boolean(occurrence.sendPush),
+        clientId: occurrence.clientId,
+      });
+      return { ...result, notification };
     }),
   }),
   operatorShift: router({

@@ -121,6 +121,7 @@ vi.mock("@/lib/trpc", () => ({
     },
     clientContact: { list: { useQuery: () => ({ data: mockedContacts }) } },
     clientProcedure: { list: { useQuery: () => ({ data: [] }) }, treatment: { useQuery: () => ({ data: undefined, isLoading: false, error: null, refetch: vi.fn() }) } },
+    reportExport: { emailStatus: { useQuery: () => ({ data: { configured: true } }) } },
     alarmZone: { list: { useQuery: () => ({ data: mockedZones }) } },
     alarmUser: {
       list: { useQuery: () => ({ data: [] }) },
@@ -319,7 +320,6 @@ describe("Dashboard — Ocorrência Manual", () => {
     await waitFor(() => {
       expect(invalidateConnectionStatus).toHaveBeenCalledTimes(1);
       expect(invalidateArmDisarmStatus).toHaveBeenCalledTimes(1);
-      expect(invalidateRecentAutoFinalizedArmDisarm).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -721,11 +721,11 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(timeLabel.parentElement?.textContent).toContain(date);
   });
 
-  it("exibe a confirmação de Arme ou Desarme recebida e finalizada automaticamente", () => {
+  it("não exibe mais a faixa de confirmação automática no topo do atendimento", () => {
     render(<Dashboard />);
 
-    expect(screen.getByText("Última confirmação automática")).toBeTruthy();
-    expect(screen.getByText(/ARMADO · Conta 0336 · VETTI · Arme/)).toBeTruthy();
+    expect(screen.queryByText("Última confirmação automática")).toBeNull();
+    expect(screen.queryByText(/ARMADO · Conta 0336 · VETTI · Arme/)).toBeNull();
   });
 
   it("abre total e Setores no modal de ARMAR sem exigir descrição e registra a base autorizadora", async () => {

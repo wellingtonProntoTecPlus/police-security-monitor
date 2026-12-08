@@ -56,6 +56,13 @@ export type SendReportEmailInput = {
   attachment: ReportEmailAttachment;
 };
 
+export type SendPlainEmailInput = {
+  to: string | string[];
+  subject: string;
+  text: string;
+  html?: string;
+};
+
 function createSmtpTransport(config: ReportEmailConfig) {
   return nodemailer.createTransport({
     host: config.host,
@@ -97,6 +104,19 @@ export async function sendReportEmailWithConfig(input: SendReportEmailInput, con
       content: input.attachment.content,
       contentType: input.attachment.contentType,
     }],
+  });
+  return { messageId: info.messageId, accepted: info.accepted, rejected: info.rejected };
+}
+
+/** Envio sem anexo, usado pelas notificações de ocorrência ao cliente. */
+export async function sendPlainEmailWithConfig(input: SendPlainEmailInput, config: ReportEmailConfig) {
+  const transporter = createSmtpTransport(config);
+  const info = await transporter.sendMail({
+    from: config.from,
+    to: input.to,
+    subject: input.subject,
+    text: input.text,
+    html: input.html,
   });
   return { messageId: info.messageId, accepted: info.accepted, rejected: info.rejected };
 }
