@@ -162,7 +162,7 @@ export default function OccurrenceMockup() {
   const [historyPage, setHistoryPage] = useState(1);
   const [occurrencePage, setOccurrencePage] = useState(1);
   const activeTab = tab ?? "cameras";
-  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address" || activeTab === "patrol" || activeTab === "history" || activeTab === "occurrences";
+  const fullScreenTab = activeTab === "panel" || activeTab === "contacts" || activeTab === "procedures" || activeTab === "address" || activeTab === "patrol" || activeTab === "history" || activeTab === "occurrences" || activeTab === "users";
 
   return (
     <div className={`relative flex h-screen flex-col overflow-hidden ${dark ? "bg-[#04101f] text-slate-100" : "bg-[#f3f8ff] text-slate-900"}`}>
@@ -287,7 +287,7 @@ export default function OccurrenceMockup() {
         {tab === "panel" && <PanelTab dark={dark} />}
         {tab === "procedures" && <ProceduresTab dark={dark} />}
         {tab === "contacts" && <ContactsTab dark={dark} />}
-        {tab === "users" && <UsersTab dark={dark} complete={complete} />}
+        {tab === "users" && <UsersTab dark={dark} />}
         {tab === "address" && <AddressTab dark={dark} />}
         {tab === "patrol" && <PatrolTab dark={dark} />}
         {tab === "history" && <HistoryTab dark={dark} page={historyPage} onPageChange={setHistoryPage} />}
@@ -704,26 +704,67 @@ function ContactsTab({ dark }: { dark: boolean }) {
   );
 }
 
-function UsersTab({ dark, complete }: { dark: boolean; complete: boolean }) {
+function UsersTab({ dark }: { dark: boolean }) {
+  const [query, setQuery] = useState("");
+  const rows = users.filter((user) => `${user.name} ${user.phone}`.toLowerCase().includes(query.toLowerCase()));
+  const cellBorder = dark ? "border-sky-500/20" : "border-sky-100";
+
   return (
-    <Section dark={dark} title="Usuários" description={complete ? "Usuários programados na central · 4 usuários" : "Nenhum usuário cadastrado para esta central."}>
-      {complete ? (
-        <div>
-          {users.map((user) => (
-            <div key={user.number} className={`flex flex-wrap items-center gap-3 border-b px-4 py-3 last:border-0 ${dark ? "border-sky-400/10" : "border-sky-100"}`}>
-              <span className={`w-7 font-mono text-[13px] font-bold ${dark ? "text-slate-400" : "text-slate-600"}`}>{user.number}</span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-[14px] font-semibold ${dark ? "text-white" : "text-slate-900"}`}>{user.name}</p>
-                <p className={`text-[13px] ${dark ? "text-slate-300" : "text-slate-600"}`}>{user.phone}</p>
-              </div>
-              <Badge dark={dark} tone={user.active ? "green" : "neutral"}>{user.active ? "Ativo" : "Inativo"}</Badge>
-            </div>
-          ))}
+    <div className="flex h-full min-h-0 flex-col gap-4" data-testid="users-tab">
+      <HistoryHeading dark={dark} icon={<Users className="h-7 w-7" />} title="Usuários" />
+      <div className="flex shrink-0 flex-wrap items-center gap-4">
+        <div className="relative w-full max-w-[560px] flex-1">
+          <Search className={`absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar usuário..." aria-label="Pesquisar usuário" className={`h-12 w-full rounded-[10px] border-2 pl-12 pr-4 text-[17px] outline-none transition ${dark ? "border-sky-400/50 bg-[#071e38] text-white placeholder:text-slate-400 focus:border-sky-400" : "border-[#0b5c9e]/50 bg-white text-[#0b2a5b] placeholder:text-slate-500 focus:border-[#0b5c9e]"}`} />
         </div>
-      ) : (
-        <EmptyState dark={dark} icon={<Users className="h-5 w-5" />} title="Nenhum usuário cadastrado" description="Sem usuários, não é possível identificar quem armou, desarmou ou acionou a central. Cadastre os usuários vinculados ao cliente." />
-      )}
-    </Section>
+        <button type="button" onClick={() => toast.info("No mockup, este botão abre o cadastro de um novo usuário.")} className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-[10px] border-2 px-5 py-3 text-[17px] font-extrabold shadow-sm transition ${dark ? "border-sky-400 bg-sky-600/20 text-white hover:bg-sky-600/30" : "border-sky-600 bg-sky-600 text-white hover:bg-sky-700"}`}>
+          <Plus className="h-6 w-6" /> Cadastrar Usuário
+        </button>
+      </div>
+      <div className="min-h-0">
+        <div className={`max-h-full overflow-auto rounded-[14px] border-2 ${dark ? "border-sky-500/50" : "border-sky-200"}`}>
+          <table className="w-full min-w-[980px] border-collapse text-left">
+            <thead>
+              <tr className={dark ? "bg-[#0a3a66] text-white" : "bg-[#e8f1fb] text-[#0b2a5b]"}>
+                <th className="w-[8%] whitespace-nowrap px-4 py-3.5 text-[18px] font-extrabold">Nº</th>
+                <th className="w-[30%] whitespace-nowrap px-4 py-3.5 text-[18px] font-extrabold">Nome</th>
+                <th className="w-[28%] whitespace-nowrap px-4 py-3.5 text-[18px] font-extrabold">Contato <span className="font-semibold">(Telefone/WhatsApp)</span></th>
+                <th className="w-[14%] whitespace-nowrap px-4 py-3.5 text-[18px] font-extrabold">Status</th>
+                <th className="w-[20%] whitespace-nowrap px-4 py-3.5 text-center text-[18px] font-extrabold">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((user, index) => (
+                <tr key={user.number} className={dark ? (index % 2 === 0 ? "bg-[#071e38]" : "bg-[#0a2540]") : (index % 2 === 0 ? "bg-white" : "bg-[#f4f8fd]")}>
+                  <td className={`whitespace-nowrap border-b px-4 py-3 font-mono text-[18px] font-bold ${cellBorder} ${dark ? "text-slate-300" : "text-slate-600"}`}>{user.number}</td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3 ${cellBorder}`}>
+                    <div className="flex items-center gap-2.5">
+                      <UserRound className={`h-5 w-5 shrink-0 ${dark ? "text-sky-300" : "text-[#0b3d91]"}`} fill="currentColor" />
+                      <strong className={`text-[19px] font-semibold ${dark ? "text-white" : "text-[#0b2a5b]"}`}>{user.name}</strong>
+                    </div>
+                  </td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3 ${cellBorder}`}>
+                    <div className="flex items-center gap-2">
+                      <WhatsAppIcon className="h-6 w-6 shrink-0 text-emerald-500" />
+                      <span className={`text-[18px] ${dark ? "text-slate-100" : "text-[#0b2a5b]"}`}>{user.phone}</span>
+                    </div>
+                  </td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3 ${cellBorder}`}>
+                    <span className={`inline-flex items-center rounded-full px-4 py-1.5 text-[15px] font-bold ${user.active ? (dark ? "bg-emerald-600 text-white" : "bg-emerald-200 text-emerald-900") : (dark ? "bg-slate-600 text-white" : "bg-slate-200 text-slate-700")}`}>{user.active ? "Ativo" : "Inativo"}</span>
+                  </td>
+                  <td className={`whitespace-nowrap border-b px-4 py-3 ${cellBorder}`}>
+                    <div className="flex justify-center gap-2">
+                      <button type="button" aria-label={`Editar ${user.name}`} onClick={() => toast.info(`No mockup, este botão edita o usuário ${user.name}.`)} className={`grid h-10 w-10 place-items-center rounded-[8px] border-2 transition ${dark ? "border-sky-400/60 text-sky-300 hover:bg-sky-500/10" : "border-sky-300 text-[#0b3d91] hover:bg-sky-50"}`}><Pencil className="h-5 w-5" /></button>
+                      <button type="button" aria-label={`Excluir ${user.name}`} onClick={() => toast.info(`No mockup, este botão exclui o usuário ${user.name}.`)} className={`grid h-10 w-10 place-items-center rounded-[8px] border-2 transition ${dark ? "border-red-400/60 text-red-300 hover:bg-red-500/10" : "border-red-300 text-red-600 hover:bg-red-50"}`}><Trash2 className="h-5 w-5" /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }
 
