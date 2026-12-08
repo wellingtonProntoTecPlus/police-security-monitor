@@ -22,6 +22,7 @@ const Finalizations = lazy(() => import("@/pages/Finalizations"));
 const UsersPage = lazy(() => import("@/pages/Users"));
 const OperatorShifts = lazy(() => import("@/pages/OperatorShifts"));
 const Login = lazy(() => import("@/pages/Login"));
+const OccurrenceMockup = lazy(() => import("@/pages/OccurrenceMockup"));
 
 function RouteLoading() {
   return (
@@ -65,6 +66,7 @@ function Router() {
         <Route path="/finalizations" component={Finalizations} />
         <Route path="/users" component={UsersPage} />
         <Route path="/operator-shifts" component={OperatorShifts} />
+        <Route path="/mockup/occurrence" component={OccurrenceMockup} />
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
       </Switch>
