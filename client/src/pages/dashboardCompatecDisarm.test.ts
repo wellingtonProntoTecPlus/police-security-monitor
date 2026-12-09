@@ -105,8 +105,8 @@ describe("Identificação do usuário nos eventos 701", () => {
     expect(dashboardSource).toContain("Usuário do painel: não informado");
   });
 
-  it("usa a mesma indicação na fila, no atendimento e nos dados do sistema", () => {
-    expect(dashboardSource).toContain("panelUserDisplayText");
+  it("mantém a indicação no atendimento e nos dados do sistema sem repeti-la no card da fila", () => {
+    expect(dashboardSource).not.toContain("panelUserDisplayText");
     expect(dashboardSource).toContain("getPanelUserDisplayText(selectedEvent, selectedPanelUser)");
     expect(dashboardSource).toContain("selectedEventArgument");
   });

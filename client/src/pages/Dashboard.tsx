@@ -15,7 +15,7 @@ import {
   CheckCircle2, AlertTriangle, Users, Eye, Wrench, ChevronLeft,
   ChevronRight, Clock, Wifi, WifiOff, Send, Mail, Plus, MapPin, Maximize2, Minimize2,
   LogOut, Volume2, VolumeX, CarFront, Headphones, CalendarClock, History,
-  Building2, Radio, Clock3, ChevronDown, Menu, ClipboardCopy, Check,
+  Radio, Clock3, ChevronDown, Menu, ClipboardCopy, Check,
   AlertCircle, PhoneOff, UserX, FileWarning, RefreshCw, ShieldCheck,
   MessageCircle, MessageSquare, ListChecks, ExternalLink, Moon, Sun, Info,
   Car, CalendarDays, ClipboardList, Cpu, Flag, Home, Layers, LayoutGrid,
@@ -2774,21 +2774,11 @@ export default function Dashboard() {
 
   // Card do evento
   function EventCard({ ev, groupedCard = false }: { ev: QueueEvent; groupedCard?: boolean }) {
-    const sameClientCount = countSameClient(ev);
     const pri = PRIORITY_LABELS[ev.priority] || PRIORITY_LABELS.medium;
     const eventTimestamp = ev.receivedAt || ev.timestamp || ev.queuedAt;
     const eventDate = eventTimestamp ? new Date(eventTimestamp).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
     const time = eventTimestamp ? new Date(eventTimestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "--:--";
     const isNew = ev.queueStatus === "waiting" && Date.now() - ev.queuedAt < 90_000;
-    const eventSystem = resolveQueueEventSystem(ev, systemData || []);
-    const eventClient = resolveQueueEventClient(ev, eventSystem, clientData || []);
-    const eventPartner = eventClient?.partnerCompanyId
-      ? partnerCompanyData.find((partner: any) => partner.id === eventClient.partnerCompanyId)
-      : null;
-    const eventPanelUser = isPanelUserDisplayEvent(ev) && eventSystem
-      ? operationalAlarmUsers.find((panelUser: any) => panelUser.alarmSystemId === eventSystem.id && Number(panelUser.userNumber) === Number(ev.zoneUser))
-      : null;
-    const panelUserDisplayText = getPanelUserDisplayText(ev, eventPanelUser);
 
     return (
       <div
@@ -2805,10 +2795,6 @@ export default function Dashboard() {
           <span className="pc-event-time"><span>{time}</span><span className="pc-event-date">{eventDate}</span></span>
         </div>
         <h3>{ev.description || `Evento ${ev.eventCode}`}</h3>
-        <div className="pc-event-client">{ev.clientName || `Conta ${ev.account}`}</div>
-        <div className="pc-event-meta"><Building2 aria-hidden="true" /> Parceira: {eventPartner?.name || "Sem empresa parceira vinculada"}</div>
-        <div className="pc-event-meta"><Radio aria-hidden="true" /> <span className="pc-mono">{ev.account}</span> · {ev.systemModel || "Central não informada"}</div>
-        {panelUserDisplayText && <div className="pc-event-meta"><Users aria-hidden="true" /> {panelUserDisplayText}</div>}
         {ev.panelActive === true && (
           <div className="pc-event-footer"><span className="pc-badge amber"><Headphones /> Em atendimento por {ev.panelOperatorName || "outro operador"}</span></div>
         )}
@@ -2817,10 +2803,6 @@ export default function Dashboard() {
         )}
         {ev.parentIncidentId && <div className="pc-event-meta"><FileWarning aria-hidden="true" /> Registro #{ev.incidentId} · origem #{ev.parentIncidentId}</div>}
         {ev.observationUntil && ev.queueStatus === "observing" && <div className="pc-event-meta"><Clock3 aria-hidden="true" /> Observação até {new Date(ev.observationUntil).toLocaleString("pt-BR")}</div>}
-        <div className="pc-event-footer">
-          {sameClientCount > 0 && <span className="pc-badge gray">+{sameClientCount}</span>}
-          <span className="pc-time-ago">Recebido às {time}</span>
-        </div>
         {!ev.panelActive && ev.incidentId && ev.queueStatus !== "waiting" && ev.incidentOperatorId != null && ev.incidentOperatorId !== user?.id && (
           <button type="button" className="pc-btn pc-btn-amber pc-btn-sm mt-2 w-full" onClick={(event) => { event.stopPropagation(); void handleSelectEvent(ev, true); }} aria-label={`Assumir ocorrência ${ev.incidentId}`}>
             Assumir atendimento
@@ -4114,16 +4096,6 @@ export default function Dashboard() {
             </button>
             <button
               type="button"
-              className="pc-admin-trigger"
-              onClick={() => window.open("/admin", "_blank", "noopener,noreferrer")}
-              title="Abrir a área administrativa em outra janela: menu e cadastros"
-              aria-label="Abrir a área administrativa"
-            >
-              <Settings className="h-4 w-4" />
-              <span>Administrativo</span>
-            </button>
-            <button
-              type="button"
               className="pc-icon-btn pc-theme-toggle"
               onClick={() => toggleTheme?.()}
               title={theme === "light" ? "Ativar tema escuro" : "Ativar tema claro"}
@@ -4186,10 +4158,7 @@ export default function Dashboard() {
               </div>
             )}
             <div className="pc-queue-head">
-              <div>
-                <h2>Fila de ocorrências</h2>
-                <small>{filteredGrouped.waiting.length} aguardando · {filteredGrouped.attending.length} em atendimento</small>
-              </div>
+              <h2>Fila de ocorrências</h2>
               <div className="flex items-center gap-1.5">
                 <button type="button" className="pc-icon-btn" onClick={() => void refreshQueueManually()} disabled={queueRefreshing} title="Atualizar fila e status" aria-label="Atualizar fila e status">
                   <RefreshCw className={`h-4 w-4 ${queueRefreshing ? "animate-spin" : ""}`} />
@@ -4226,7 +4195,7 @@ export default function Dashboard() {
                   type="button"
                   role="tab"
                   aria-selected={queueTab === tab.key}
-                  className={`pc-queue-tab ${queueTab === tab.key ? "active" : ""}`}
+                  className={`pc-queue-tab pc-queue-tab-${tab.key} ${queueTab === tab.key ? "active" : ""}`}
                   title={`${tab.label} (${filteredGrouped[tab.key].length})`}
                   onClick={() => { setQueueTab(tab.key); setExpandedQueue(null); }}
                 >
@@ -4239,7 +4208,7 @@ export default function Dashboard() {
                 filteredWaitingGroups.length > 0 ? filteredWaitingGroups.map((group) => (
                   <div key={group.account} className="pc-queue-group">
                     <div className="pc-queue-group-head">
-                      <span className="truncate"><span className="pc-mono text-[10px] tracking-wider text-slate-600">{group.account}</span> · {group.events[0]?.clientName || `Conta ${group.account}`}</span>
+                      <span className="truncate"><span className="pc-mono pc-queue-group-account text-[10px] tracking-wider">{group.account}</span> · {group.events[0]?.clientName || `Conta ${group.account}`}</span>
                       <span className="pc-queue-group-count">{group.events.length}</span>
                     </div>
                     {group.events.map((event, index) => (
@@ -4274,9 +4243,9 @@ export default function Dashboard() {
               )}
             </div>
             <div className="pc-queue-summary">
-              <span className="pc-queue-summary-item"><strong>{filteredGrouped.waiting.length}</strong><small>Aguardando</small></span>
-              <span className="pc-queue-summary-item"><strong>{filteredGrouped.attending.length}</strong><small>Em atendimento</small></span>
-              <span className="pc-queue-summary-item"><strong>{filteredGrouped.observing.length}</strong><small>Em observação</small></span>
+              <span className="pc-queue-summary-item pc-queue-summary-waiting"><strong>{filteredGrouped.waiting.length}</strong><small>Aguardando</small></span>
+              <span className="pc-queue-summary-item pc-queue-summary-attending"><strong>{filteredGrouped.attending.length}</strong><small>Em atendimento</small></span>
+              <span className="pc-queue-summary-item pc-queue-summary-observing"><strong>{filteredGrouped.observing.length}</strong><small>Em observação</small></span>
             </div>
           </aside>
 
@@ -4405,7 +4374,7 @@ export default function Dashboard() {
       {/* Manutenção é aplicada ao sistema inteiro e não somente ao evento selecionado. */}
       {maintenanceOpen && selectedEvent && selectedSystem && (
         <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center" onClick={() => setMaintenanceOpen(false)}>
-          <div className="bg-card border border-yellow-500/40 rounded-lg w-[500px] p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="pc-modal bg-card border border-yellow-500/40 rounded-lg w-[500px] p-5 shadow-2xl" data-theme={theme} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-bold text-lg text-yellow-800 dark:text-yellow-200">Programar Manutenção do Sistema</h3>
@@ -4438,7 +4407,7 @@ export default function Dashboard() {
       {/* Ocorrência Manual */}
       {manualOccurrenceOpen && (
         <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center p-3" onClick={() => setManualOccurrenceOpen(false)}>
-          <div className="bg-card border border-border rounded-lg w-full max-w-[480px] max-h-[90dvh] overflow-y-auto p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="pc-modal bg-card border border-border rounded-lg w-full max-w-[480px] max-h-[90dvh] overflow-y-auto p-5 shadow-2xl" data-theme={theme} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-bold text-lg text-foreground">Nova Ocorrência Manual</h3>
@@ -4513,7 +4482,7 @@ export default function Dashboard() {
       {/* Finalização em massa */}
       {bulkFinalizeOpen && selectedEvent && (
         <div className="fixed inset-0 z-[90] bg-black/70 flex items-center justify-center" onClick={() => setBulkFinalizeOpen(false)}>
-          <div className="bg-card border border-orange-500/40 rounded-lg w-[440px] p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="pc-modal bg-card border border-orange-500/40 rounded-lg w-[440px] max-h-[90dvh] overflow-y-auto p-5 shadow-2xl" data-theme={theme} onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-bold text-lg text-orange-700 dark:text-orange-300">Finalizar eventos em massa</h3>
               <button onClick={() => setBulkFinalizeOpen(false)} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>

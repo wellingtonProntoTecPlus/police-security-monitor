@@ -24,11 +24,12 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("group.events.map");
   });
 
-  it("usa o painel claro com cartões de evento legíveis e sem largura mínima fixa", () => {
+  it("usa o painel claro com cartões de evento compactos e sem repetir os dados do grupo", () => {
     expect(source).toContain("pc-queue");
     expect(source).toContain("pc-queue-list");
     expect(source).toContain("pc-event-card");
-    expect(source).toContain("pc-event-client");
+    expect(source).toContain("pc-event-top");
+    expect(source).not.toContain("pc-event-client");
     expect(source).toContain("pc-event-footer");
     expect(source).toContain("pc-queue-summary");
   });

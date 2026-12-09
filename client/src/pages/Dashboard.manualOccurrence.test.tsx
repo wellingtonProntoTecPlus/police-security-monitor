@@ -423,7 +423,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     const user = userEvent.setup();
     render(<Dashboard />);
 
-    expect((await screen.findAllByText("Cliente de Teste")).length).toBeGreaterThanOrEqual(1);
+    expect((await screen.findAllByText(/Cliente de Teste/)).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("Cliente incorreto")).toBeNull();
 
     await user.click(screen.getByText("Disparo de alarme"));

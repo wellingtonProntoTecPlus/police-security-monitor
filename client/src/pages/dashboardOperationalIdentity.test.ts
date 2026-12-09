@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 const source = fs.readFileSync(path.resolve(process.cwd(), "client/src/pages/Dashboard.tsx"), "utf8");
 
 describe("Identificação operacional do atendimento", () => {
-  it("mostra a empresa parceira no card e no tratamento da ocorrência", () => {
-    expect(source).toContain("Parceira: {eventPartner?.name || \"Sem empresa parceira vinculada\"}");
+  it("mostra a empresa parceira no tratamento sem repetir a linha no card da fila", () => {
+    expect(source).not.toContain("Parceira: {eventPartner?.name || \"Sem empresa parceira vinculada\"}");
     expect(source).toContain("Parceira:");
   });
 
