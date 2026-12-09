@@ -108,7 +108,7 @@ export async function sendReportEmailWithConfig(input: SendReportEmailInput, con
   return { messageId: info.messageId, accepted: info.accepted, rejected: info.rejected };
 }
 
-/** Envio sem anexo, usado pelas notificações de ocorrência ao cliente. */
+/** Envio sem anexo, usado pelas notificações de ocorrência à empresa parceira. */
 export async function sendPlainEmailWithConfig(input: SendPlainEmailInput, config: ReportEmailConfig) {
   const transporter = createSmtpTransport(config);
   const info = await transporter.sendMail({

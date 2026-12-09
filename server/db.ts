@@ -4021,7 +4021,7 @@ export async function bulkFinalizeOpenIncidentsWithDb(db: any, input: {
       if (!canCloseIncidentAfterReport(Number(reportResult[0]?.insertId))) throw new Error("Relatório não foi persistido; os eventos permanecem abertos");
       // O MySQL devolve o primeiro ID gerado do INSERT múltiplo; os demais são
       // sequenciais dentro do mesmo comando. Assim o router sabe exatamente
-      // quais ocorrências atualizar com o resultado do aviso ao cliente.
+      // quais ocorrências atualizar com o resultado do aviso à empresa parceira.
       const firstOccurrenceId = Number(reportResult[0]?.insertId);
       occurrenceIds.push(...batch.map((_, index) => firstOccurrenceId + index));
       await tx.insert(incidentHistory).values(openRows.slice(offset, offset + 500).map(({ incident }) => ({

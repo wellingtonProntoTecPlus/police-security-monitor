@@ -1721,18 +1721,9 @@ export default function Dashboard() {
   );
   const emailStatusQuery = trpc.reportExport.emailStatus.useQuery(undefined, { enabled: !!selectedClient?.id, staleTime: 60_000, retry: false });
   const emailRecipientCount = useMemo(() => {
-    const emails = new Set<string>();
-    const add = (value?: string | null) => {
-      const email = value?.trim().toLowerCase();
-      if (email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) emails.add(email);
-    };
-    add((selectedClient as any)?.email);
-    for (const contact of treatmentContacts as any[]) {
-      if (contact.isActive === false) continue;
-      add(contact.email);
-    }
-    return emails.size;
-  }, [selectedClient, treatmentContacts]);
+    const email = String((selectedPartner as any)?.email || "").trim().toLowerCase();
+    return email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? 1 : 0;
+  }, [selectedPartner]);
   const { data: treatmentZones = [] } = trpc.alarmZone.list.useQuery(
     { alarmSystemId: selectedSystem?.id || 0 },
     { enabled: !!selectedSystem?.id }
@@ -3132,7 +3123,7 @@ export default function Dashboard() {
                     sendEmail
                       ? occurrenceDark ? "border-sky-400 bg-sky-500/25 text-white" : "border-sky-600 bg-sky-100 text-sky-950"
                       : occurrenceDark ? "border-slate-500 bg-slate-800 text-white hover:border-sky-400 hover:bg-slate-700" : "border-slate-400 bg-white text-slate-900 hover:border-sky-500 hover:bg-sky-50"
-                  } ${!canOperateSelected ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`} title={emailRecipientCount === 0 ? "O cliente e os contatos ativos não possuem e-mail cadastrado." : `${emailRecipientCount} destinatário(s) de e-mail cadastrado(s).`}>
+                  } ${!canOperateSelected ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`} title={emailRecipientCount === 0 ? "A empresa parceira não possui e-mail cadastrado." : `${selectedPartner?.name || "Empresa parceira"}: ${emailRecipientCount} destinatário de e-mail.`}>
                     <input type="checkbox" className="h-[18px] w-[18px] accent-sky-600" disabled={!canOperateSelected} checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} />
                     <Mail className="h-4 w-4" /> E-mail
                     <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ${emailRecipientCount === 0 ? occurrenceDark ? "bg-amber-500/25 text-amber-200" : "bg-amber-100 text-amber-900" : occurrenceDark ? "bg-sky-500/25 text-sky-100" : "bg-sky-200 text-sky-900"}`}>{emailRecipientCount}</span>
@@ -3158,9 +3149,9 @@ export default function Dashboard() {
                 </div>
                 {(sendEmail || sendPush) && (
                   <div className={`space-y-1 border-t px-4 py-2 text-[12.5px] font-semibold ${occurrenceDark ? "border-sky-400/20 text-slate-300" : "border-sky-100 text-slate-600"}`}>
-                    {sendEmail && emailRecipientCount === 0 && <p className={occurrenceDark ? "text-amber-200" : "text-amber-800"}>O cliente e os contatos ativos não possuem e-mail cadastrado. O e-mail não será enviado.</p>}
+                    {sendEmail && emailRecipientCount === 0 && <p className={occurrenceDark ? "text-amber-200" : "text-amber-800"}>A empresa parceira não possui e-mail cadastrado. O e-mail não será enviado.</p>}
                     {sendEmail && emailStatusQuery.data?.configured === false && <p className={occurrenceDark ? "text-rose-200" : "text-rose-700"}>O servidor de e-mail ainda não está configurado em Configurações → E-mail.</p>}
-                    {sendEmail && emailRecipientCount > 0 && <p>O e-mail será enviado para {emailRecipientCount} destinatário(s) do cliente ao finalizar.</p>}
+                    {sendEmail && emailRecipientCount > 0 && <p>O e-mail será enviado para {selectedPartner?.name || "a empresa parceira"} ao finalizar.</p>}
                     {sendPush && <p>O Push será registrado; o aplicativo do cliente ainda não possui dispositivo conectado.</p>}
                   </div>
                 )}
@@ -4492,9 +4483,9 @@ export default function Dashboard() {
               : bulkPreview && <div className="space-y-2 text-sm">
                 <p className="text-muted-foreground">Conta <strong className="text-foreground">{selectedEvent.account}</strong>: <strong className="text-foreground">{bulkPreview.totalCount} atendimentos</strong> persistidos nesta central.</p>
                 {bulkPreview.eventCount !== bulkPreview.totalCount && <p className="text-amber-800 dark:text-amber-300">São {bulkPreview.eventCount} eventos recebidos e {bulkPreview.totalCount} atendimentos, pois existem registros legados vinculados ao mesmo evento.</p>}
-                <p className="text-muted-foreground">Serão finalizados exatamente <strong className="text-foreground">{bulkPreview.eligibleCount} {bulkPreview.eligibleCount === 1 ? "atendimento" : "atendimentos"}</strong> elegíveis, incluindo observações automáticas sem operador. Cada registro terá seu relatório preservado; o aviso ao cliente é opcional e, se marcado, será enviado uma única vez para todo o lote.</p>
+                <p className="text-muted-foreground">Serão finalizados exatamente <strong className="text-foreground">{bulkPreview.eligibleCount} {bulkPreview.eligibleCount === 1 ? "atendimento" : "atendimentos"}</strong> elegíveis, incluindo observações automáticas sem operador. Cada registro terá seu relatório preservado; o aviso à empresa parceira é opcional e, se marcado, será enviado uma única vez para todo o lote.</p>
                 <div className="rounded-md border border-border bg-muted/20 p-3">
-                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-muted-foreground">Enviar todas as ocorrências deste cliente</p>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-muted-foreground">Enviar todas as ocorrências para a empresa parceira</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-[13px] font-bold text-foreground">
                       <input data-testid="bulk-email-checkbox" type="checkbox" className="h-4 w-4 accent-sky-600" checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} />
@@ -4505,7 +4496,7 @@ export default function Dashboard() {
                       <Send className="h-4 w-4" /> Push · app
                     </label>
                   </div>
-                  {sendEmail && emailRecipientCount === 0 && <p className="mt-2 text-[12px] font-semibold text-amber-800 dark:text-amber-300">O cliente e os contatos ativos não possuem e-mail cadastrado.</p>}
+                  {sendEmail && emailRecipientCount === 0 && <p className="mt-2 text-[12px] font-semibold text-amber-800 dark:text-amber-300">A empresa parceira não possui e-mail cadastrado.</p>}
                   {sendEmail && emailStatusQuery.data?.configured === false && <p className="mt-2 text-[12px] font-semibold text-red-700 dark:text-red-300">O servidor de e-mail ainda não está configurado.</p>}
                 </div>
                 {bulkPreview.eligibleCount === 0 && (
@@ -4737,8 +4728,8 @@ function showOccurrenceNotificationFeedback(notification?: OccurrenceNotificatio
   if (!notification) return;
   const email = notification.email;
   if (email?.requested) {
-    if (email.status === "sent") toast.success(email.detail || "E-mail enviado ao cliente.");
-    else if (email.status === "no_recipients") toast.warning(`Ocorrência finalizada. ${email.detail || "O cliente não possui e-mail cadastrado."}`);
+    if (email.status === "sent") toast.success(email.detail || "E-mail enviado à empresa parceira.");
+    else if (email.status === "no_recipients") toast.warning(`Ocorrência finalizada. ${email.detail || "A empresa parceira não possui e-mail cadastrado."}`);
     else if (email.status === "not_configured") toast.error(`Ocorrência finalizada. ${email.detail || "O servidor de e-mail não está configurado."}`);
     else if (email.status === "failed") toast.error(`Ocorrência finalizada, mas o e-mail não foi enviado. ${email.detail || ""}`.trim());
   }
