@@ -134,7 +134,13 @@ export function findCapturedPanelCandidates(
         if (serialNumber.length === 10 && connectionIdentity!.serialNumber === serialNumber) {
           candidates.push({ systemId: system.id, identifierType: "serial_ascii", identifier: serialNumber });
         }
-        if (macAddress.length === 6 && connectionIdentity!.macSuffix === macAddress) {
+        // Em cadastros JFL antigos, o campo "MAC" recebeu o final do serial
+        // (ex.: serial 2701655943 gravado como 655943) em vez dos seis últimos
+        // caracteres do MAC real. Os dois formatos são o identificador curto
+        // do mesmo painel e precisam ser aceitos; a ambiguidade continua sendo
+        // detectada porque ambos entram como mac_ascii.
+        const shortSerial = connectionIdentity!.serialNumber?.slice(-6);
+        if (macAddress.length === 6 && (connectionIdentity!.macSuffix === macAddress || shortSerial === macAddress)) {
           candidates.push({ systemId: system.id, identifierType: "mac_ascii", identifier: macAddress });
         }
         if (imeiGprs.length === 6 && connectionIdentity!.imeiSuffix === imeiGprs) {

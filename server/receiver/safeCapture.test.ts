@@ -118,6 +118,27 @@ describe("captura segura de pacotes", () => {
     expect(resolveUniqueCapturedPanelCandidate(candidates)).toEqual({ systemId: 22, identifierType: "serial_ascii", identifier: "2835359229" });
   });
 
+  it("identifica JFL antiga quando o cadastro guardou o final do serial no campo MAC", () => {
+    // Quadro real da conta 0006 (Torres e Campos): serial 2701655943,
+    // MAC 001EC0E1FA11 e cadastro legado com macAddress 655943.
+    const payloadHex = "7B666F2132373031363535393433FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF303031454330453146413131A1363130020101060000010006000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000043";
+    const identity = parseJflConnectionIdentity(Buffer.from(payloadHex, "hex"));
+    expect(identity).toEqual({
+      serialNumber: "2701655943",
+      imeiNumber: undefined,
+      imeiSuffix: undefined,
+      fullMac: "001EC0E1FA11",
+      macSuffix: "E1FA11",
+    });
+
+    const candidates = findCapturedPanelCandidates("JFL", [{
+      brand: "JFL", receiverPort: 9061, remoteIp: "177.191.135.1", capturedAt: "2026-12-09T04:00:00.000Z", totalBytes: 102, payloadHex, truncated: false,
+    }], [{ id: 9, macAddress: "655943", serialNumber: null }]);
+
+    expect(candidates).toEqual([{ systemId: 9, identifierType: "mac_ascii", identifier: "655943" }]);
+    expect(resolveUniqueCapturedPanelCandidate(candidates)).toEqual({ systemId: 9, identifierType: "mac_ascii", identifier: "655943" });
+  });
+
   it("identifica a JFL Active 32 DUO da conta 0071 pelos campos fixos do quadro real", () => {
     const payloadHex = "7B66C72132363834363736323937333537313239303736363038343433313430383038373539354343A0373530020100021900010071000200030004000000000000000000000000000000000000000000000000000000000000003A";
     const identity = parseJflConnectionIdentity(Buffer.from(payloadHex, "hex"));
