@@ -4625,16 +4625,17 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 p-3" onClick={() => setScheduleAlertsModal(false)}>
           <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-amber-500/30 bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-border bg-amber-500/10 px-4 py-3">
-              <div><h3 className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-200"><CalendarClock className="h-4 w-4" />Alertas da agenda ({scheduleAlerts.length})</h3><p className="mt-1 text-xs text-muted-foreground">Centrais que não seguiram os horários cadastrados. Prazo para atraso de Arme: 10 minutos.</p></div>
+              <div><h3 className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-200"><CalendarClock className="h-4 w-4" />Alertas da agenda ({scheduleAlerts.length})</h3><p className="mt-1 text-xs text-muted-foreground">Clientes que não seguiram os horários cadastrados. Prazo para atraso de Arme: 10 minutos.</p></div>
               <Button variant="ghost" size="icon" aria-label="Fechar alertas de agenda" onClick={() => setScheduleAlertsModal(false)}><X className="h-5 w-5" /></Button>
             </div>
             <div className="overflow-y-auto p-3">
               {scheduleAlerts.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Nenhum alerta ativo de agenda.</p> : <div className="space-y-2">
                 {scheduleAlerts.map((alert: any) => <div key={alert.id} className="flex flex-col gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-foreground">{alert.alertType === "unexpected_disarm" ? "DESARME fora do horário" : "ARME não realizado no horário"} · Conta {alert.account} · {alert.brand} {alert.model || ""}</p>
-                    <p className="text-sm text-muted-foreground">{alert.fantasyName || alert.clientName || "Cliente não informado"}{alert.partnerName ? ` · Parceira: ${alert.partnerName}` : ""}</p>
-                    <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">{alert.alertType === "unexpected_disarm" ? "O painel foi desarmado fora do horário esperado; a agenda previa que permanecesse armado." : "O painel continuava desarmado 10 minutos após o Arme programado."} {alert.expectedAt ? `Horário previsto: ${new Date(alert.expectedAt).toLocaleString("pt-BR")} · ` : ""}Detectado: {alert.detectedAt ? new Date(alert.detectedAt).toLocaleString("pt-BR") : "—"}</p>
+                  <div className="min-w-0 flex-1">
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${alert.alertType === "unexpected_disarm" ? "bg-red-500/15 text-red-700 dark:text-red-300" : "bg-amber-500/15 text-amber-800 dark:text-amber-200"}`}>{alert.alertType === "unexpected_disarm" ? "Desarme fora do horário" : "Arme não realizado no horário"}</span>
+                    <p className="mt-1 text-[15px] font-extrabold leading-snug text-foreground sm:text-[17px]"><span className="font-mono text-[13px] font-bold text-amber-800 dark:text-amber-200 sm:text-sm">Conta: {alert.account}</span><span className="mx-1.5 text-muted-foreground">-</span>{alert.fantasyName || alert.clientName || "Cliente não informado"}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{[alert.brand, alert.model].filter(Boolean).join(" ") || "Central não informada"}{alert.partnerName ? ` · Parceira: ${alert.partnerName}` : ""}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200">{alert.alertType === "unexpected_disarm" ? "O painel foi desarmado fora do horário esperado; a agenda previa que permanecesse armado." : "O painel continuava desarmado 10 minutos após o Arme programado."} {alert.expectedAt ? `Horário previsto: ${new Date(alert.expectedAt).toLocaleString("pt-BR")} · ` : ""}Detectado: {alert.detectedAt ? new Date(alert.detectedAt).toLocaleString("pt-BR") : "—"}</p>
                   </div>
                   <Button size="sm" variant="outline" disabled={acknowledgeScheduleAlert.isPending} onClick={() => acknowledgeScheduleAlert.mutate({ id: alert.id })}>Ciente</Button>
                 </div>)}

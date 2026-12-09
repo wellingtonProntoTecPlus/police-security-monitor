@@ -71,6 +71,16 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("if (selectedEvent && pendingPopup) closePendingPopup();");
   });
 
+  it("destaca conta e cliente nos alertas de agenda e deixa marca/modelo em segundo plano", () => {
+    const clientLine = 'Conta: {alert.account}';
+    const brandLine = '{[alert.brand, alert.model].filter(Boolean).join(" ")';
+    expect(source).toContain("Clientes que não seguiram os horários cadastrados");
+    expect(source).toContain(clientLine);
+    expect(source).toContain('{alert.fantasyName || alert.clientName || "Cliente não informado"}');
+    expect(source).toContain(brandLine);
+    expect(source.indexOf(clientLine)).toBeLessThan(source.indexOf(brandLine));
+  });
+
   it("reconcilia a fila persistida ao retornar de uma aba ou tablet em segundo plano", () => {
     expect(source).toContain("reconcileDashboardData");
     expect(source).toContain("wasDashboardBackgroundedRef");
