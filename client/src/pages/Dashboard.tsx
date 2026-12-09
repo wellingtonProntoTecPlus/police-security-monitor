@@ -471,6 +471,7 @@ function OccurrenceCameraCard({
   dark,
   disabled,
   compact = false,
+  wall = false,
   onOpen,
 }: {
   camera: any;
@@ -478,11 +479,46 @@ function OccurrenceCameraCard({
   dark: boolean;
   disabled?: boolean;
   compact?: boolean;
+  wall?: boolean;
   onOpen: () => void;
 }) {
   const location = String(camera.location || "").trim();
   const model = [camera.brand, camera.model].filter(Boolean).join(" · ");
   const label = `Abrir Câmera ${index + 1} — ${camera.name}`;
+
+  if (wall) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onOpen}
+        aria-label={label}
+        className={`group relative flex min-h-0 w-full flex-col overflow-hidden rounded-[10px] border-2 text-left shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+          dark
+            ? "border-sky-400/35 bg-[#0a2b4a] hover:border-sky-300 hover:bg-[#0d3559]"
+            : "border-sky-200 bg-white hover:border-sky-400 hover:bg-sky-50"
+        }`}
+      >
+        <span className={`relative flex aspect-[2/1] w-full items-center justify-center overflow-hidden ${dark ? "bg-[#041426]" : "bg-slate-950"}`}>
+          <span className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(56,189,248,0.18),transparent_65%)]" />
+          <Camera className="relative h-10 w-10 text-sky-300" strokeWidth={1.5} />
+          <span className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-black/50 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.12em] text-white">
+            CÂMERA {String(index + 1).padStart(2, "0")}
+          </span>
+          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-sky-300" /> Cadastrada
+          </span>
+          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-2 pt-7">
+            <strong className="block truncate text-[14px] font-extrabold text-white">{camera.name}</strong>
+            <span className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-slate-200">
+              <MapPin className="h-3 w-3 shrink-0" />
+              <span className="truncate">{location || "Local não informado"}</span>
+            </span>
+          </span>
+        </span>
+      </button>
+    );
+  }
 
   if (compact) {
     return (
@@ -551,7 +587,28 @@ function OccurrenceCameraCard({
   );
 }
 
-function OccurrenceCameraPlaceholder({ index, dark }: { index: number; dark: boolean }) {
+function OccurrenceCameraPlaceholder({ index, dark, wall = false }: { index: number; dark: boolean; wall?: boolean }) {
+  if (wall) {
+    return (
+      <div
+        aria-hidden="true"
+        className={`relative flex aspect-[2/1] min-w-0 flex-col overflow-hidden rounded-[10px] border-2 border-dashed ${
+          dark ? "border-sky-400/20 bg-[#061a33]/40" : "border-sky-200 bg-sky-50/45"
+        }`}
+      >
+        <div className={`relative flex h-full w-full items-center justify-center ${dark ? "bg-[#041426]/70" : "bg-slate-100/80"}`}>
+          <Camera className={`h-9 w-9 ${dark ? "text-sky-400/25" : "text-sky-300/70"}`} strokeWidth={1.5} />
+          <span className={`absolute left-2.5 top-2.5 rounded-full border px-2 py-0.5 text-[10px] font-extrabold tracking-[0.12em] ${dark ? "border-sky-400/20 bg-[#061a33]/80 text-sky-300/70" : "border-sky-200 bg-white/90 text-sky-700/75"}`}>
+            CÂMERA {String(index + 1).padStart(2, "0")}
+          </span>
+          <span className={`absolute inset-x-0 bottom-0 px-3 pb-2 text-[12px] font-bold ${dark ? "bg-[#041426]/85 text-slate-400" : "bg-white/85 text-slate-500"}`}>
+            Posição livre · Sem câmera cadastrada
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       aria-hidden="true"
@@ -651,6 +708,7 @@ export default function Dashboard() {
   const [expandedCam, setExpandedCam] = useState<number | null>(null);
   const [camPage, setCamPage] = useState(0);
   const [cameraLayout, setCameraLayout] = useState<CameraLayout>(4);
+  const [cameraWallExpanded, setCameraWallExpanded] = useState(false);
   const camerasSectionRef = useRef<HTMLElement | null>(null);
   const cameraLayoutTouchedRef = useRef(false);
   const scrollCamerasAfterLayoutRef = useRef(false);
@@ -2133,6 +2191,7 @@ export default function Dashboard() {
   useEffect(() => {
     cameraLayoutTouchedRef.current = false;
     setCamPage(0);
+    setCameraWallExpanded(false);
   }, [selectedClient?.id]);
 
   useEffect(() => {
@@ -2147,6 +2206,7 @@ export default function Dashboard() {
   }, [activeClientCameras.length, selectedClient?.id]);
 
   useEffect(() => {
+    if (cameraWallExpanded) return;
     if (!scrollCamerasAfterLayoutRef.current) return;
     scrollCamerasAfterLayoutRef.current = false;
     if (cameraLayout === 4) return;
@@ -2160,7 +2220,32 @@ export default function Dashboard() {
       container.scrollTo({ top: Math.max(container.scrollTop, nextTop), behavior: "smooth" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [cameraLayout]);
+  }, [cameraLayout, cameraWallExpanded]);
+
+  useEffect(() => {
+    if (detailTab !== "cameras") setCameraWallExpanded(false);
+  }, [detailTab]);
+
+  useEffect(() => {
+    if (!cameraWallExpanded) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && expandedCam === null) setCameraWallExpanded(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [cameraWallExpanded, expandedCam]);
+
+  const handleCameraLayoutChange = (nextLayout: CameraLayout) => {
+    cameraLayoutTouchedRef.current = true;
+    scrollCamerasAfterLayoutRef.current = !cameraWallExpanded;
+    setCamPage(0);
+    setCameraLayout(nextLayout);
+  };
 
   // Finalizar evento - salvar ocorrência no banco
   const finalizeEvent = useCallback((ev: QueueEvent) => {
@@ -3262,33 +3347,42 @@ export default function Dashboard() {
                         <Camera className={`h-5 w-5 ${occurrenceDark ? "text-sky-300" : "text-[#0b3d91]"}`} />
                         <h2 className={`text-[22px] font-extrabold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>Câmeras</h2>
                       </div>
-                      <div className={`inline-flex flex-wrap items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-extrabold ${occurrenceDark ? "border-sky-400/40 bg-sky-500/10 text-sky-200" : "border-sky-200 bg-sky-50 text-sky-800"}`}>
-                        <Camera className="h-4 w-4" />
-                        <span className="whitespace-nowrap">{activeClientCameras.length === 1 ? "1 câmera" : `${activeClientCameras.length} câmeras`}</span>
-                        <span className={`h-5 w-px ${occurrenceDark ? "bg-sky-400/30" : "bg-sky-200"}`} />
-                        <LayoutGrid className="h-4 w-4 opacity-75" />
-                        <label className="inline-flex items-center gap-1.5">
-                          <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] opacity-75">Layout</span>
-                          <span className="relative inline-flex items-center">
-                            <select
-                              aria-label="Layout da grade de câmeras"
-                              title="Trocar layout: 4, 8 ou 16 câmeras"
-                              value={cameraLayout}
-                              onChange={(event) => {
-                                cameraLayoutTouchedRef.current = true;
-                                scrollCamerasAfterLayoutRef.current = true;
-                                setCamPage(0);
-                                setCameraLayout(Number(event.target.value) as CameraLayout);
-                              }}
-                              className={`w-14 cursor-pointer appearance-none rounded-full border py-1 pl-2.5 pr-6 text-[13px] font-extrabold outline-none transition focus-visible:ring-2 focus-visible:ring-sky-500 ${occurrenceDark ? "border-sky-400/50 bg-[#082846] text-white" : "border-sky-300 bg-white text-[#0b2a5b]"}`}
-                            >
-                              <option value={4}>4</option>
-                              <option value={8}>8</option>
-                              <option value={16}>16</option>
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 opacity-70" />
-                          </span>
-                        </label>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <div className={`inline-flex flex-wrap items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-extrabold ${occurrenceDark ? "border-sky-400/40 bg-sky-500/10 text-sky-200" : "border-sky-200 bg-sky-50 text-sky-800"}`}>
+                          <Camera className="h-4 w-4" />
+                          <span className="whitespace-nowrap">{activeClientCameras.length === 1 ? "1 câmera" : `${activeClientCameras.length} câmeras`}</span>
+                          <span className={`h-5 w-px ${occurrenceDark ? "bg-sky-400/30" : "bg-sky-200"}`} />
+                          <LayoutGrid className="h-4 w-4 opacity-75" />
+                          <label className="inline-flex items-center gap-1.5">
+                            <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] opacity-75">Layout</span>
+                            <span className="relative inline-flex items-center">
+                              <select
+                                aria-label="Layout da grade de câmeras"
+                                title="Trocar layout: 4, 8 ou 16 câmeras"
+                                value={cameraLayout}
+                                onChange={(event) => handleCameraLayoutChange(Number(event.target.value) as CameraLayout)}
+                                className={`w-14 cursor-pointer appearance-none rounded-full border py-1 pl-2.5 pr-6 text-[13px] font-extrabold outline-none transition focus-visible:ring-2 focus-visible:ring-sky-500 ${occurrenceDark ? "border-sky-400/50 bg-[#082846] text-white" : "border-sky-300 bg-white text-[#0b2a5b]"}`}
+                              >
+                                <option value={4}>4</option>
+                                <option value={8}>8</option>
+                                <option value={16}>16</option>
+                              </select>
+                              <ChevronDown className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 opacity-70" />
+                            </span>
+                          </label>
+                        </div>
+                        {activeClientCameras.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setCameraWallExpanded(true)}
+                            aria-label="Expandir câmeras em tela cheia"
+                            title="Expandir câmeras em tela cheia"
+                            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-extrabold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${occurrenceDark ? "border-sky-400/50 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25" : "border-sky-300 bg-white text-[#0b3d91] hover:bg-sky-50"}`}
+                          >
+                            <Maximize2 className="h-4 w-4" />
+                            <span className="hidden sm:inline">Expandir</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                     {activeClientCameras.length > 0 ? (
@@ -4852,6 +4946,121 @@ export default function Dashboard() {
                 <p className="py-4 text-center text-muted-foreground">{finalizationSearch.trim() ? "Nenhuma finalização encontrada para essa busca." : "Nenhuma finalização cadastrada. Acesse Administrativo → Finalizações para criar."}</p>
               )}
             </div>
+          </div>
+        </div>
+      )}
+      {cameraWallExpanded && (
+        <div
+          data-testid="camera-wall-expanded"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Câmeras em tela cheia"
+          className={`fixed inset-0 z-[100] flex flex-col ${occurrenceDark ? "bg-[#041426] text-white" : "bg-slate-100 text-slate-900"}`}
+        >
+          <div className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 shadow-sm ${occurrenceDark ? "border-sky-400/25 bg-[#061a33]" : "border-sky-200 bg-white"}`}>
+            <div className="flex items-center gap-2.5">
+              <span className={`grid h-10 w-10 place-items-center rounded-xl ${occurrenceDark ? "bg-sky-500/15 text-sky-300" : "bg-sky-50 text-[#0b3d91]"}`}>
+                <Camera className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="text-[22px] font-extrabold leading-tight">Câmeras</h2>
+                <p className={`text-[12px] font-semibold ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
+                  {selectedClient?.name || "Cliente"} · {activeClientCameras.length === 1 ? "1 câmera" : `${activeClientCameras.length} câmeras`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className={`inline-flex flex-wrap items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-extrabold ${occurrenceDark ? "border-sky-400/40 bg-sky-500/10 text-sky-200" : "border-sky-200 bg-sky-50 text-sky-800"}`}>
+                <LayoutGrid className="h-4 w-4 opacity-75" />
+                <label className="inline-flex items-center gap-1.5">
+                  <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] opacity-75">Layout</span>
+                  <span className="relative inline-flex items-center">
+                    <select
+                      aria-label="Layout da grade de câmeras em tela cheia"
+                      title="Trocar layout: 4, 8 ou 16 câmeras"
+                      value={cameraLayout}
+                      onChange={(event) => handleCameraLayoutChange(Number(event.target.value) as CameraLayout)}
+                      className={`w-14 cursor-pointer appearance-none rounded-full border py-1 pl-2.5 pr-6 text-[13px] font-extrabold outline-none transition focus-visible:ring-2 focus-visible:ring-sky-500 ${occurrenceDark ? "border-sky-400/50 bg-[#082846] text-white" : "border-sky-300 bg-white text-[#0b2a5b]"}`}
+                    >
+                      <option value={4}>4</option>
+                      <option value={8}>8</option>
+                      <option value={16}>16</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 opacity-70" />
+                  </span>
+                </label>
+              </div>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setCameraWallExpanded(false)}
+                aria-label="Voltar à ocorrência"
+                title="Voltar à ocorrência"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-extrabold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${occurrenceDark ? "border-sky-400/50 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25" : "border-sky-300 bg-white text-[#0b3d91] hover:bg-sky-50"}`}
+              >
+                <Minimize2 className="h-4 w-4" />
+                <span className="hidden sm:inline">Voltar à ocorrência</span>
+              </button>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+            {activeClientCameras.length > 0 ? (
+              <>
+                <div className={`mx-auto grid max-w-[1600px] gap-3 sm:grid-cols-2 ${cameraLayout === 4 ? "lg:grid-cols-3 xl:grid-cols-4" : "lg:grid-cols-4"}`}>
+                  {cameraSlots.map((camera, slotIndex) => camera ? (
+                    <OccurrenceCameraCard
+                      key={camera.id}
+                      camera={camera}
+                      index={cameraPageStart + slotIndex}
+                      dark={occurrenceDark}
+                      wall
+                      disabled={recordAuditActionMut.isPending || !!failedAuditAction}
+                      onOpen={() => {
+                        setExpandedCam((clientCameras || []).findIndex((item: any) => item.id === camera.id) + 1);
+                        void recordAuditAction({ action: "camera_viewed", targetId: camera.id });
+                      }}
+                    />
+                  ) : (
+                    <OccurrenceCameraPlaceholder key={`camera-wall-placeholder-${cameraPageStart + slotIndex}`} index={cameraPageStart + slotIndex} dark={occurrenceDark} wall />
+                  ))}
+                </div>
+                {cameraPageCount > 1 && (
+                  <div className={`mx-auto mt-3 flex max-w-[1600px] flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 ${occurrenceDark ? "border-sky-400/25 bg-[#061a33]" : "border-sky-200 bg-white"}`}>
+                    <span className={`text-[12px] font-semibold ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
+                      Mostrando {cameraPageStart + 1}–{Math.min(cameraPageStart + cameraLayout, activeClientCameras.length)} de {activeClientCameras.length}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={cameraPage === 0}
+                        onClick={() => setCamPage(Math.max(0, cameraPage - 1))}
+                        aria-label="Página anterior de câmeras em tela cheia"
+                        className={`grid h-8 w-8 place-items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-35 ${occurrenceDark ? "border-sky-400/35 bg-[#071e38] text-sky-200 hover:bg-[#0b2b4a]" : "border-sky-200 bg-white text-[#0b2a5b] hover:bg-sky-50"}`}
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <span className={`text-[12px] font-extrabold ${occurrenceDark ? "text-slate-200" : "text-[#0b2a5b]"}`}>Página {cameraPage + 1} de {cameraPageCount}</span>
+                      <button
+                        type="button"
+                        disabled={cameraPage >= cameraPageCount - 1}
+                        onClick={() => setCamPage(Math.min(cameraPageCount - 1, cameraPage + 1))}
+                        aria-label="Próxima página de câmeras em tela cheia"
+                        className={`grid h-8 w-8 place-items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-35 ${occurrenceDark ? "border-sky-400/35 bg-[#071e38] text-sky-200 hover:bg-[#0b2b4a]" : "border-sky-200 bg-white text-[#0b2a5b] hover:bg-sky-50"}`}
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <OccurrenceEmptyState
+                dark={occurrenceDark}
+                icon={<Camera className="h-5 w-5" />}
+                title="Nenhuma câmera cadastrada"
+                description="Cadastre as câmeras no cadastro do cliente para elas aparecerem aqui."
+              />
+            )}
           </div>
         </div>
       )}

@@ -158,9 +158,21 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("container.scrollTo({ top: Math.max(container.scrollTop, nextTop), behavior: \"smooth\" })");
     expect(source).toContain("const nextLayout: CameraLayout = count > 8 ? 16 : count > 4 ? 8 : 4");
     expect(source).toContain("cameraLayoutTouchedRef.current = true");
-    expect(source).toContain("scrollCamerasAfterLayoutRef.current = true");
+    expect(source).toContain("scrollCamerasAfterLayoutRef.current = !cameraWallExpanded");
     expect(source).toContain("w-14 cursor-pointer appearance-none");
     expect(source).toContain('cameraLayout === 4 ? "lg:grid-cols-3 xl:grid-cols-4" : "lg:grid-cols-4"');
     expect(source).toContain("lg:grid-cols-4");
+  });
+
+  it("permite abrir o mural em tela cheia e voltar à ocorrência pelo mesmo botão ou Esc", () => {
+    expect(source).toContain("const [cameraWallExpanded, setCameraWallExpanded] = useState(false)");
+    expect(source).toContain('aria-label="Expandir câmeras em tela cheia"');
+    expect(source).toContain('aria-label="Voltar à ocorrência"');
+    expect(source).toContain('role="dialog"');
+    expect(source).toContain('aria-modal="true"');
+    expect(source).toContain("data-testid=\"camera-wall-expanded\"");
+    expect(source).toContain('event.key === "Escape"');
+    expect(source).toContain("cameraWallExpanded &&");
+    expect(source).toContain("handleCameraLayoutChange(Number(event.target.value) as CameraLayout)");
   });
 });
