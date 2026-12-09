@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import PoliceCentralLogo from "@/components/PoliceCentralLogo";
 import { trpc } from "@/lib/trpc";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -36,6 +37,7 @@ import { useSocket } from "@/hooks/useSocket";
 import OperatorScheduleDecisionDialog from "./OperatorScheduleDecisionDialog";
 import { getOperatorFacingIncidentNotes } from "@/lib/operatorFacingIncidentNotes";
 import { REPORT_SECTIONS, type ReportSection } from "@/lib/reportSections";
+import { redirectToLandingPage } from "@/lib/landingRedirect";
 import { useTheme } from "@/contexts/ThemeContext";
 import AvatarUploadField from "./AvatarUploadField";
 import { getAvatarInitials } from "@/lib/resizeAvatarImage";
@@ -359,6 +361,7 @@ function DashboardLayoutContent({
       await logout([]);
       setLogoutDialogOpen(false);
       if (mode === "switch") window.location.href = "/login?turno=1";
+      else redirectToLandingPage();
     } catch (error) {
       setLogoutError(error instanceof Error ? error.message : "Não foi possível concluir o logoff. Nenhuma ocorrência foi alterada.");
       setLogoutDialogOpen(true);
@@ -470,9 +473,7 @@ function DashboardLayoutContent({
               </button>
               {!isCollapsed ? (
                 <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                  <span className="truncate font-semibold tracking-tight">
-                    Police Central
-                  </span>
+                  <PoliceCentralLogo className="pc-sidebar-logo min-w-0" subtitle={false} />
                 </div>
               ) : null}
             </div>

@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Eye,
@@ -15,13 +16,13 @@ import {
   Mail,
   Moon,
   Radio,
-  Shield,
   ShieldCheck,
   Sun,
   Users,
 } from "lucide-react";
 import { startLogin } from "@/const";
 import { useTheme } from "@/contexts/ThemeContext";
+import PoliceCentralLogo from "@/components/PoliceCentralLogo";
 
 export default function Login() {
   const { theme, toggleTheme } = useTheme();
@@ -69,7 +70,7 @@ export default function Login() {
       <aside className="pc-login-brand" aria-label="Police Central — segurança e monitoramento">
         <div className="pc-login-brand-top">
           <div className="pc-login-mark" aria-hidden="true">
-            <Shield className="h-6 w-6 text-blue-200" />
+            <PoliceCentralLogo showWordmark={false} markClassName="h-7 w-7" />
           </div>
           <div>
             <div className="pc-login-name">POLICE CENTRAL</div>
@@ -117,13 +118,18 @@ export default function Login() {
         <div className="pc-login-card">
           <div className="pc-login-mobile-brand">
             <div className="pc-login-mark" aria-hidden="true">
-              <Shield className="h-5 w-5 text-blue-700" />
+              <PoliceCentralLogo showWordmark={false} markClassName="h-6 w-6" />
             </div>
             <div>
               <div className="pc-login-name">POLICE CENTRAL</div>
               <div className="pc-login-sub">SECURITY &amp; MONITORING</div>
             </div>
           </div>
+
+          <a className="pc-login-back" href="/">
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Voltar para o site
+          </a>
 
           <p className="pc-login-eyebrow">{isShiftChange ? "Troca de turno" : "Acesso restrito"}</p>
           <h2>{isShiftChange ? "Próximo operador" : "Entrar na central"}</h2>

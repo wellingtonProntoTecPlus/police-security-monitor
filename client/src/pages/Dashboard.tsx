@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import DashboardLayout from "@/components/DashboardLayout";
+import PoliceCentralLogo from "@/components/PoliceCentralLogo";
 import QuickScheduleExceptionDialog from "@/components/QuickScheduleExceptionDialog";
 import CompatecZoneConfigurationPanel from "@/components/CompatecZoneConfigurationPanel";
 import CompatecCommandReconciliationPanel from "@/components/CompatecCommandReconciliationPanel";
@@ -4063,7 +4064,7 @@ export default function Dashboard() {
       <div className="pc-workspace" data-theme={theme}>
         <header className="pc-topbar">
           <div className="pc-brand">
-            <ShieldCheck aria-hidden="true" />
+            <PoliceCentralLogo showWordmark={false} />
             <span>Police Central</span>
           </div>
           <div className="pc-top-actions">

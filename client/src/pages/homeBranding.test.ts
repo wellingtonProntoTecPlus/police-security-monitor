@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(new URL("./Home.tsx", import.meta.url), "utf8");
+const homeSource = readFileSync(new URL("./Home.tsx", import.meta.url), "utf8");
+const logoSource = readFileSync(new URL("../components/PoliceCentralLogo.tsx", import.meta.url), "utf8");
 
 describe("branding da página inicial", () => {
-  it("usa a marca pública cadastrada e mostra fallback quando a logo não estiver disponível", () => {
-    expect(source).toContain("trpc.publicBranding.get.useQuery");
-    expect(source).toContain("branding?.logoUrl");
-    expect(source).toContain("onError={() => setLogoFailed(true)}");
-    expect(source).not.toContain("/manus-storage/police-logo_4726d461.png");
+  it("usa a marca vetorial do Police Central na landing pública", () => {
+    expect(homeSource).toContain("PoliceCentralLogo");
+    expect(homeSource).toContain('href="/login"');
+    expect(homeSource).not.toContain("/manus-storage/police-logo_4726d461.png");
+    expect(logoSource).toContain("Police Central");
+    expect(logoSource).toContain("SECURITY &amp; MONITORING");
   });
 });

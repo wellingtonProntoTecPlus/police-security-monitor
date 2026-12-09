@@ -23,11 +23,16 @@ const mockState = vi.hoisted(() => ({
   dynamicQueryObjects: false,
   setLocation: vi.fn(),
   markRead: vi.fn().mockResolvedValue(undefined),
+  redirectToLandingPage: vi.fn(),
 }));
 vi.mock("@/_core/hooks/useAuth", () => ({
   useAuth: () => ({ user: mockState.user, loading: false, error: null, refresh: mockState.refresh, logout: mockState.logout }),
 }));
 vi.mock("@/hooks/useMobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/lib/landingRedirect", () => ({
+  LANDING_PAGE_URL: "https://policecentral.com.br/",
+  redirectToLandingPage: mockState.redirectToLandingPage,
+}));
 vi.mock("@/hooks/useSocket", () => ({
   useSocket: (_options?: unknown) => ({ connected: false, realtimeEvents: [], incidentUpdates: [], operatorNotices: mockState.operatorNotices, clearEvents: vi.fn() }),
 }));
@@ -122,6 +127,7 @@ describe("DashboardLayout — logout seguro por preview", () => {
     await waitFor(() => expect(mockState.logout).toHaveBeenCalledTimes(1));
     expect(mockState.previewRefetch).toHaveBeenCalledOnce();
     expect(mockState.logout).toHaveBeenCalledWith([]);
+    expect(mockState.redirectToLandingPage).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog", { name: /Sair do sistema/i })).toBeNull();
   });
   it("mostra blockers informativos sem destinatário/mensagem e nunca chama logout", async () => {

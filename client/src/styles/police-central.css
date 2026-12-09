@@ -191,6 +191,25 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
+.pc-login-mark .pc-brand-mark {
+  filter: none;
+}
+
+.pc-login-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 14px;
+  color: var(--pc-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pc-login-back:hover {
+  color: var(--pc-blue);
+}
+
 .pc-login-name {
   font-size: 18px;
   font-weight: 800;
@@ -518,6 +537,16 @@
 }
 
 @media (max-width: 480px) {
+  .pc-login-theme {
+    width: 38px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .pc-login-theme span {
+    display: none;
+  }
+
   .pc-login-card h2 {
     font-size: 26px;
   }
