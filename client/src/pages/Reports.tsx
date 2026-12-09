@@ -129,12 +129,11 @@ function isBadgeColumn(key: string) {
 }
 
 const ACCESS_COLUMN_MIN_WIDTH: Record<string, string> = {
+  date: "105px",
   userName: "150px",
   role: "105px",
-  firstLogin: "135px",
-  firstLogout: "135px",
-  lastLogin: "135px",
-  lastLogout: "135px",
+  login: "90px",
+  logout: "110px",
   sessions: "75px",
   connectedTime: "120px",
   status: "110px",
@@ -167,7 +166,7 @@ function ReportTableBlock({ report, isLoading, error, onRetry }: { report?: Repo
       </CardHeader>
       <CardContent>
         <div className="max-h-[520px] overflow-auto rounded-md border border-border/60">
-          <table className={`w-full text-sm ${report.kind === "access" ? "min-w-[1100px]" : ""}`}>
+          <table className={`w-full text-sm ${report.kind === "access" ? "min-w-[980px]" : ""}`}>
             <thead className="sticky top-0 z-10 bg-muted">
               <tr>{report.columns.map((column) => <th
                 key={column.key}
@@ -179,7 +178,7 @@ function ReportTableBlock({ report, isLoading, error, onRetry }: { report?: Repo
               {!report.rows.length ? <tr><td colSpan={report.columns.length} className="p-6 text-center text-muted-foreground">Nenhum registro encontrado para os filtros informados.</td></tr> : report.rows.map((row, rowIndex) => <tr key={rowIndex} className="border-b border-border/60 hover:bg-muted/40">
                 {report.columns.map((column) => {
                   const value = row[column.key] === null || row[column.key] === undefined || row[column.key] === "" ? "-" : String(row[column.key]);
-                  const keepOnOneLine = report.kind === "access" && ["firstLogin", "firstLogout", "lastLogin", "lastLogout", "sessions", "connectedTime", "status"].includes(column.key);
+                  const keepOnOneLine = report.kind === "access" && ["date", "login", "logout", "sessions", "connectedTime", "status"].includes(column.key);
                   return <td key={column.key} className={`max-w-[320px] p-2 align-top ${column.align === "right" ? "text-right" : ""} ${keepOnOneLine ? "whitespace-nowrap" : ""}`}>
                     {isBadgeColumn(column.key) ? <Badge variant="outline" className={statusClass(value)}>{value}</Badge> : <span className="line-clamp-3 break-words" title={value}>{value}</span>}
                   </td>;
@@ -394,7 +393,7 @@ function AccessReportTab() {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="flex items-center gap-2 text-xl font-bold"><CalendarDays className="h-5 w-5" /> Acessos de usuários</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Primeiro login, primeira saída, último login e última saída de cada usuário.</p>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Um registro por usuário e dia, com o primeiro login e o último logoff. Quando houver mais de um acesso no dia, a coluna Acessos mostra quantas sessões aconteceram.</p>
       </div>
     </div>
 

@@ -6,8 +6,7 @@ describe("relatório de acessos", () => {
     const keys = REPORT_COLUMNS.access.map((column) => column.key);
     expect(REPORT_KIND_LABEL.access).toBe("Acessos de usuários");
     expect(keys).toEqual([
-      "userName", "role", "firstLogin", "firstLogout", "lastLogin", "lastLogout",
-      "sessions", "connectedTime", "status",
+      "date", "userName", "role", "login", "logout", "sessions", "connectedTime", "status",
     ]);
     expect(REPORT_STATUS_FILTER.access).toEqual([]);
   });

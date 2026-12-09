@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, like, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, like, lte, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import * as db from "./db";
 import { alarmEvents, alarmSystems, alarmUsers, clients, incidents, operatorAttendanceRecords, partnerCompanies, users } from "../drizzle/schema";
@@ -449,13 +449,13 @@ const ACCESS_ROLE_LABEL: Record<string, string> = {
   partner: "Parceiro",
 };
 
-type AccessAggregate = {
+type DailyAccessAggregate = {
   userId: number;
   userName: string;
   role: string;
+  dateKey: string;
   firstLogin: Date;
-  firstLogout: Date | null;
-  lastLogin: Date;
+  latestLogin: Date;
   lastLogout: Date | null;
   sessions: number;
   totalSeconds: number;
@@ -463,7 +463,7 @@ type AccessAggregate = {
   open: boolean;
 };
 
-/** Entradas e saídas por usuário, agregadas a partir das sessões reais de acesso. */
+/** Um registro por usuário e dia: primeiro login e último logoff daquele dia. */
 export async function buildAccessTable(opts: AccessTableOptions = {}): Promise<ReportTable> {
   const database = await getDb();
   if (!database) return table("access", "Relatório de Acessos de Usuários", [], []);
@@ -471,11 +471,8 @@ export async function buildAccessTable(opts: AccessTableOptions = {}): Promise<R
   const periodStart = opts.dateFrom ? new Date(`${opts.dateFrom}T00:00:00-03:00`) : null;
   const periodEnd = opts.dateTo ? new Date(`${opts.dateTo}T23:59:59.999-03:00`) : null;
   const conditions = [];
+  if (periodStart) conditions.push(gte(operatorAttendanceRecords.loginAt, periodStart));
   if (periodEnd) conditions.push(lte(operatorAttendanceRecords.loginAt, periodEnd));
-  if (periodStart) conditions.push(or(
-    isNull(operatorAttendanceRecords.logoutAt),
-    gte(operatorAttendanceRecords.logoutAt, periodStart),
-  ));
   if (opts.userId) conditions.push(eq(operatorAttendanceRecords.userId, opts.userId));
 
   const limit = Math.min(Math.max(opts.limit ?? 5000, 1), 10_000);
@@ -492,46 +489,52 @@ export async function buildAccessTable(opts: AccessTableOptions = {}): Promise<R
     .orderBy(desc(operatorAttendanceRecords.loginAt))
     .limit(limit);
 
-  const byUser = new Map<number, AccessAggregate>();
+  const byDay = new Map<string, DailyAccessAggregate>();
+  const uniqueUsers = new Set<number>();
   const now = Date.now();
+  let openSessions = 0;
   for (const record of records as any[]) {
     const loginAt = new Date(record.loginAt);
     if (Number.isNaN(loginAt.getTime())) continue;
     const logoutAt = record.logoutAt ? new Date(record.logoutAt) : null;
     const userId = Number(record.userId);
-    let aggregate = byUser.get(userId);
+    const dateKey = loginAt.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const key = `${userId}:${dateKey}`;
+    uniqueUsers.add(userId);
+    let aggregate = byDay.get(key);
     if (!aggregate) {
       aggregate = {
         userId,
         userName: record.currentName || record.operatorName || `Usuário #${userId}`,
         role: record.role || "operator",
+        dateKey,
         firstLogin: loginAt,
-        firstLogout: null,
-        lastLogin: loginAt,
+        latestLogin: loginAt,
         lastLogout: null,
         sessions: 0,
         totalSeconds: 0,
         intervals: [],
-        open: false,
+        open: !logoutAt,
       };
-      byUser.set(userId, aggregate);
+      byDay.set(key, aggregate);
     }
     if (loginAt < aggregate.firstLogin) aggregate.firstLogin = loginAt;
-    if (loginAt > aggregate.lastLogin) aggregate.lastLogin = loginAt;
-    if (logoutAt && (!aggregate.firstLogout || logoutAt < aggregate.firstLogout)) aggregate.firstLogout = logoutAt;
+    if (loginAt > aggregate.latestLogin) {
+      aggregate.latestLogin = loginAt;
+      aggregate.open = !logoutAt;
+    }
     if (logoutAt && (!aggregate.lastLogout || logoutAt > aggregate.lastLogout)) aggregate.lastLogout = logoutAt;
-    if (!logoutAt) aggregate.open = true;
+    if (!logoutAt) openSessions += 1;
     aggregate.sessions += 1;
-    const actualStart = loginAt.getTime();
-    const actualEnd = logoutAt?.getTime() ?? now;
-    const start = Math.max(actualStart, periodStart?.getTime() ?? actualStart);
-    const end = Math.min(actualEnd, periodEnd?.getTime() ?? actualEnd);
+    const dayStart = new Date(`${dateKey}T00:00:00-03:00`).getTime();
+    const dayEnd = new Date(`${dateKey}T23:59:59.999-03:00`).getTime();
+    const start = Math.max(loginAt.getTime(), dayStart);
+    const end = Math.min(logoutAt?.getTime() ?? now, dayEnd);
     aggregate.intervals.push({ start, end: Math.max(start, end) });
   }
 
-  // Une sessões simultâneas: o tempo conectado é o período com pelo menos um acesso aberto,
-  // não a soma de sessões sobrepostas.
-  for (const aggregate of Array.from(byUser.values())) {
+  // Une sessões simultâneas do mesmo dia para não somar horários sobrepostos.
+  for (const aggregate of Array.from(byDay.values())) {
     const intervals = aggregate.intervals.sort((first, second) => first.start - second.start);
     let totalMilliseconds = 0;
     let currentStart = intervals[0]?.start ?? 0;
@@ -549,33 +552,26 @@ export async function buildAccessTable(opts: AccessTableOptions = {}): Promise<R
     aggregate.totalSeconds = Math.floor(totalMilliseconds / 1000);
   }
 
-  const aggregates = Array.from(byUser.values()).sort((first, second) => {
-    if (first.open !== second.open) return first.open ? -1 : 1;
+  const dailyAggregates = Array.from(byDay.values()).sort((first, second) => {
+    const byDate = first.dateKey.localeCompare(second.dateKey);
+    if (byDate !== 0) return byDate;
     return first.userName.localeCompare(second.userName, "pt-BR");
   });
 
-  const formatTimestamp = (value: Date) => {
-    if (opts.period !== "day") return formatReportDateTime(value);
+  const formatTime = (value: Date, referenceDateKey: string) => {
     const dayKey = value.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-    if (opts.dateFrom && dayKey !== opts.dateFrom) {
-      return value.toLocaleString("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-        day: "2-digit",
-        month: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    }
-    return value.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+    const time = value.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+    if (dayKey === referenceDateKey) return time;
+    const shortDate = value.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+    return `${shortDate}, ${time}`;
   };
 
-  const tableRows: ReportRow[] = aggregates.map((aggregate) => ({
+  const tableRows: ReportRow[] = dailyAggregates.map((aggregate) => ({
+    date: formatReportDate(new Date(`${aggregate.dateKey}T12:00:00-03:00`)),
     userName: aggregate.userName,
     role: ACCESS_ROLE_LABEL[aggregate.role] ?? aggregate.role,
-    firstLogin: formatTimestamp(aggregate.firstLogin),
-    firstLogout: aggregate.firstLogout ? formatTimestamp(aggregate.firstLogout) : "-",
-    lastLogin: formatTimestamp(aggregate.lastLogin),
-    lastLogout: aggregate.lastLogout ? formatTimestamp(aggregate.lastLogout) : "-",
+    login: formatTime(aggregate.firstLogin, aggregate.dateKey),
+    logout: aggregate.open ? "Em aberto" : aggregate.lastLogout ? formatTime(aggregate.lastLogout, aggregate.dateKey) : "-",
     sessions: aggregate.sessions,
     connectedTime: formatReportDuration(aggregate.totalSeconds),
     status: aggregate.open ? "Sessão aberta" : "Fora",
@@ -590,17 +586,17 @@ export async function buildAccessTable(opts: AccessTableOptions = {}): Promise<R
   const periodLabel = opts.dateFrom && opts.dateTo
     ? `${formatReportDate(new Date(`${opts.dateFrom}T12:00:00-03:00`))} a ${formatReportDate(new Date(`${opts.dateTo}T12:00:00-03:00`))}`
     : "Todo o período";
-  const openSessions = aggregates.filter((aggregate) => aggregate.open).length;
-  const totalSeconds = aggregates.reduce((total, aggregate) => total + aggregate.totalSeconds, 0);
+  const totalSeconds = dailyAggregates.reduce((total, aggregate) => total + aggregate.totalSeconds, 0);
 
   return table("access", "Relatório de Acessos de Usuários", [
     `Período: ${periodLabel}`,
     selectedUserName ? `Usuário: ${selectedUserName}` : "Todos os usuários",
-    "Sessões iniciadas ou encerradas no período",
-    opts.period === "day" ? "Horários de São Paulo" : null,
-    records.length >= limit ? `Últimas ${limit} sessões` : null,
+    "Um registro por usuário e dia, do mais antigo para o mais recente",
+    "Login e Logoff mostram o primeiro e o último acesso do dia; Acessos informa quantas sessões houve",
+    "Horários de São Paulo; tempo conectado limitado ao dia",
+    records.length >= limit ? `Limitado às ${limit} sessões mais recentes` : null,
   ], tableRows, [
-    { label: "Usuários", value: String(tableRows.length) },
+    { label: "Usuários", value: String(uniqueUsers.size) },
     { label: "Acessos", value: String(records.length) },
     { label: "Sessões abertas", value: String(openSessions) },
     { label: "Tempo total conectado", value: formatReportDuration(totalSeconds) },
