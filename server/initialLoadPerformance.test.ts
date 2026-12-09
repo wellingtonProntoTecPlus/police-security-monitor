@@ -51,7 +51,7 @@ describe("experiência e desempenho de carregamento inicial", () => {
     const skeleton = readProjectFile("../client/src/components/DashboardLayoutSkeleton.tsx");
     const boundary = readProjectFile("../client/src/components/ErrorBoundary.tsx");
     expect(layout).toContain("Alguns dados não foram atualizados");
-    expect(layout).toContain("<SidebarFooter className=\"p-3\">");
+    expect(layout).toContain("<SidebarFooter className=\"p-3 group-data-[collapsible=icon]:p-1\">");
     expect(layout).not.toContain("fixed bottom-4 right-4 z-[100]");
     expect(layout).toContain("aria-live=\"polite\"");
     expect(layout).toContain("Clique para tentar novamente");

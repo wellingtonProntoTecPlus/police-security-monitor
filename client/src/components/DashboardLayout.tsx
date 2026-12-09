@@ -576,7 +576,7 @@ function DashboardLayoutContent({
             </SidebarMenu>
           </SidebarContent>
 
-          <SidebarFooter className="p-3">
+          <SidebarFooter className="p-3 group-data-[collapsible=icon]:p-1">
             {scheduleConfirmed && inboxMessages.length > 0 && (
               <section aria-label="Notificações de mensagens pendentes" className="mb-2 rounded-lg border border-amber-500/50 bg-amber-500/10 text-card-foreground">
                 <button type="button" aria-label={`Ver notificações de mensagens (${inboxMessages.length})`} title="Sino de mensagens: recados individuais, de grupo e de atendimento" className="flex min-h-10 w-full items-center justify-center gap-2 px-2 py-2 text-sm font-semibold text-amber-300 group-data-[collapsible=icon]:px-0" onClick={() => {
@@ -631,17 +631,17 @@ function DashboardLayoutContent({
             </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex items-center gap-3 rounded-lg px-1 py-1 hover:bg-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <Avatar className="h-11 w-11 border-2 border-primary/60 shadow-md shrink-0">
+                <button className="flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Avatar className="pc-sidebar-avatar rounded-[10px] border-2 border-primary shadow-md shrink-0">
                     {user?.avatarUrl ? (
                       <AvatarImage src={user.avatarUrl} alt={`Foto de ${user.name || "atendente"}`} className="object-cover" />
                     ) : null}
-                    <AvatarFallback className="bg-primary text-primary-foreground text-sm font-bold">
+                    <AvatarFallback className="rounded-[10px] bg-primary text-primary-foreground text-sm font-bold">
                       {getAvatarInitials(user?.name)}
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0 group-data-[collapsible=icon]:hidden">
-                    <p className="text-sm font-medium truncate leading-none">
+                    <p className="text-[13px] font-medium truncate leading-none">
                       {user?.name || "-"}
                     </p>
                     <p className="text-xs text-muted-foreground truncate mt-1.5">
