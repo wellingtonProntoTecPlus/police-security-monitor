@@ -321,7 +321,7 @@ export default function Home() {
             <div className="pc-landing-footer-brand">
               <PoliceCentralLogo />
               <p>Software de monitoramento de alarmes, ocorrências e operação de centrais.</p>
-              <span><Clock3 aria-hidden="true" /> Security &amp; Monitoring</span>
+              <span><Clock3 aria-hidden="true" /> Monitoramento contínuo</span>
             </div>
             <div>
               <h4>Produto</h4>
