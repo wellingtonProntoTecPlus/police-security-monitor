@@ -5285,3 +5285,286 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
   --pc-modal-muted: #b6c4d6;
   --pc-modal-border: #334155;
 }
+
+/* ========================================================================== */
+/* Barra superior — marca isolada e menu operacional agrupado à direita        */
+/* ========================================================================== */
+
+.pc-topbar {
+  min-height: 62px;
+  gap: 12px;
+  padding: 0 18px;
+}
+
+.pc-brand span {
+  font-size: 16px;
+}
+
+.pc-top-actions {
+  gap: 4px;
+  margin-left: auto;
+}
+
+.pc-topbar .pc-icon-btn {
+  width: 38px;
+  height: 38px;
+}
+
+.pc-topbar .pc-status-trigger {
+  height: 38px;
+  gap: 6px;
+  padding: 0 9px;
+  font-size: 12.5px;
+}
+
+.pc-topbar .pc-status-trigger strong {
+  font-size: 13.5px;
+}
+
+.pc-topbar .pc-manual-trigger {
+  height: 38px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.pc-topbar .pc-top-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+}
+
+.pc-topbar .pc-top-user strong {
+  font-size: 13.5px;
+}
+
+.pc-topbar .pc-top-user span {
+  font-size: 11px;
+}
+
+.pc-status-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.pc-status-icon.armed {
+  color: var(--pc-green);
+}
+
+.pc-status-icon.disarmed {
+  color: var(--pc-red);
+}
+
+.pc-status-icon.online {
+  color: var(--pc-blue);
+}
+
+.pc-status-icon.offline {
+  color: var(--pc-red);
+}
+
+.pc-status-icon.blocked {
+  color: var(--pc-amber);
+}
+
+.pc-theme-toggle {
+  color: var(--pc-orange);
+  border-color: var(--pc-orange-border);
+  background: var(--pc-orange-soft);
+}
+
+.pc-theme-toggle:hover {
+  color: var(--pc-orange-strong);
+  border-color: var(--pc-orange);
+  background: var(--pc-orange-soft-2);
+}
+
+.pc-audio-toggle:not(.warn) {
+  color: var(--pc-blue);
+  border-color: var(--pc-blue-border);
+  background: var(--pc-blue-soft);
+}
+
+.pc-audio-toggle:not(.warn):hover {
+  color: var(--pc-blue-strong);
+  border-color: var(--pc-blue);
+  background: var(--pc-blue-soft-2);
+}
+
+.pc-nonarmed-alert-btn {
+  position: relative;
+  display: inline-flex;
+  height: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--pc-red-border);
+  border-radius: 9px;
+  background: var(--pc-red-soft);
+  padding: 0 10px;
+  color: var(--pc-red-strong-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: pc-nonarmed-pulse 1.8s ease-in-out infinite;
+}
+
+.pc-nonarmed-alert-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: var(--pc-red);
+}
+
+.pc-nonarmed-alert-btn:hover {
+  border-color: var(--pc-red);
+  background: var(--pc-red-soft-2);
+  color: var(--pc-red-strong);
+}
+
+.pc-nonarmed-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  border: 2px solid var(--pc-surface);
+  border-radius: 999px;
+  background: var(--pc-red);
+  padding: 0 4px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #fff;
+}
+
+@keyframes pc-nonarmed-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc-red) 12%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--pc-red) 24%, transparent), 0 0 16px color-mix(in srgb, var(--pc-red) 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-nonarmed-alert-btn {
+    animation: none;
+  }
+}
+
+@media (max-width: 1400px) {
+  .pc-topbar {
+    min-height: 58px;
+    gap: 8px;
+    padding: 0 14px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .pc-brand span {
+    font-size: 15px;
+  }
+
+  .pc-top-actions {
+    gap: 3px;
+  }
+
+  .pc-topbar .pc-icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .pc-topbar .pc-status-trigger {
+    height: 36px;
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+
+  .pc-topbar .pc-status-trigger strong {
+    font-size: 12.5px;
+  }
+
+  .pc-topbar .pc-manual-trigger {
+    height: 36px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .pc-topbar .pc-top-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 11.5px;
+  }
+
+  .pc-topbar .pc-top-user strong {
+    font-size: 13px;
+  }
+
+  .pc-topbar .pc-top-user span {
+    font-size: 10.5px;
+  }
+
+  .pc-nonarmed-alert-btn {
+    height: 38px;
+    gap: 6px;
+    padding: 0 8px;
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .pc-topbar {
+    overflow: hidden;
+  }
+
+  .pc-top-actions {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pc-top-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pc-topbar .pc-status-trigger {
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .pc-topbar .pc-status-trigger strong {
+    font-size: 12px;
+  }
+
+  .pc-topbar .pc-manual-trigger {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .pc-nonarmed-alert-btn {
+    gap: 5px;
+    padding: 0 8px;
+    font-size: 10.5px;
+  }
+}
+
+/* Em notebooks estreitos, o botão manual fica só com o ícone para preservar a marca. */
+@media (max-width: 1240px) {
+  .pc-manual-trigger span {
+    display: none;
+  }
+
+  .pc-manual-trigger {
+    width: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+}

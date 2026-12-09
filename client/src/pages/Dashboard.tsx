@@ -20,7 +20,7 @@ import {
   MessageCircle, MessageSquare, ListChecks, ExternalLink, Moon, Sun, Info,
   Car, CalendarDays, ClipboardList, Cpu, Flag, Home, Layers, LayoutGrid,
   LockKeyhole, Navigation, Pencil, Play, Scissors, Settings,
-  Siren, UserRound,
+  Siren, UserRound, Power,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -4035,55 +4035,30 @@ export default function Dashboard() {
             <span>Police Central</span>
           </div>
           <div className="pc-top-actions">
-            <button
-              type="button"
-              className={`pc-icon-btn ${audioEnabled ? "" : "warn"}`}
-              onClick={() => audioEnabled ? requestAudioDeactivation() : enableAlertAudio()}
-              title={audioEnabled ? "Áudio ativo. Para desativar, informe a senha do usuário logado." : "Ative o áudio para receber alertas sonoros."}
-              aria-label={audioEnabled ? "Áudio ativo" : "Ativar áudio"}
-            >
-              {audioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-            </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setArmDisarmModal("armed"); }} title="Ver clientes armados" aria-label={`Armados (${armDisarmData?.armed?.length || 0})`}>
-              <span className="pc-status-dot armed" aria-hidden="true" />
+              <Power className="pc-status-icon armed" aria-hidden="true" />
               <span>Armados</span>
               <strong>{armDisarmData?.armed?.length || 0}</strong>
-              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setArmDisarmModal("disarmed"); }} title="Ver clientes desarmados" aria-label={`Desarmados (${armDisarmData?.disarmed?.length || 0})`}>
-              <span className="pc-status-dot disarmed" aria-hidden="true" />
+              <Power className="pc-status-icon disarmed" aria-hidden="true" />
               <span>Desarmados</span>
               <strong>{armDisarmData?.disarmed?.length || 0}</strong>
-              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setConnectionStatusModal("online"); }} title="Centrais online" aria-label={`Online (${onlineSystems.length})`}>
-              <span className="pc-status-dot online" aria-hidden="true" />
+              <Wifi className="pc-status-icon online" aria-hidden="true" />
               <span>Online</span>
               <strong>{onlineSystems.length}</strong>
-              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setConnectionStatusModal("offline"); }} title="Centrais offline" aria-label={`Offline (${offlineSystems.length})`}>
-              <span className="pc-status-dot offline" aria-hidden="true" />
+              <WifiOff className="pc-status-icon offline" aria-hidden="true" />
               <span>Offline</span>
               <strong>{offlineSystems.length}</strong>
-              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
             </button>
             <button type="button" className="pc-status-trigger" onClick={() => { setOperationalStatusSearch(""); setBlockedClientsModal(true); }} title="Clientes bloqueados ou suspensos" aria-label={`Bloqueados/Suspensos (${blockedClients.length})`}>
-              <span className="pc-status-dot blocked" aria-hidden="true" />
-              <span className="pc-status-label-full">Bloqueados/Suspensos</span>
-              <span className="pc-status-label-short">Bloqueados</span>
+              <LockKeyhole className="pc-status-icon blocked" aria-hidden="true" />
+              <span>Bloqueados</span>
               <strong>{blockedClients.length}</strong>
-              <span className="pc-status-search" aria-hidden="true"><Search className="h-3 w-3" /></span>
-            </button>
-            {scheduleAlerts.length > 0 && (
-              <button type="button" className="pc-icon-btn pc-schedule-alert-btn" onClick={() => setScheduleAlertsModal(true)} title={`Alertas da agenda (${scheduleAlerts.length})`} aria-label={`Alertas da agenda (${scheduleAlerts.length})`}>
-                <CalendarClock className="h-4 w-4" />
-                <span className="pc-icon-badge">{scheduleAlerts.length}</span>
-              </button>
-            )}
-            <button type="button" className="pc-manual-trigger" onClick={openManualOccurrence} title="Nova ocorrência manual" aria-label="Nova ocorrência manual">
-              <Plus className="h-3.5 w-3.5" />
-              <span>Ocorrência manual</span>
             </button>
             <button
               type="button"
@@ -4093,6 +4068,32 @@ export default function Dashboard() {
               aria-label={theme === "light" ? "Ativar tema escuro" : "Ativar tema claro"}
             >
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              className={`pc-icon-btn pc-audio-toggle ${audioEnabled ? "" : "warn"}`}
+              onClick={() => audioEnabled ? requestAudioDeactivation() : enableAlertAudio()}
+              title={audioEnabled ? "Áudio ativo. Para desativar, informe a senha do usuário logado." : "Ative o áudio para receber alertas sonoros."}
+              aria-label={audioEnabled ? "Áudio ativo" : "Ativar áudio"}
+            >
+              {audioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
+            {scheduleAlerts.length > 0 && (
+              <button
+                type="button"
+                className="pc-nonarmed-alert-btn"
+                onClick={() => setScheduleAlertsModal(true)}
+                title={`Não armados que deveriam estar armados pela agenda (${scheduleAlerts.length})`}
+                aria-label={`Não armados que deveriam estar armados pela agenda (${scheduleAlerts.length})`}
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                <span>NÃO ARMADOS</span>
+                <span className="pc-nonarmed-badge">{scheduleAlerts.length}</span>
+              </button>
+            )}
+            <button type="button" className="pc-manual-trigger" onClick={openManualOccurrence} title="Nova ocorrência manual" aria-label="Nova ocorrência manual">
+              <Plus className="h-3.5 w-3.5" />
+              <span>Ocorrência manual</span>
             </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -4104,11 +4105,6 @@ export default function Dashboard() {
                       getAvatarInitials(user?.name)
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <strong className="truncate">{user?.name || "Operador"}</strong>
-                    <span>{user?.role === "admin" ? "Administrador" : user?.role === "supervisor" ? "Supervisor" : "Operador"}</span>
-                  </div>
-                  <ChevronDown className="h-3.5 w-3.5 pc-muted-icon" aria-hidden="true" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-72">
