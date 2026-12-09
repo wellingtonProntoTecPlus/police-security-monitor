@@ -991,6 +991,54 @@
   min-height: 0;
 }
 
+.pc-last-event {
+  display: grid;
+  gap: 4px;
+  margin: 12px 12px 0;
+  border: 1px solid color-mix(in srgb, var(--pc-green) 55%, var(--pc-border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--pc-green) 7%, var(--pc-surface));
+  padding: 9px 10px 8px;
+  text-align: center;
+}
+
+.pc-last-event-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--pc-muted);
+}
+
+.pc-last-event-head strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--pc-text);
+}
+
+.pc-last-event-head time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--pc-text-2);
+}
+
+.pc-last-event-state {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.pc-last-event.is-armed .pc-last-event-state {
+  color: var(--pc-green);
+}
+
+.pc-last-event.is-disarmed .pc-last-event-state {
+  color: var(--pc-red);
+}
+
 .pc-queue-head {
   display: flex;
   align-items: flex-start;
@@ -4351,20 +4399,24 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
     display: none;
   }
 
-  .pc-admin-trigger span {
-    display: none;
-  }
-
-  .pc-admin-trigger {
-    padding: 0 10px;
-  }
-
   .pc-statusbar-action-full {
     display: none;
   }
 
   .pc-statusbar-action-short {
     display: inline;
+  }
+}
+
+/* Notebook de 14" e tablet ainda comportam o rótulo completo. Abaixo de
+   1000 px o botão vira ícone para não empurrar o avatar para fora da tela. */
+@media (max-width: 1000px) {
+  .pc-admin-trigger span {
+    display: none;
+  }
+
+  .pc-admin-trigger {
+    padding: 0 10px;
   }
 }
 

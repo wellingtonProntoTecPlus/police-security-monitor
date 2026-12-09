@@ -358,6 +358,14 @@ function formatOccurrenceDateTime(value?: string | Date | null) {
   };
 }
 
+function formatLastEventStamp(value?: string | Date | null) {
+  const formatted = formatOccurrenceDateTime(value);
+  if (formatted.time === "—") return "—";
+  const date = value instanceof Date ? value : new Date(value!);
+  const today = new Date();
+  return date.toDateString() === today.toDateString() ? formatted.time : `${formatted.date} ${formatted.time}`;
+}
+
 function OccurrenceActionButton({ dark, tone, icon, title, subtitle, ariaLabel, onClick, disabled }: { dark: boolean; tone: "amber" | "blue" | "green" | "red"; icon: ReactNode; title: string; subtitle: string; ariaLabel?: string; onClick?: () => void; disabled?: boolean }) {
   const tones = {
     amber: dark ? "border-amber-400/80 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15" : "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100",
@@ -1082,6 +1090,15 @@ export default function Dashboard() {
     if ((armDisarmData?.disarmed || []).some(matchesSystem)) return "disarmed";
     return undefined;
   }, [selectedEvent?.alarmSystemId, selectedSystem?.id, armDisarmData]);
+  const latestArmDisarmEvent = useMemo(() => {
+    const entries = [...(armDisarmData?.armed || []), ...(armDisarmData?.disarmed || [])];
+    return entries.reduce((latest: { entry: any; timestamp: number } | null, entry: any) => {
+      if (!entry?.lastEvent) return latest;
+      const timestamp = new Date(entry.lastEvent).getTime();
+      if (Number.isNaN(timestamp)) return latest;
+      return !latest || timestamp > latest.timestamp ? { entry, timestamp } : latest;
+    }, null);
+  }, [armDisarmData]);
   useEffect(() => {
     if (selectedArmDisarmState === "armed") {
       previousArmDisarmStateRef.current = "armed";
@@ -4158,6 +4175,16 @@ export default function Dashboard() {
         <div className="pc-workspace-body">
           {queueOpen && <div className="pc-queue-overlay" onClick={() => setQueueOpen(false)} aria-hidden="true" />}
           <aside className={`pc-queue ${queueOpen ? "open" : ""}`} aria-label="Fila de ocorrências">
+            {latestArmDisarmEvent && (
+              <div className={`pc-last-event ${latestArmDisarmEvent.entry.state === "armed" ? "is-armed" : "is-disarmed"}`} title={`Último evento da conta ${latestArmDisarmEvent.entry.account}`}>
+                <div className="pc-last-event-head">
+                  <span>Último evento:</span>
+                  <strong>Conta {latestArmDisarmEvent.entry.account}</strong>
+                  <time dateTime={new Date(latestArmDisarmEvent.entry.lastEvent).toISOString()}>{formatLastEventStamp(latestArmDisarmEvent.entry.lastEvent)}</time>
+                </div>
+                <strong className="pc-last-event-state">{latestArmDisarmEvent.entry.state === "armed" ? "ARMADO" : "DESARMADO"}</strong>
+              </div>
+            )}
             <div className="pc-queue-head">
               <div>
                 <h2>Fila de ocorrências</h2>
