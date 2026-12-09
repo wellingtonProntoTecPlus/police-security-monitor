@@ -4235,8 +4235,8 @@ export default function Dashboard() {
             </div>
             <div className="pc-queue-summary">
               <span className="pc-queue-summary-item pc-queue-summary-waiting"><strong>{filteredGrouped.waiting.length}</strong><small>Aguardando</small></span>
-              <span className="pc-queue-summary-item pc-queue-summary-attending"><strong>{filteredGrouped.attending.length}</strong><small>Em atendimento</small></span>
-              <span className="pc-queue-summary-item pc-queue-summary-observing"><strong>{filteredGrouped.observing.length}</strong><small>Em observação</small></span>
+              <span className="pc-queue-summary-item pc-queue-summary-attending"><strong>{filteredGrouped.attending.length}</strong><small>Atendimento</small></span>
+              <span className="pc-queue-summary-item pc-queue-summary-observing"><strong>{filteredGrouped.observing.length}</strong><small>Observação</small></span>
             </div>
           </aside>
 

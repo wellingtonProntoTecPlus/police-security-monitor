@@ -14,6 +14,8 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("Tático");
     expect(source).toContain("Manutenção");
     expect(source).toContain("filteredGrouped[tab.key].length");
+    expect(source).not.toContain("<small>Em atendimento</small>");
+    expect(source).not.toContain("<small>Em observação</small>");
   });
 
   it("agrupa eventos da mesma conta na fila Aguardando", () => {
