@@ -28,7 +28,7 @@ import { evaluateAlarmSchedule } from "./alarmSchedulePolicy";
 import { buildClientPartnerReport } from "./clientPartnerReport";
 import { loadClientPartnerReportRaw } from "./clientPartnerReportDb";
 import { buildClientPartnerReportPdf, clientPartnerReportFileName, clientPartnerReportTitle } from "./clientPartnerReportPdf";
-import { buildArmDisarmTable, buildClientsTable, buildConnectionsTable, buildEventsTable, buildOccurrencesTable, buildPartnersTable, buildReportTable, buildSystemsTable, buildUsersTable, type ReportRequest } from "./reportsCenter";
+import { buildAccessTable, buildArmDisarmTable, buildClientsTable, buildConnectionsTable, buildEventsTable, buildOccurrencesTable, buildPartnersTable, buildReportTable, buildSystemsTable, buildUsersTable, type ReportRequest } from "./reportsCenter";
 import { buildReportTablePdf, reportTableFileName } from "./reportTablePdf";
 import { buildReportCsv } from "@shared/reportCsv";
 import { friendlySmtpError, isValidReportEmail, reportEmailBody, reportEmailMissingConfigMessage, sendReportEmailWithConfig } from "./reportEmail";
@@ -225,7 +225,7 @@ async function buildClientReportForRequest(ctx: any, input: z.infer<typeof clien
 // ============================================================
 // ÁREA DE RELATÓRIOS — FILTROS COMUNS, PDF E E-MAIL
 // ============================================================
-const reportKindSchema = z.enum(["partners", "clients", "events", "occurrences", "armed", "disarmed", "online", "offline", "users", "systems"]);
+const reportKindSchema = z.enum(["partners", "clients", "events", "occurrences", "armed", "disarmed", "online", "offline", "users", "access", "systems"]);
 
 const reportFiltersInput = z.object({
   partnerCompanyId: z.number().optional(),
@@ -236,6 +236,8 @@ const reportFiltersInput = z.object({
   eventGroup: z.enum(["all", "alarm", "arm", "disarm", "test", "system", "failure", "suspended", "blocked"]).optional(),
   statusGroup: z.enum(["all", "finalized", "pending", "observing"]).optional(),
   clientId: z.number().optional(),
+  userId: z.number().int().positive().optional(),
+  period: z.enum(["day", "week", "month", "custom"]).optional(),
   dateFrom: z.string().optional(),
   dateTo: z.string().optional(),
   operatorName: z.string().optional(),
@@ -257,6 +259,9 @@ async function buildReportArtifact(
   filters: z.infer<typeof reportFiltersInput>,
   format: "pdf" | "csv",
 ) {
+  if (kind === "access" && ctx.user.role !== "admin" && ctx.user.role !== "supervisor") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "O relatório de acessos é exclusivo para Administrador ou Supervisor." });
+  }
   const scoped = scopeReportFilters(ctx, filters);
   if (kind === "clients" && format === "pdf") {
     const report = await buildClientReportForRequest(ctx, {
@@ -728,6 +733,14 @@ export const appRouter = router({
       buildConnectionsTable(input.status, scopeReportFilters(ctx, input.filters))),
     users: partnerDataProcedure.input(reportFiltersInput).query(({ input, ctx }) =>
       buildUsersTable(scopeReportFilters(ctx, input))),
+    accessUsers: supervisorProcedure.query(async () => {
+      const people = await db.listSystemUsers();
+      return people
+        .filter((person: any) => ["admin", "supervisor", "operator"].includes(person.role))
+        .map((person: any) => ({ id: Number(person.id), name: person.name || `Usuário #${person.id}`, role: person.role }));
+    }),
+    access: supervisorProcedure.input(reportFiltersInput).query(({ input }) =>
+      buildAccessTable(input)),
     systems: partnerDataProcedure.input(reportFiltersInput).query(({ input, ctx }) =>
       buildSystemsTable(scopeReportFilters(ctx, input))),
   }),

@@ -71,6 +71,7 @@ const REPORT_SECTION_ICONS: Record<ReportSection, typeof FileText> = {
   online: Wifi,
   offline: WifiOff,
   users: Users,
+  access: KeyRound,
   systems: Radio,
   schedule: BellRing,
   audit: History,
@@ -515,7 +516,7 @@ function DashboardLayoutContent({
                         <ChevronDown className={`ml-auto h-3.5 w-3.5 shrink-0 transition-transform ${reportsOpen ? "rotate-180" : ""} ${isCollapsed ? "hidden" : ""}`} aria-hidden="true" />
                       </SidebarMenuButton>
                       {reportsOpen ? <SidebarMenuSub>
-                        {REPORT_SECTIONS.filter((section) => section.group === "reports").map((section) => {
+                        {REPORT_SECTIONS.filter((section) => section.group === "reports" && (!section.roles || section.roles.some((role) => role === user?.role))).map((section) => {
                           const SectionIcon = REPORT_SECTION_ICONS[section.value];
                           const sectionActive = isActive && currentReportSection === section.value;
                           return (

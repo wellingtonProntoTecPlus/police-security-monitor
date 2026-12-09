@@ -12,6 +12,7 @@ export type ReportKind =
   | "online"
   | "offline"
   | "users"
+  | "access"
   | "systems";
 
 export type ReportColumn = {
@@ -25,6 +26,8 @@ export type ReportColumn = {
 export type ReportRow = Record<string, string | number | null>;
 
 export type ReportSummaryItem = { label: string; value: string };
+
+export type AccessReportPeriod = "day" | "week" | "month" | "custom";
 
 export type ReportTable = {
   kind: ReportKind;
@@ -46,6 +49,7 @@ export const REPORT_KIND_LABEL: Record<ReportKind, string> = {
   online: "On-line",
   offline: "Off-line",
   users: "Usuários",
+  access: "Acessos de usuários",
   systems: "Sistemas",
 };
 
@@ -146,6 +150,17 @@ export const REPORT_COLUMNS: Record<ReportKind, ReportColumn[]> = {
     { key: "monitoringStatus", label: "Situação", width: 10 },
     { key: "active", label: "Ativo", width: 7 },
   ],
+  access: [
+    { key: "userName", label: "Usuário", width: 24 },
+    { key: "role", label: "Perfil", width: 11 },
+    { key: "firstLogin", label: "Primeiro login", width: 14 },
+    { key: "firstLogout", label: "Primeira saída", width: 14 },
+    { key: "lastLogin", label: "Último login", width: 14 },
+    { key: "lastLogout", label: "Última saída", width: 14 },
+    { key: "sessions", label: "Acessos", width: 7, align: "right" },
+    { key: "connectedTime", label: "Tempo conectado", width: 12, align: "right" },
+    { key: "status", label: "Situação", width: 10 },
+  ],
   systems: [
     { key: "partnerName", label: "Parceira", width: 20 },
     { key: "clientName", label: "Cliente", width: 22 },
@@ -198,6 +213,7 @@ export const REPORT_STATUS_FILTER: Record<ReportKind, string[]> = {
   online: [],
   offline: [],
   users: [],
+  access: [],
   systems: [],
 };
 
@@ -213,6 +229,18 @@ export function formatReportDate(value?: string | Date | null) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+}
+
+/** Duração legível para o relatório de acessos (ex.: "2h 15min"). */
+export function formatReportDuration(totalSeconds: number) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3_600);
+  const minutes = Math.floor((seconds % 3_600) / 60);
+  if (days > 0) return `${days}d ${hours}h ${minutes}min`;
+  if (hours > 0) return `${hours}h ${minutes}min`;
+  if (minutes > 0) return `${minutes}min`;
+  return "menos de 1 min";
 }
 
 export function reportFileName(report: Pick<ReportTable, "title" | "generatedAt">, extension: "pdf" | "csv") {

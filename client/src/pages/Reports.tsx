@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import DashboardLayout from "@/components/DashboardLayout";
 import IncidentAuditReport from "@/components/IncidentAuditReport";
@@ -14,12 +15,13 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Download, FileDown, FileText, Loader2, Mail, RefreshCw, Search } from "lucide-react";
+import { CalendarDays, Download, FileDown, FileText, Loader2, Mail, RefreshCw, Search } from "lucide-react";
 import { buildReportCsv } from "@shared/reportCsv";
 import { reportFileName, type ReportKind, type ReportTable } from "@shared/reportCenter";
 import { ALARM_BRANDS } from "@shared/systemHomologation";
 import { formatReportDate } from "./reportExport";
-import { REPORT_SECTIONS, isReportSection, type ReportSection } from "@/lib/reportSections";
+import { accessPeriodRange, saoPauloDateKey, type AccessReportPeriod } from "@/lib/reportAccessPeriods";
+import { isReportSection, type ReportSection } from "@/lib/reportSections";
 
 type FilterState = {
   partnerCompanyId: string;
@@ -118,13 +120,25 @@ function toServerFilters(kind: ReportKind, filters: FilterState) {
 function statusClass(value: string) {
   if (/incompleto|off-line|offline|inativa|não|bloqueado|suspenso|cancelad/i.test(value)) return "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300";
   if (/pendente|aguardando|observa/i.test(value)) return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
-  if (/completo|on-line|online|ativa|sim|finalizada|fechad/i.test(value)) return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+  if (/completo|on-line|online|ativa|sim|finalizada|fechad|sessão aberta/i.test(value)) return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
   return "border-border text-muted-foreground";
 }
 
 function isBadgeColumn(key: string) {
   return ["registration", "connectionStatus", "status", "homologation", "active", "remoteCommand", "monitoringStatus"].includes(key);
 }
+
+const ACCESS_COLUMN_MIN_WIDTH: Record<string, string> = {
+  userName: "150px",
+  role: "105px",
+  firstLogin: "135px",
+  firstLogout: "135px",
+  lastLogin: "135px",
+  lastLogout: "135px",
+  sessions: "75px",
+  connectedTime: "120px",
+  status: "110px",
+};
 
 function ReportTableBlock({ report, isLoading, error, onRetry }: { report?: ReportTable; isLoading: boolean; error: unknown; onRetry: () => void }) {
   if (error) return <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 py-6 text-sm text-destructive">
@@ -153,15 +167,20 @@ function ReportTableBlock({ report, isLoading, error, onRetry }: { report?: Repo
       </CardHeader>
       <CardContent>
         <div className="max-h-[520px] overflow-auto rounded-md border border-border/60">
-          <table className="w-full text-sm">
+          <table className={`w-full text-sm ${report.kind === "access" ? "min-w-[1100px]" : ""}`}>
             <thead className="sticky top-0 z-10 bg-muted">
-              <tr>{report.columns.map((column) => <th key={column.key} className={`whitespace-nowrap p-2 text-left ${column.align === "right" ? "text-right" : ""}`}>{column.label}</th>)}</tr>
+              <tr>{report.columns.map((column) => <th
+                key={column.key}
+                className={`whitespace-nowrap p-2 text-left ${column.align === "right" ? "text-right" : ""}`}
+                style={report.kind === "access" ? { minWidth: ACCESS_COLUMN_MIN_WIDTH[column.key] } : undefined}
+              >{column.label}</th>)}</tr>
             </thead>
             <tbody>
               {!report.rows.length ? <tr><td colSpan={report.columns.length} className="p-6 text-center text-muted-foreground">Nenhum registro encontrado para os filtros informados.</td></tr> : report.rows.map((row, rowIndex) => <tr key={rowIndex} className="border-b border-border/60 hover:bg-muted/40">
                 {report.columns.map((column) => {
                   const value = row[column.key] === null || row[column.key] === undefined || row[column.key] === "" ? "-" : String(row[column.key]);
-                  return <td key={column.key} className={`max-w-[320px] p-2 align-top ${column.align === "right" ? "text-right" : ""}`}>
+                  const keepOnOneLine = report.kind === "access" && ["firstLogin", "firstLogout", "lastLogin", "lastLogout", "sessions", "connectedTime", "status"].includes(column.key);
+                  return <td key={column.key} className={`max-w-[320px] p-2 align-top ${column.align === "right" ? "text-right" : ""} ${keepOnOneLine ? "whitespace-nowrap" : ""}`}>
                     {isBadgeColumn(column.key) ? <Badge variant="outline" className={statusClass(value)}>{value}</Badge> : <span className="line-clamp-3 break-words" title={value}>{value}</span>}
                   </td>;
                 })}
@@ -333,6 +352,112 @@ function ReportFilters({
   </Card>;
 }
 
+const ACCESS_PERIODS: Array<{ value: AccessReportPeriod; label: string }> = [
+  { value: "day", label: "Dia" },
+  { value: "week", label: "Semana" },
+  { value: "month", label: "Mês" },
+  { value: "custom", label: "Personalizado" },
+];
+
+function formatDateKey(dateKey: string) {
+  const [year, month, day] = dateKey.split("-");
+  return year && month && day ? `${day}/${month}/${year}` : dateKey;
+}
+
+function AccessReportTab() {
+  const todayKey = saoPauloDateKey();
+  const initialRange = accessPeriodRange("month", todayKey) || { dateFrom: todayKey, dateTo: todayKey };
+  const [period, setPeriod] = useState<AccessReportPeriod>("month");
+  const [dateFrom, setDateFrom] = useState(initialRange.dateFrom);
+  const [dateTo, setDateTo] = useState(initialRange.dateTo);
+  const [userId, setUserId] = useState("all");
+
+  const { data: users = [], isLoading: usersLoading } = trpc.reportsCenter.accessUsers.useQuery(undefined, { retry: false });
+  const selectedUserId = userId === "all" ? undefined : Number(userId);
+  const accessQuery = trpc.reportsCenter.access.useQuery(
+    { dateFrom, dateTo, userId: selectedUserId, period },
+    { enabled: Boolean(dateFrom && dateTo), retry: false },
+  );
+  const report = accessQuery.data as ReportTable | undefined;
+  const serverFilters = { dateFrom, dateTo, userId: selectedUserId, period };
+
+  function applyPeriod(next: AccessReportPeriod) {
+    setPeriod(next);
+    const range = accessPeriodRange(next, saoPauloDateKey());
+    if (range) {
+      setDateFrom(range.dateFrom);
+      setDateTo(range.dateTo);
+    }
+  }
+
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="flex items-center gap-2 text-xl font-bold"><CalendarDays className="h-5 w-5" /> Acessos de usuários</h2>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Primeiro login, primeira saída, último login e última saída de cada usuário.</p>
+      </div>
+    </div>
+
+    <Card>
+      <CardContent className="space-y-4 pt-5">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="space-y-1.5">
+            <Label>Período</Label>
+            <div className="flex flex-wrap gap-2">
+              {ACCESS_PERIODS.map((option) => <Button
+                key={option.value}
+                type="button"
+                size="sm"
+                variant={period === option.value ? "default" : "outline"}
+                onClick={() => applyPeriod(option.value)}
+              >{option.label}</Button>)}
+            </div>
+          </div>
+          <div className="min-w-[240px] flex-1 space-y-1.5">
+            <Label>Usuário</Label>
+            <Select value={userId} onValueChange={setUserId}>
+              <SelectTrigger><SelectValue placeholder="Todos os usuários" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os usuários</SelectItem>
+                {(users as Array<{ id: number; name: string; role: string }>).map((person) => <SelectItem key={person.id} value={String(person.id)}>{person.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {usersLoading ? <p className="text-sm text-muted-foreground">Carregando usuários…</p> : null}
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 xl:max-w-xl">
+          <div className="space-y-1.5">
+            <Label>De</Label>
+            <Input type="date" value={dateFrom} onChange={(event) => { setPeriod("custom"); setDateFrom(event.target.value); }} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Até</Label>
+            <Input type="date" value={dateTo} onChange={(event) => { setPeriod("custom"); setDateTo(event.target.value); }} />
+          </div>
+        </div>
+        <p className="text-sm text-muted-foreground">Dia = hoje · Semana = segunda-feira até hoje · Mês = primeiro dia do mês até hoje. Ao alterar as datas, o período passa a ser personalizado.</p>
+      </CardContent>
+    </Card>
+
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-sm text-muted-foreground">
+        {dateFrom && dateTo ? `Período consultado: ${formatDateKey(dateFrom)} a ${formatDateKey(dateTo)}` : "Informe a data inicial e a data final."}
+      </p>
+      <ReportActions kind="access" filters={serverFilters} report={report} />
+    </div>
+
+    {!dateFrom || !dateTo
+      ? <Card><CardContent className="py-6 text-sm text-muted-foreground">Informe as duas datas para consultar os acessos.</CardContent></Card>
+      : <ReportTableBlock
+        report={report}
+        isLoading={accessQuery.isLoading}
+        error={accessQuery.error}
+        onRetry={() => accessQuery.refetch()}
+      />}
+  </div>;
+}
+
 function ScheduleReportTab({ onBack }: { onBack: () => void }) {
   const { data: rows = [], isLoading, error } = trpc.alarmSchedule.report.useQuery({ limit: 1000 });
   function handleCsv() {
@@ -371,7 +496,9 @@ function ScheduleReportTab({ onBack }: { onBack: () => void }) {
 export default function Reports() {
   const search = useSearch();
   const [, navigate] = useLocation();
+  const { user } = useAuth();
   const tab = initialTab(search);
+  const canViewAccess = user?.role === "admin" || user?.role === "supervisor";
   const goToTab = (next: ReportSection) => navigate(`/reports?tab=${next}`, { replace: true });
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<FilterState>(EMPTY_FILTERS);
@@ -433,6 +560,9 @@ export default function Reports() {
       </div>
 
       {tab === "schedule" ? <ScheduleReportTab onBack={() => goToTab("partners")} /> : null}
+      {tab === "access" ? (canViewAccess
+        ? <AccessReportTab />
+        : <Card><CardContent className="py-6 text-sm text-muted-foreground">O relatório de acessos é exclusivo para Administrador ou Supervisor.</CardContent></Card>) : null}
       {tab === "audit" ? <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">Logs de auditoria</h2>
@@ -441,7 +571,7 @@ export default function Reports() {
         <IncidentAuditReport />
       </div> : null}
 
-      {tab !== "schedule" && tab !== "audit" ? <div className="space-y-4">
+      {tab !== "schedule" && tab !== "audit" && tab !== "access" ? <div className="space-y-4">
         {tab === "clients" ? <ClientPartnerReportView embedded /> : <>
           <ReportFilters
             kind={activeKind}

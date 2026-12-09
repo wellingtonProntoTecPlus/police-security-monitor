@@ -1,7 +1,7 @@
-import { and, desc, eq, gte, like, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, like, lte, or, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import * as db from "./db";
-import { alarmEvents, alarmSystems, alarmUsers, clients, incidents, partnerCompanies, users } from "../drizzle/schema";
+import { alarmEvents, alarmSystems, alarmUsers, clients, incidents, operatorAttendanceRecords, partnerCompanies, users } from "../drizzle/schema";
 import { loadClientPartnerReportRaw } from "./clientPartnerReportDb";
 import { buildClientPartnerReport } from "./clientPartnerReport";
 import { clientPartnerReportTitle } from "./clientPartnerReportPdf";
@@ -20,7 +20,10 @@ import {
   EVENT_CATEGORY_LABEL,
   OCCURRENCE_STATUS_LABEL,
   REPORT_COLUMNS,
+  formatReportDate,
   formatReportDateTime,
+  formatReportDuration,
+  type AccessReportPeriod,
   type ReportKind,
   type ReportRow,
   type ReportTable,
@@ -78,6 +81,14 @@ export type SystemsTableOptions = ReportScope & {
   brand?: string | null;
   remoteCommandOnly?: boolean;
   includeInactive?: boolean;
+};
+
+export type AccessTableOptions = {
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  userId?: number | null;
+  period?: AccessReportPeriod;
+  limit?: number;
 };
 
 const EVENT_GROUP_LABEL: Record<string, string> = {
@@ -431,6 +442,171 @@ export async function buildUsersTable(opts: UsersTableOptions = {}): Promise<Rep
   ], tableRows, [{ label: "Usuários", value: String(tableRows.length) }]);
 }
 
+const ACCESS_ROLE_LABEL: Record<string, string> = {
+  admin: "Administrador",
+  supervisor: "Supervisor",
+  operator: "Operador",
+  partner: "Parceiro",
+};
+
+type AccessAggregate = {
+  userId: number;
+  userName: string;
+  role: string;
+  firstLogin: Date;
+  firstLogout: Date | null;
+  lastLogin: Date;
+  lastLogout: Date | null;
+  sessions: number;
+  totalSeconds: number;
+  intervals: Array<{ start: number; end: number }>;
+  open: boolean;
+};
+
+/** Entradas e saídas por usuário, agregadas a partir das sessões reais de acesso. */
+export async function buildAccessTable(opts: AccessTableOptions = {}): Promise<ReportTable> {
+  const database = await getDb();
+  if (!database) return table("access", "Relatório de Acessos de Usuários", [], []);
+
+  const periodStart = opts.dateFrom ? new Date(`${opts.dateFrom}T00:00:00-03:00`) : null;
+  const periodEnd = opts.dateTo ? new Date(`${opts.dateTo}T23:59:59.999-03:00`) : null;
+  const conditions = [];
+  if (periodEnd) conditions.push(lte(operatorAttendanceRecords.loginAt, periodEnd));
+  if (periodStart) conditions.push(or(
+    isNull(operatorAttendanceRecords.logoutAt),
+    gte(operatorAttendanceRecords.logoutAt, periodStart),
+  ));
+  if (opts.userId) conditions.push(eq(operatorAttendanceRecords.userId, opts.userId));
+
+  const limit = Math.min(Math.max(opts.limit ?? 5000, 1), 10_000);
+  const records = await database.select({
+    userId: operatorAttendanceRecords.userId,
+    operatorName: operatorAttendanceRecords.operatorName,
+    role: operatorAttendanceRecords.role,
+    loginAt: operatorAttendanceRecords.loginAt,
+    logoutAt: operatorAttendanceRecords.logoutAt,
+    currentName: users.name,
+  }).from(operatorAttendanceRecords)
+    .leftJoin(users, eq(operatorAttendanceRecords.userId, users.id))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(operatorAttendanceRecords.loginAt))
+    .limit(limit);
+
+  const byUser = new Map<number, AccessAggregate>();
+  const now = Date.now();
+  for (const record of records as any[]) {
+    const loginAt = new Date(record.loginAt);
+    if (Number.isNaN(loginAt.getTime())) continue;
+    const logoutAt = record.logoutAt ? new Date(record.logoutAt) : null;
+    const userId = Number(record.userId);
+    let aggregate = byUser.get(userId);
+    if (!aggregate) {
+      aggregate = {
+        userId,
+        userName: record.currentName || record.operatorName || `Usuário #${userId}`,
+        role: record.role || "operator",
+        firstLogin: loginAt,
+        firstLogout: null,
+        lastLogin: loginAt,
+        lastLogout: null,
+        sessions: 0,
+        totalSeconds: 0,
+        intervals: [],
+        open: false,
+      };
+      byUser.set(userId, aggregate);
+    }
+    if (loginAt < aggregate.firstLogin) aggregate.firstLogin = loginAt;
+    if (loginAt > aggregate.lastLogin) aggregate.lastLogin = loginAt;
+    if (logoutAt && (!aggregate.firstLogout || logoutAt < aggregate.firstLogout)) aggregate.firstLogout = logoutAt;
+    if (logoutAt && (!aggregate.lastLogout || logoutAt > aggregate.lastLogout)) aggregate.lastLogout = logoutAt;
+    if (!logoutAt) aggregate.open = true;
+    aggregate.sessions += 1;
+    const actualStart = loginAt.getTime();
+    const actualEnd = logoutAt?.getTime() ?? now;
+    const start = Math.max(actualStart, periodStart?.getTime() ?? actualStart);
+    const end = Math.min(actualEnd, periodEnd?.getTime() ?? actualEnd);
+    aggregate.intervals.push({ start, end: Math.max(start, end) });
+  }
+
+  // Une sessões simultâneas: o tempo conectado é o período com pelo menos um acesso aberto,
+  // não a soma de sessões sobrepostas.
+  for (const aggregate of Array.from(byUser.values())) {
+    const intervals = aggregate.intervals.sort((first, second) => first.start - second.start);
+    let totalMilliseconds = 0;
+    let currentStart = intervals[0]?.start ?? 0;
+    let currentEnd = intervals[0]?.end ?? 0;
+    for (const interval of intervals.slice(1)) {
+      if (interval.start > currentEnd) {
+        totalMilliseconds += currentEnd - currentStart;
+        currentStart = interval.start;
+        currentEnd = interval.end;
+      } else {
+        currentEnd = Math.max(currentEnd, interval.end);
+      }
+    }
+    if (intervals.length) totalMilliseconds += currentEnd - currentStart;
+    aggregate.totalSeconds = Math.floor(totalMilliseconds / 1000);
+  }
+
+  const aggregates = Array.from(byUser.values()).sort((first, second) => {
+    if (first.open !== second.open) return first.open ? -1 : 1;
+    return first.userName.localeCompare(second.userName, "pt-BR");
+  });
+
+  const formatTimestamp = (value: Date) => {
+    if (opts.period !== "day") return formatReportDateTime(value);
+    const dayKey = value.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    if (opts.dateFrom && dayKey !== opts.dateFrom) {
+      return value.toLocaleString("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    return value.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  };
+
+  const tableRows: ReportRow[] = aggregates.map((aggregate) => ({
+    userName: aggregate.userName,
+    role: ACCESS_ROLE_LABEL[aggregate.role] ?? aggregate.role,
+    firstLogin: formatTimestamp(aggregate.firstLogin),
+    firstLogout: aggregate.firstLogout ? formatTimestamp(aggregate.firstLogout) : "-",
+    lastLogin: formatTimestamp(aggregate.lastLogin),
+    lastLogout: aggregate.lastLogout ? formatTimestamp(aggregate.lastLogout) : "-",
+    sessions: aggregate.sessions,
+    connectedTime: formatReportDuration(aggregate.totalSeconds),
+    status: aggregate.open ? "Sessão aberta" : "Fora",
+  }));
+
+  let selectedUserName: string | null = null;
+  if (opts.userId) {
+    const [selected] = await database.select({ name: users.name }).from(users).where(eq(users.id, opts.userId)).limit(1);
+    selectedUserName = selected?.name || `Usuário #${opts.userId}`;
+  }
+
+  const periodLabel = opts.dateFrom && opts.dateTo
+    ? `${formatReportDate(new Date(`${opts.dateFrom}T12:00:00-03:00`))} a ${formatReportDate(new Date(`${opts.dateTo}T12:00:00-03:00`))}`
+    : "Todo o período";
+  const openSessions = aggregates.filter((aggregate) => aggregate.open).length;
+  const totalSeconds = aggregates.reduce((total, aggregate) => total + aggregate.totalSeconds, 0);
+
+  return table("access", "Relatório de Acessos de Usuários", [
+    `Período: ${periodLabel}`,
+    selectedUserName ? `Usuário: ${selectedUserName}` : "Todos os usuários",
+    "Sessões iniciadas ou encerradas no período",
+    opts.period === "day" ? "Horários de São Paulo" : null,
+    records.length >= limit ? `Últimas ${limit} sessões` : null,
+  ], tableRows, [
+    { label: "Usuários", value: String(tableRows.length) },
+    { label: "Acessos", value: String(records.length) },
+    { label: "Sessões abertas", value: String(openSessions) },
+    { label: "Tempo total conectado", value: formatReportDuration(totalSeconds) },
+  ]);
+}
+
 export async function buildSystemsTable(opts: SystemsTableOptions = {}): Promise<ReportTable> {
   const database = await getDb();
   if (!database) return table("systems", "Relatório de Sistemas Homologados", [], []);
@@ -492,6 +668,7 @@ export type ReportRequest =
   | { kind: "online"; filters?: ConnectionsTableOptions }
   | { kind: "offline"; filters?: ConnectionsTableOptions }
   | { kind: "users"; filters?: UsersTableOptions }
+  | { kind: "access"; filters?: AccessTableOptions }
   | { kind: "systems"; filters?: SystemsTableOptions };
 
 /** Ponto único usado pelo PDF e pelo e-mail; a tela usa as funções específicas. */
@@ -506,6 +683,7 @@ export async function buildReportTable(request: ReportRequest): Promise<ReportTa
     case "online": return buildConnectionsTable("online", request.filters);
     case "offline": return buildConnectionsTable("offline", request.filters);
     case "users": return buildUsersTable(request.filters);
+    case "access": return buildAccessTable(request.filters);
     case "systems": return buildSystemsTable(request.filters);
   }
 }
