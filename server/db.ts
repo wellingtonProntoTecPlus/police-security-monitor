@@ -3796,8 +3796,44 @@ export async function listOpenQueueEvents() {
       eq(incidents.restorationWaitPending, false),
     ))
     .orderBy(desc(alarmEvents.receivedAt));
+
+  // A fila é a fonte de verdade da identidade exibida ao operador. A conta
+  // Contact ID pode se repetir entre parceiras (por exemplo, 0003), por isso
+  // o nome do cliente e o modelo da central vêm dos IDs persistidos no
+  // incidente/evento, nunca de uma busca aproximada pela conta.
+  const systemIds = Array.from(new Set(rows.flatMap(({ incident, event }) => [
+    incident.alarmSystemId,
+    event.alarmSystemId,
+  ]).filter((value): value is number => Number.isInteger(value) && Number(value) > 0)));
+  const systemRows = systemIds.length > 0
+    ? await db.select({ id: alarmSystems.id, clientId: alarmSystems.clientId, brand: alarmSystems.brand, model: alarmSystems.model })
+      .from(alarmSystems).where(inArray(alarmSystems.id, systemIds))
+    : [];
+  const clientIds = Array.from(new Set(rows.map(({ incident }) => incident.clientId)
+    .concat(systemRows.map((system) => system.clientId))
+    .filter((value): value is number => Number.isInteger(value) && Number(value) > 0)));
+  const clientRows = clientIds.length > 0
+    ? await db.select({ id: clients.id, name: clients.name, fantasyName: clients.fantasyName })
+      .from(clients).where(inArray(clients.id, clientIds))
+    : [];
+  const zoneRows = systemIds.length > 0
+    ? await db.select({ alarmSystemId: alarmZones.alarmSystemId, zoneNumber: alarmZones.zoneNumber, name: alarmZones.name })
+      .from(alarmZones).where(inArray(alarmZones.alarmSystemId, systemIds))
+    : [];
+  const systemsById = new Map(systemRows.map((system) => [system.id, system]));
+  const clientsById = new Map(clientRows.map((client) => [client.id, client]));
+  const zonesBySystemAndNumber = new Map(zoneRows.map((zone) => [`${zone.alarmSystemId}:${zone.zoneNumber}`, zone]));
+
   return rows.map(({ incident, event, incidentOperatorName, panelLease, panelSessionRevokedAt, panelSessionExpiresAt, panelOperatorName }) => {
     const panelActive = isPanelLeaseActive(panelLease ? { ...panelLease, sessionRevokedAt: panelSessionRevokedAt, sessionExpiresAt: panelSessionExpiresAt } : null);
+    const resolvedSystemId = incident.alarmSystemId ?? event.alarmSystemId ?? null;
+    const resolvedSystem = resolvedSystemId ? systemsById.get(resolvedSystemId) || null : null;
+    const resolvedClientId = incident.clientId ?? resolvedSystem?.clientId ?? null;
+    const resolvedClient = resolvedClientId ? clientsById.get(resolvedClientId) || null : null;
+    const zoneNumber = Number.parseInt(String(event.zoneUser ?? ""), 10);
+    const resolvedZone = resolvedSystem && Number.isInteger(zoneNumber) && zoneNumber > 0
+      ? zonesBySystemAndNumber.get(`${resolvedSystem.id}:${zoneNumber}`) || null
+      : null;
     return {
     ...event,
     incidentId: incident.id,
@@ -3807,6 +3843,12 @@ export async function listOpenQueueEvents() {
     incidentClaimedAt: incident.claimedAt,
     incidentClientId: incident.clientId,
     incidentSystemId: incident.alarmSystemId,
+    incidentClientName: resolvedClient ? (resolvedClient.fantasyName || resolvedClient.name) : null,
+    incidentClientLegalName: resolvedClient?.name || null,
+    incidentSystemBrand: resolvedSystem?.brand || null,
+    incidentSystemModel: resolvedSystem?.model || null,
+    zoneName: resolvedZone?.name || null,
+    zoneRegistered: resolvedSystem && Number.isInteger(zoneNumber) && zoneNumber > 0 ? Boolean(resolvedZone) : null,
     incidentOperatorId: incident.operatorId,
     incidentOperatorName,
     incidentNotes: incident.notes,

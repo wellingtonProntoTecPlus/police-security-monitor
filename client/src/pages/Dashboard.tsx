@@ -34,7 +34,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { isVetti24HourZone } from "@shared/vettiZoneRules";
 import { formatContactIdArgument } from "@shared/contactIdArgumentContext";
 import { getContactIdArgumentContext } from "@shared/contactIdArgumentContext";
-import { resolveQueueEventClient, resolveQueueEventSystem } from "@/lib/queueEventIdentity";
+import { resolveQueueClientDisplayName, resolveQueueEventClient, resolveQueueEventSystem } from "@/lib/queueEventIdentity";
 import { resolveRemoteCommandIdentity } from "@/lib/remoteCommandIdentity";
 import WorkspaceScreenMenu from "@/components/WorkspaceScreenMenu";
 import { getQuickFinalizationOptions } from "@/lib/quickFinalizationSearch";
@@ -119,13 +119,18 @@ interface QueueEvent extends AlarmEvent {
   incidentVersion?: number;
   incidentClientId?: number | null;
   incidentSystemId?: number | null;
+  incidentClientName?: string | null;
+  incidentClientLegalName?: string | null;
+  incidentSystemBrand?: string | null;
+  incidentSystemModel?: string | null;
   incidentNotes?: string | null;
   queueStatus: QueueStatus;
   queuedAt: number;
   observationUntil?: string | Date | null;
   clientName?: string;
   systemModel?: string;
-  zoneName?: string;
+  zoneName?: string | null;
+  zoneRegistered?: boolean | null;
 }
 
 const PANEL_USER_EVENT_CODES = new Set(["401", "407"]);
@@ -1252,8 +1257,10 @@ export default function Dashboard() {
           ...ev,
           queueStatus: "waiting",
           queuedAt: Date.now(),
-          clientName: client ? (client.fantasyName || client.name) : (ev.account === "0000" ? "CONTA DO SISTEMA (0000)" : (ev.account ? `CONTA NÃO CADASTRADA (${ev.account})` : "CONTA DO SISTEMA (0000)")),
-          systemModel: system ? `${system.brand} ${system.model || ''}`.trim() : ev.brand,
+          clientName: resolveQueueClientDisplayName(ev, client),
+          systemModel: system
+            ? `${system.brand} ${system.model || ''}`.trim()
+            : [ev.incidentSystemBrand, ev.incidentSystemModel].filter(Boolean).join(" ") || ev.systemModel || ev.brand,
           description: ev.description || 'EVENTO NÃO CADASTRADO',
         });
       }
@@ -1287,8 +1294,10 @@ export default function Dashboard() {
           panelOperatorName: ev.panelOperatorName ?? null,
           panelLeaseExpiresAt: ev.panelLeaseExpiresAt || null,
           pauseReason: ev.pauseReason || null,
-          clientName: client ? (client.fantasyName || client.name) : (ev.account === "0000" ? "CONTA DO SISTEMA (0000)" : (ev.account ? `CONTA NÃO CADASTRADA (${ev.account})` : "CONTA DO SISTEMA (0000)")),
-          systemModel: system ? `${system.brand} ${system.model || ''}`.trim() : ev.brand,
+          clientName: resolveQueueClientDisplayName(ev, client),
+          systemModel: system
+            ? `${system.brand} ${system.model || ''}`.trim()
+            : [ev.incidentSystemBrand, ev.incidentSystemModel].filter(Boolean).join(" ") || ev.systemModel || ev.brand,
           description: ev.description || 'EVENTO NÃO CADASTRADO',
         };
       });
@@ -1764,17 +1773,22 @@ export default function Dashboard() {
     [treatmentZones],
   );
   const eventZoneNumber = useMemo(() => {
+    if (!selectedEvent || isPanelUserDisplayEvent(selectedEvent)) return null;
     const parsed = Number(selectedEvent?.zoneUser);
     return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  }, [selectedEvent?.zoneUser]);
+  }, [selectedEvent]);
   const eventZone = useMemo(
     () => eventZoneNumber == null
       ? null
       : activeTreatmentZones.find((zone: any) => Number(zone.zoneNumber) === eventZoneNumber) || null,
     [activeTreatmentZones, eventZoneNumber],
   );
-  const zoneMissing = Boolean(eventZoneNumber && !eventZone);
-  const noTreatmentZones = activeTreatmentZones.length === 0;
+  const eventZoneLabel = eventZoneNumber ? `Setor ${String(eventZoneNumber).padStart(3, "0")}` : null;
+  // O evento persistido informa se a zona existe, mesmo antes de a consulta
+  // setorial terminar. Isso evita trocar "sem cadastro" por "carregando" e
+  // também evita o falso "Sem setores" quando o cadastro já está confirmado.
+  const zoneMissing = Boolean(eventZoneNumber && !eventZone && selectedEvent?.zoneRegistered !== true);
+  const noTreatmentZones = activeTreatmentZones.length === 0 && selectedEvent?.zoneRegistered !== true;
   const noTreatmentContacts = treatmentContacts.length === 0;
   const noTreatmentUsers = treatmentAlarmUsers.length === 0;
   const noSpecificProcedure = treatmentProcedureData?.hasSpecificProcedure === false;
@@ -1792,7 +1806,9 @@ export default function Dashboard() {
       || treatmentContacts.find((contact: any) => contact.whatsapp || contact.phone)?.whatsapp
       || clientPhone,
   ).trim();
-  const clientDisplayName = selectedClient?.fantasyName || selectedClient?.name || selectedEvent?.clientName || "Cliente não identificado";
+  const clientDisplayName = selectedEvent
+    ? resolveQueueClientDisplayName(selectedEvent, selectedClient || null)
+    : "Cliente não identificado";
   const clientAddress = [(selectedClient as any)?.address, (selectedClient as any)?.city, (selectedClient as any)?.state].filter(Boolean).join(" — ");
   const filteredTreatmentContacts = treatmentContacts.filter((contact: any) => `${contact.name || ""} ${contact.phone || ""} ${contact.whatsapp || ""}`.toLowerCase().includes(contactSearch.toLowerCase()));
   const filteredTreatmentAlarmUsers = treatmentAlarmUsers.filter((panelUser: any) => `${panelUser.name || ""} ${panelUser.phone || ""}`.toLowerCase().includes(userSearch.toLowerCase()));
@@ -1864,23 +1880,25 @@ export default function Dashboard() {
     armToggleBlockedReason,
   ].filter(Boolean).join(" ") || `${armToggleAction === "disarm" ? "Desarmar" : "Armar"} central ${selectedRemoteBrand || ""}`.trim();
   const zoneDisplay = eventZone
-    ? `Zona ${String(eventZone.zoneNumber).padStart(3, "0")} · ${eventZone.name}`
+    ? `Setor ${String(eventZone.zoneNumber).padStart(3, "0")} · ${eventZone.name}`
     : eventZoneNumber
-      ? `Zona ${String(eventZoneNumber).padStart(3, "0")} · não cadastrada`
+      ? selectedEvent?.zoneRegistered === true
+        ? `${eventZoneLabel} · ${selectedEvent?.zoneName || "cadastrado"}`
+        : `${eventZoneLabel} · sem cadastro`
       : noTreatmentZones
-        ? "Nenhuma zona cadastrada"
-        : "Zona não informada";
+        ? "Nenhum setor cadastrado"
+        : "Setor não informado";
   const missingRegistrationChips = useMemo(() => {
     const chips: string[] = [];
     if (eventTranslationMissing) chips.push("Evento sem tradução");
-    if (noTreatmentZones) chips.push("Sem zonas");
-    else if (zoneMissing && eventZoneNumber) chips.push(`Zona ${String(eventZoneNumber).padStart(3, "0")} não cadastrada`);
+    if (zoneMissing && eventZoneNumber) chips.push(`${eventZoneLabel} sem cadastro`);
+    else if (noTreatmentZones) chips.push("Sem setores cadastrados");
     if (noTreatmentContacts) chips.push("Sem contatos");
     if (noTreatmentUsers) chips.push("Sem usuários");
     if (noSpecificProcedure) chips.push("Sem protocolo específico");
     if (!clientPhone) chips.push("Sem telefone");
     return chips;
-  }, [clientPhone, eventTranslationMissing, eventZoneNumber, noSpecificProcedure, noTreatmentContacts, noTreatmentUsers, noTreatmentZones, zoneMissing]);
+  }, [clientPhone, eventTranslationMissing, eventZoneLabel, eventZoneNumber, noSpecificProcedure, noTreatmentContacts, noTreatmentUsers, noTreatmentZones, zoneMissing]);
   const criticalRegistrationMissing = Boolean(eventTranslationMissing || noTreatmentZones || noTreatmentContacts || noTreatmentUsers || (zoneMissing && eventZoneNumber));
   const filteredGrouped = useMemo(() => {
     const query = queueSearch.trim().toLowerCase();
@@ -2786,6 +2804,12 @@ export default function Dashboard() {
           <span className="pc-event-time"><span>{time}</span><span className="pc-event-date">{eventDate}</span></span>
         </div>
         <h3>{ev.description || `Evento ${ev.eventCode}`}</h3>
+        {!groupedCard && ev.clientName && <div className="pc-event-client">{ev.clientName}</div>}
+        {ev.zoneRegistered === false && Number(ev.zoneUser) > 0 && !isPanelUserDisplayEvent(ev) && (
+          <div className="pc-event-footer">
+            <span className="pc-badge red"><AlertTriangle aria-hidden="true" /> Setor {String(ev.zoneUser).padStart(3, "0")} sem cadastro</span>
+          </div>
+        )}
         {ev.panelActive === true && (
           <div className="pc-event-footer"><span className="pc-badge amber"><Headphones /> Em atendimento por {ev.panelOperatorName || "outro operador"}</span></div>
         )}
@@ -2873,6 +2897,14 @@ export default function Dashboard() {
                   <span className={occurrenceDark ? "text-slate-500" : "text-slate-400"}>·</span>
                   <span className={`text-[36px] font-black leading-tight sm:text-[42px] lg:text-[46px] ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{clientDisplayName}</span>
                 </p>
+                {eventZoneLabel && zoneMissing && (
+                  <p className="mt-1.5 flex justify-center">
+                    <span className={`inline-flex items-center gap-2 rounded-full border-2 px-3.5 py-1 text-[14px] font-extrabold sm:text-[15px] ${occurrenceDark ? "border-red-400/70 bg-red-500/15 text-red-200" : "border-red-500 bg-red-50 text-red-800"}`}>
+                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {eventZoneLabel} sem cadastro
+                    </span>
+                  </p>
+                )}
                 <p className={`mt-0.5 text-[15px] sm:text-[17px] lg:text-[19px] ${occurrenceDark ? "text-slate-300" : "text-slate-600"}`}>
                   Parceira: <span className={`font-semibold ${occurrenceDark ? "text-white" : "text-slate-900"}`}>{selectedPartner?.name || "Sem empresa parceira vinculada"}</span>
                 </p>
@@ -3019,10 +3051,10 @@ export default function Dashboard() {
                     {criticalRegistrationMissing ? (
                       <>
                         {eventTranslationMissing && <>O evento <strong>{selectedEvent.qualifier}{selectedEvent.eventCode}</strong> não tem tradução cadastrada. </>}
-                        {noTreatmentZones
-                          ? "Sem zonas cadastradas. "
-                          : zoneMissing && eventZoneNumber
-                            ? <>A zona <strong>{String(eventZoneNumber).padStart(3, "0")}</strong> não está cadastrada neste sistema. </>
+                        {zoneMissing && eventZoneNumber
+                          ? <><strong>{eventZoneLabel}</strong> não está cadastrado neste sistema. </>
+                          : noTreatmentZones
+                            ? "Nenhum setor cadastrado neste sistema. "
                             : null}
                         {noTreatmentContacts && "Sem contatos. "}
                         {noTreatmentUsers && "Sem usuários. "}
@@ -3258,23 +3290,23 @@ export default function Dashboard() {
                       <div className={`flex shrink-0 items-center justify-between px-4 py-2 sm:px-5 ${occurrenceDark ? "bg-gradient-to-r from-[#0a3d6e] to-[#0b5a9e]" : "bg-gradient-to-r from-[#0b3d91] to-[#0e4ea6]"}`}>
                         <p className="flex items-center gap-2 text-[20px] font-extrabold text-white"><Layers className="h-6 w-6" /> Setores</p>
                         <span className="sr-only">Zonas e setores</span>
-                        <span className="rounded-full bg-white/15 px-3 py-0.5 text-[13px] font-bold text-white">{activeTreatmentZones.length} zona(s)</span>
+                        <span className="rounded-full bg-white/15 px-3 py-0.5 text-[13px] font-bold text-white">{activeTreatmentZones.length} setor(es)</span>
                       </div>
                       <div className="overflow-auto">
                         {noTreatmentZones ? (
                           <OccurrenceEmptyState
                             dark={occurrenceDark}
                             icon={<MapPin className="h-5 w-5" />}
-                            title="Nenhuma zona cadastrada"
-                            description={eventZoneNumber ? `O evento veio da zona ${String(eventZoneNumber).padStart(3, "0")}, mas ela não existe no cadastro deste sistema. Sem essa informação, o operador não consegue orientar a verificação do local.` : "Não há cadastro de zonas neste sistema. Sem essa informação, o operador não consegue orientar a verificação do local."}
-                            action={<button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar zonas</button>}
+                            title={eventZoneLabel ? `${eventZoneLabel} sem cadastro` : "Nenhum setor cadastrado"}
+                            description={eventZoneLabel ? `O evento veio do ${eventZoneLabel}, mas esse setor não existe no cadastro deste sistema. Sem essa informação, o operador não consegue orientar a verificação do local.` : "Não há cadastro de setores neste sistema. Sem essa informação, o operador não consegue orientar a verificação do local."}
+                            action={<button type="button" className="pc-btn pc-btn-primary" onClick={openClientRegistration}><Plus className="h-3.5 w-3.5" /> Cadastrar setores</button>}
                           />
                         ) : (
                           <>
                             {zoneMissing && eventZoneNumber && (
                               <div className={`m-3 flex items-start gap-2 rounded-[10px] border-2 px-3 py-2 text-[14px] ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-200" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
                                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                                <span><strong>Zona {String(eventZoneNumber).padStart(3, "0")} não cadastrada.</strong> O evento veio desta zona, mas ela não existe no cadastro deste sistema.</span>
+                                <span><strong>{eventZoneLabel} sem cadastro.</strong> O evento veio deste setor, mas ele não existe no cadastro deste sistema.</span>
                               </div>
                             )}
                             <table className="w-full min-w-[760px] border-collapse text-left">

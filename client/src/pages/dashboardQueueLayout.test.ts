@@ -26,12 +26,15 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("group.events.map");
   });
 
-  it("usa o painel claro com cartões de evento compactos e sem repetir os dados do grupo", () => {
+  it("usa o painel claro com cartões compactos, nome do cliente fora do grupo e aviso de setor sem cadastro", () => {
     expect(source).toContain("pc-queue");
     expect(source).toContain("pc-queue-list");
     expect(source).toContain("pc-event-card");
     expect(source).toContain("pc-event-top");
-    expect(source).not.toContain("pc-event-client");
+    expect(source).toContain("pc-event-client");
+    expect(source).toContain("!groupedCard && ev.clientName");
+    expect(source).toContain("ev.zoneRegistered === false");
+    expect(source).toContain("sem cadastro");
     expect(source).toContain("pc-event-footer");
     expect(source).toContain("pc-queue-summary");
   });

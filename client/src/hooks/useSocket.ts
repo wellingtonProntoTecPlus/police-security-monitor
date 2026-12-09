@@ -16,6 +16,14 @@ export interface AlarmEvent {
   timestamp: string;
   clientId?: number;
   alarmSystemId?: number;
+  clientName?: string;
+  systemModel?: string;
+  incidentClientName?: string | null;
+  incidentClientLegalName?: string | null;
+  incidentSystemBrand?: string | null;
+  incidentSystemModel?: string | null;
+  zoneName?: string | null;
+  zoneRegistered?: boolean | null;
   kind?: "restoration_closed" | "keepalive" | "arm_disarm_confirmation" | "remote_command_confirmation" | "remote_command_ack" | "radioenge_observation_escalated" | "alarm_schedule_alert";
   originalEventId?: number;
   restorationDescription?: string;

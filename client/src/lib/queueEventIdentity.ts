@@ -5,6 +5,8 @@ export type QueueIdentityEvent = {
   incidentSystemId?: number | null;
   clientId?: number | null;
   incidentClientId?: number | null;
+  clientName?: string | null;
+  incidentClientName?: string | null;
 };
 
 type SystemIdentity = {
@@ -16,6 +18,8 @@ type SystemIdentity = {
 
 type ClientIdentity = {
   id: number;
+  name?: string | null;
+  fantasyName?: string | null;
 };
 
 function normalizeIdentity(value?: string | null) {
@@ -57,4 +61,27 @@ export function resolveQueueEventClient<T extends ClientIdentity>(event: QueueId
     ?? numericIdentifier(event.incidentClientId)
     ?? numericIdentifier(system?.clientId);
   return clientId ? clients.find((client) => client.id === clientId) || null : null;
+}
+
+/**
+ * Nome exibido na fila e no cabeçalho do atendimento. O nome persistido no
+ * incidente é a fonte de verdade quando a lista lateral ainda não carregou ou
+ * está filtrada por outro escopo. Assim a conta 0003, compartilhada por várias
+ * centrais, não cai no falso aviso "CONTA NÃO CADASTRADA".
+ */
+export function resolveQueueClientDisplayName<T extends ClientIdentity>(
+  event: QueueIdentityEvent,
+  client: T | null,
+): string {
+  const resolvedClientName = client?.fantasyName || client?.name;
+  if (resolvedClientName) return resolvedClientName;
+
+  const persistedName = (event.incidentClientName || "").trim();
+  if (persistedName) return persistedName;
+
+  const eventName = (event.clientName || "").trim();
+  if (eventName && !/^CONTA NÃO CADASTRADA/i.test(eventName)) return eventName;
+
+  if (event.account === "0000") return "CONTA DO SISTEMA (0000)";
+  return event.account ? `CONTA NÃO CADASTRADA (${event.account})` : "CONTA DO SISTEMA (0000)";
 }
