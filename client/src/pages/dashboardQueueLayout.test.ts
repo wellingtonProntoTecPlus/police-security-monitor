@@ -146,4 +146,17 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).not.toContain("A finalização exige o registro do atendimento. Comandos enviados ficam registrados na auditoria.");
     expect(source).not.toContain("Solicitar orientação ao supervisor");
   });
+
+  it("permite alternar o mural entre 4, 8 e 16 câmeras e desce o painel ao expandir", () => {
+    expect(source).toContain('const [cameraLayout, setCameraLayout] = useState<CameraLayout>(4)');
+    expect(source).toContain('aria-label="Layout da grade de câmeras"');
+    expect(source).toContain('<option value={4}>4</option>');
+    expect(source).toContain('<option value={8}>8</option>');
+    expect(source).toContain('<option value={16}>16</option>');
+    expect(source).toContain("OccurrenceCameraPlaceholder");
+    expect(source).toContain("cameraPageCount");
+    expect(source).toContain("container.scrollTo({ top: Math.max(container.scrollTop, nextTop), behavior: \"smooth\" })");
+    expect(source).toContain('cameraLayout === 4 ? "lg:grid-cols-3 xl:grid-cols-4" : "lg:grid-cols-4"');
+    expect(source).toContain("lg:grid-cols-4");
+  });
 });
