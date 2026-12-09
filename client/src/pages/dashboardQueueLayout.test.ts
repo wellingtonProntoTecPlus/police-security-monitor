@@ -156,6 +156,10 @@ describe("layout operacional da fila de ocorrências", () => {
     expect(source).toContain("OccurrenceCameraPlaceholder");
     expect(source).toContain("cameraPageCount");
     expect(source).toContain("container.scrollTo({ top: Math.max(container.scrollTop, nextTop), behavior: \"smooth\" })");
+    expect(source).toContain("const nextLayout: CameraLayout = count > 8 ? 16 : count > 4 ? 8 : 4");
+    expect(source).toContain("cameraLayoutTouchedRef.current = true");
+    expect(source).toContain("scrollCamerasAfterLayoutRef.current = true");
+    expect(source).toContain("w-14 cursor-pointer appearance-none");
     expect(source).toContain('cameraLayout === 4 ? "lg:grid-cols-3 xl:grid-cols-4" : "lg:grid-cols-4"');
     expect(source).toContain("lg:grid-cols-4");
   });

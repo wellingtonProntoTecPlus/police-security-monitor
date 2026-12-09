@@ -652,6 +652,8 @@ export default function Dashboard() {
   const [camPage, setCamPage] = useState(0);
   const [cameraLayout, setCameraLayout] = useState<CameraLayout>(4);
   const camerasSectionRef = useRef<HTMLElement | null>(null);
+  const cameraLayoutTouchedRef = useRef(false);
+  const scrollCamerasAfterLayoutRef = useRef(false);
   const [sendEmail, setSendEmail] = useState(false);
   const [sendPush, setSendPush] = useState(false);
   const [armDisarmModal, setArmDisarmModal] = useState<'armed' | 'disarmed' | null>(null);
@@ -2129,10 +2131,24 @@ export default function Dashboard() {
   const cameraSlots = Array.from({ length: cameraLayout }, (_, slotIndex) => visibleClientCameras[slotIndex] ?? null);
 
   useEffect(() => {
+    cameraLayoutTouchedRef.current = false;
     setCamPage(0);
-  }, [selectedClient?.id, cameraLayout]);
+  }, [selectedClient?.id]);
 
   useEffect(() => {
+    setCamPage(0);
+  }, [cameraLayout]);
+
+  useEffect(() => {
+    if (cameraLayoutTouchedRef.current) return;
+    const count = activeClientCameras.length;
+    const nextLayout: CameraLayout = count > 8 ? 16 : count > 4 ? 8 : 4;
+    setCameraLayout(current => current === nextLayout ? current : nextLayout);
+  }, [activeClientCameras.length, selectedClient?.id]);
+
+  useEffect(() => {
+    if (!scrollCamerasAfterLayoutRef.current) return;
+    scrollCamerasAfterLayoutRef.current = false;
     if (cameraLayout === 4) return;
     const frame = window.requestAnimationFrame(() => {
       const container = occurrenceScrollRef.current;
@@ -2144,7 +2160,7 @@ export default function Dashboard() {
       container.scrollTo({ top: Math.max(container.scrollTop, nextTop), behavior: "smooth" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [cameraLayout, cameraPage]);
+  }, [cameraLayout]);
 
   // Finalizar evento - salvar ocorrência no banco
   const finalizeEvent = useCallback((ev: QueueEvent) => {
@@ -3258,8 +3274,13 @@ export default function Dashboard() {
                               aria-label="Layout da grade de câmeras"
                               title="Trocar layout: 4, 8 ou 16 câmeras"
                               value={cameraLayout}
-                              onChange={(event) => setCameraLayout(Number(event.target.value) as CameraLayout)}
-                              className={`w-12 cursor-pointer appearance-none rounded-full border py-1 pl-3 pr-6 text-[13px] font-extrabold outline-none transition focus-visible:ring-2 focus-visible:ring-sky-500 ${occurrenceDark ? "border-sky-400/50 bg-[#082846] text-white" : "border-sky-300 bg-white text-[#0b2a5b]"}`}
+                              onChange={(event) => {
+                                cameraLayoutTouchedRef.current = true;
+                                scrollCamerasAfterLayoutRef.current = true;
+                                setCamPage(0);
+                                setCameraLayout(Number(event.target.value) as CameraLayout);
+                              }}
+                              className={`w-14 cursor-pointer appearance-none rounded-full border py-1 pl-2.5 pr-6 text-[13px] font-extrabold outline-none transition focus-visible:ring-2 focus-visible:ring-sky-500 ${occurrenceDark ? "border-sky-400/50 bg-[#082846] text-white" : "border-sky-300 bg-white text-[#0b2a5b]"}`}
                             >
                               <option value={4}>4</option>
                               <option value={8}>8</option>
