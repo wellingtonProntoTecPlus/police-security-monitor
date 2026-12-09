@@ -1,8 +1,10 @@
-// A foto do atendente é recortada no centro e reduzida para 512 × 512 px.
-// O recorte quadrado evita distorção no Avatar circular e mantém o arquivo
-// pequeno o suficiente para o armazenamento local da VPS.
+// A foto do atendente é enquadrada em um quadrado e reduzida para 512 × 512 px.
+// O recorte ajustável permite escolher o rosto sem distorcer a imagem e mantém
+// o arquivo pequeno o suficiente para o armazenamento local da VPS.
 
 export const AVATAR_SIZE = 512;
+export const AVATAR_MIN_ZOOM = 1;
+export const AVATAR_MAX_ZOOM = 3;
 export const AVATAR_MAX_SOURCE_BYTES = 8 * 1024 * 1024;
 export const AVATAR_MAX_UPLOAD_BYTES = 1024 * 1024;
 
@@ -16,6 +18,85 @@ export type SquareCrop = {
   sy: number;
   size: number;
 };
+
+/** Zoom e deslocamento normalizado (-1 a 1) escolhidos pelo atendente. */
+export type AvatarCropAdjustment = {
+  zoom?: number;
+  panX?: number;
+  panY?: number;
+};
+
+export type AvatarCropLayout = {
+  displayWidth: number;
+  displayHeight: number;
+  left: number;
+  top: number;
+  maxX: number;
+  maxY: number;
+  sourceX: number;
+  sourceY: number;
+  sourceSize: number;
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function finiteOr(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Calcula o mesmo enquadramento para a prévia na tela e para o arquivo final.
+ * Os deslocamentos são normalizados para que mudar o tamanho da prévia não
+ * altere o recorte salvo.
+ */
+export function getAvatarCropLayout(
+  width: number,
+  height: number,
+  frameSize: number,
+  adjustment: AvatarCropAdjustment = {},
+): AvatarCropLayout {
+  const safeFrame = finiteOr(frameSize, AVATAR_SIZE);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || safeFrame <= 0) {
+    return {
+      displayWidth: safeFrame,
+      displayHeight: safeFrame,
+      left: 0,
+      top: 0,
+      maxX: 0,
+      maxY: 0,
+      sourceX: 0,
+      sourceY: 0,
+      sourceSize: 1,
+    };
+  }
+
+  const zoom = clamp(finiteOr(adjustment.zoom, 1), AVATAR_MIN_ZOOM, AVATAR_MAX_ZOOM);
+  const panX = clamp(finiteOr(adjustment.panX, 0), -1, 1);
+  const panY = clamp(finiteOr(adjustment.panY, 0), -1, 1);
+  const coverScale = Math.max(safeFrame / width, safeFrame / height);
+  const scale = coverScale * zoom;
+  const displayWidth = width * scale;
+  const displayHeight = height * scale;
+  const maxX = Math.max(0, (displayWidth - safeFrame) / 2);
+  const maxY = Math.max(0, (displayHeight - safeFrame) / 2);
+  const left = (safeFrame - displayWidth) / 2 + panX * maxX;
+  const top = (safeFrame - displayHeight) / 2 + panY * maxY;
+  const sourceSize = safeFrame / scale;
+
+  return {
+    displayWidth,
+    displayHeight,
+    left,
+    top,
+    maxX,
+    maxY,
+    sourceX: clamp(-left / scale, 0, Math.max(0, width - sourceSize)),
+    sourceY: clamp(-top / scale, 0, Math.max(0, height - sourceSize)),
+    sourceSize,
+  };
+}
 
 export function getSquareCrop(width: number, height: number): SquareCrop {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
@@ -69,11 +150,14 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number):
 }
 
 /**
- * Recorta a foto no centro e gera um WebP de 512 × 512 px.
+ * Recorta a foto no enquadramento escolhido e gera um WebP de 512 × 512 px.
  * Navegadores sem createImageBitmap mantêm o original; o servidor valida o
  * tamanho e o formato antes de gravar.
  */
-export async function prepareAvatarFile(file: File): Promise<PreparedAvatar> {
+export async function prepareAvatarFile(
+  file: File,
+  adjustment: AvatarCropAdjustment = {},
+): Promise<PreparedAvatar> {
   if (typeof createImageBitmap !== "function") {
     return readOriginal(file);
   }
@@ -86,7 +170,7 @@ export async function prepareAvatarFile(file: File): Promise<PreparedAvatar> {
   }
 
   try {
-    const crop = getSquareCrop(bitmap.width, bitmap.height);
+    const crop = getAvatarCropLayout(bitmap.width, bitmap.height, AVATAR_SIZE, adjustment);
     const canvas = document.createElement("canvas");
     canvas.width = AVATAR_SIZE;
     canvas.height = AVATAR_SIZE;
@@ -98,10 +182,10 @@ export async function prepareAvatarFile(file: File): Promise<PreparedAvatar> {
     context.clearRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
     context.drawImage(
       bitmap,
-      crop.sx,
-      crop.sy,
-      crop.size,
-      crop.size,
+      crop.sourceX,
+      crop.sourceY,
+      crop.sourceSize,
+      crop.sourceSize,
       0,
       0,
       AVATAR_SIZE,
