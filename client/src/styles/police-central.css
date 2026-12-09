@@ -4963,7 +4963,7 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 
 .pc-queue-tabs {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   overflow: visible;
   padding: 0 12px 10px;
@@ -4975,12 +4975,12 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   border: 1px solid var(--tab-border);
   border-radius: 8px;
   background: var(--tab-bg);
-  padding: 7px 4px;
-  font-size: 12px;
+  padding: 8px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.01em;
@@ -4990,12 +4990,8 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
   transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.pc-queue-tab:nth-child(-n + 3) {
-  grid-column: span 2;
-}
-
-.pc-queue-tab:nth-child(n + 4) {
-  grid-column: span 3;
+.pc-queue-tab:last-child {
+  grid-column: 1 / -1;
 }
 
 .pc-queue-tab:hover {
@@ -5018,18 +5014,18 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
   border-radius: 0;
   background: transparent;
   padding: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   line-height: 1.2;
   color: rgba(255, 255, 255, 0.9);
 }
 
 .pc-queue-tab.active span {
-  min-width: 16px;
+  min-width: 18px;
   border: 1px solid #ffffff;
   border-radius: 999px;
   background: #ffffff;
-  padding: 1px 3px;
+  padding: 1px 4px;
   color: var(--tab-pill-text);
 }
 
@@ -5171,18 +5167,18 @@ html[data-pc-workspace-theme="light"] [data-slot="sidebar-menu-button"][data-act
 
 @media (max-width: 380px) {
   .pc-queue-tab {
-    padding: 6px 3px;
-    font-size: 10.5px;
+    padding: 7px 4px;
+    font-size: 11.5px;
   }
 
   .pc-queue-tab span {
-    font-size: 10px;
+    font-size: 10.5px;
   }
 
   .pc-queue-tab.active span {
-    min-width: 15px;
-    padding: 1px 2px;
-    font-size: 9.5px;
+    min-width: 16px;
+    padding: 1px 3px;
+    font-size: 10px;
   }
 }
 
