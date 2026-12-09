@@ -2131,7 +2131,7 @@ export default function Dashboard() {
       priority: ev.priority || undefined,
       brand: ev.brand || ev.systemModel || undefined,
       clientId: selectedClient?.id || undefined,
-      clientName: ev.clientName || undefined,
+      clientName: resolveQueueClientDisplayName(ev, selectedClient || null),
       systemId: selectedSystem?.id || undefined,
       partnerCompanyId: (selectedClient as any)?.partnerCompanyId || undefined,
       operatorId: user?.id || undefined,
@@ -2196,7 +2196,7 @@ export default function Dashboard() {
         account: ev.account,
         alarmSystemId: ev.alarmSystemId || ev.incidentSystemId || undefined,
         clientId: selectedClient?.id || undefined,
-        clientName: selectedClient?.name || ev.clientName || undefined,
+        clientName: resolveQueueClientDisplayName(ev, selectedClient || null),
         partnerCompanyId: (selectedClient as any)?.partnerCompanyId || undefined,
         observations: attendingNotes,
         confirmedIncidentIds: bulkPreview.eligibleIncidentIds,
@@ -2927,7 +2927,7 @@ export default function Dashboard() {
           <div className="pc-occurrence-actions" data-testid="occurrence-actions">
             <span className="pc-occurrence-actions-label">Outras ações</span>
             {selectedSystem?.id && (
-              <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => setQuickScheduleSystem({ id: selectedSystem.id, account: selectedEvent.account, clientName: selectedClient?.fantasyName || selectedClient?.name || selectedEvent.clientName, brand: selectedSystem.brand, model: selectedSystem.model })}>
+              <button type="button" className="pc-btn pc-btn-secondary" disabled={!canOperateSelected} onClick={() => setQuickScheduleSystem({ id: selectedSystem.id, account: selectedEvent.account, clientName: clientDisplayName, brand: selectedSystem.brand, model: selectedSystem.model })}>
                 <CalendarClock className="h-4 w-4" /> Consultar agenda
               </button>
             )}
