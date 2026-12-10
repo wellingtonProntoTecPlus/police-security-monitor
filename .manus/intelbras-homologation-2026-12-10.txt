@@ -187,3 +187,19 @@ Sétima rodada (10/12/2026, ~14:55 UTC) — ajustes visuais e cadastro de vídeo
 - Bundle publicado contém “ARME STAY”, “Armado Stay”, “Armado Parcial” e a nova mensagem de consulta.
 - Testes: `pnpm check` passou; suíte completa 1007 passou/122 skipped; `pnpm build` passou.
 - Pendente: validação visual e funcional do usuário na bancada 0049 (PGM centralizada, quatro cores, Arme Stay e tempo de atualização do status).
+
+## 2026-12-10 16:20 UTC — Arme Total ou Arme Stay dentro do botão ARMAR
+
+- Corrigido o botão separado “ARME STAY” que ocupava o espaço da PGM no painel de Comandos. Ele foi removido; a PGM volta ao seu lugar.
+- O botão principal Arme/Desarme voltou ao padrão verde (Desarmado) e vermelho (Armado). O modo Stay aparece na etiqueta amarela e o modo Parcial na etiqueta roxa, sem trocar a cor de fundo do botão.
+- Ao clicar em ARMAR em uma central Intelbras, o painel abre a escolha “ARME TOTAL” ou “ARME STAY”; o comando continua sendo enviado pelo fluxo físico já homologado e registrado na ocorrência.
+- A confirmação no rodapé passou a dizer “Arme Stay confirmado com sucesso.”, “Arme confirmado com sucesso.” ou “Desarme confirmado com sucesso.”, sem termos técnicos.
+- O cálculo do status preserva o modo Stay mesmo depois do Contact ID de Arme normal e restaura as zonas inibidas quando a AMT-8000 é desarmada, conforme o manual da central.
+- Testes: `pnpm check` passou; suíte completa 1012 passou/122 skipped; `pnpm build` passou.
+- Commits: `cfa85db` (escolha de Arme) e `c9df775` (rótulos). Deploy final em andamento.
+
+## 2026-12-10 16:34 UTC — deploy final `c9df775` confirmado
+
+- VPS em `c9df775`; `dist/index.js` gerado às 16:33 UTC; PM2 `police-central` online, 0 unstable restarts; portas 3000/80/443 ativas; `https://policecentral.com.br/login` e `www` respondendo 200 (502 transitório durante o restart).
+- Bundle publicado contém “ARME TOTAL”, “ARME STAY” e “Como deseja armar?”.
+- Pendente: validação do usuário na bancada 0049 — PGM de volta ao lugar, botão verde/vermelho, escolha Arme Total/Stay, etiqueta amarela preservada após Contact ID, Desarme limpando zonas inibidas e atualização do status em poucos segundos.
