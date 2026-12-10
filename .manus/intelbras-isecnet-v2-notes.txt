@@ -1,0 +1,31 @@
+Intelbras AMT-8000 — protocolo ISECNet V2 confirmado em documento público
+
+Fonte: SDK "Protocolo IsecNet V1 para Alarmes Intelbras", aba "AMT 8000", publicado por Marcos Cheffen em https://pt.scribd.com/document/747107330/SDKCentraisDeAlarmeIntelbras-v1-0-1
+
+Enquadramento ISECNet V2 (exclusivo da linha AMT 8000):
+- DST ID: 2 bytes, sempre 0x0000 para o uso documentado.
+- SRC ID: 2 bytes, sempre 0x0000 para o uso documentado.
+- Num Bytes: 2 bytes; soma dos campos Comando (2 bytes) + Dados (0 a 1000 bytes). DST, SRC, Num Bytes e ChkSum não entram na soma.
+- Comando: 2 bytes.
+- Dados: 0 a 1000 bytes.
+- ChkSum: 1 byte, XOR de todos os bytes do quadro e depois XOR 0xFF.
+O protocolo V2 é uma evolução do V1 e a única diferença é o formato do pacote. É usado na comunicação com centrais da linha AMT 8000. Eventos usam o mesmo protocolo de recepção das demais centrais.
+
+ISECMobile (para AMT 8000 via AMT Remoto/AMT Mobile):
+- O frame ISECMobile usa delimitadores 0x21 ("!"), senha ASCII de 4 a 6 dígitos, comando de 1 ou 2 bytes, conteúdo e 0x21 final.
+- O SDK v1.0.1 (modelos AMT 2018/4010) descreve o comando de 1 byte 0x41 para ativar e 0x44 para desativar. A planilha específica da AMT-8000 fornecida pelo usuário descreve o comando de 2 bytes 0x401E para ativar/desativar, com partição e operação nos dados.
+- A senha aceita no ISECMobile é a Senha Master ou uma senha de usuário. A Senha de Acesso Remoto só é aceita no ISECProgram.
+
+F0F0 no AMT 8000:
+- O documento AMT 8000 descreve F0F0 como autenticação para leitura de fotos, seguida de 0x0BB0 e F0F1. Não é, por si só, prova do handshake de Arme/Desarme.
+- O SDK V2 usa DST/SRC/Num Bytes/Comando 2 bytes/Dados/Checksum, o que permite encapsular 0x401E diretamente, sem o E7 do ISECProgram.
+
+Bancada de produção consultada (somente leitura):
+- Sistema 29, conta 0049, INTELBRAS, modelo Amt-8000, firmware 2.4, MAC 7B255F, 1 partição, porta 9271, ativa/online, remoteCommandLabEnabled=1.
+- Credenciais cadastradas: intelbras_master, intelbras_installer e intelbras_remote_configuration, todas com segredo cifrado presente.
+- Último evento: 401 R em 09/12/2026 23:51:57, "Armado por Usuário 100" (usuário Master). Isso confirma que a Senha Master está operacional na bancada.
+
+Hipótese de implementação a validar:
+Quadro ISECNet V2 = 00 00 00 00 [numHi numLo] 40 1E [partição] [operação] [checksum].
+O comando 0x401E é a operação; os dados são partição (0x01–0x10, 0xFF todas) e operação (0x00 desarmar, 0x01 armar, 0x02 Stay, 0x03 forçado). A resposta de sucesso é 0x401E com partição/estado; NACK é 0xF0FD com código.
+Ainda falta confirmar se a autenticação da Senha Master precede o 0x401E no mesmo frame ISECMobile (0x21 senha 40 1E ... 0x21) ou se o V2 usa um comando de autenticação separado.

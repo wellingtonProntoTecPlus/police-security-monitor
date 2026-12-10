@@ -1,0 +1,30 @@
+Evidência de bancada Compatec — 09/12/2026
+Sistema: Compatec 0334, MAC C1BDCB, porta 9112, online, modo de bancada ativo.
+Teste do usuário:
+1. Central DESARMADA no aplicativo oficial.
+2. Ocorrência manual da conta 0334, setor 1 marcado em "Inibir", clique em ARMAR.
+3. Aplicativo oficial confirmou ARMADO PARCIAL e Setor 1 Inibido.
+
+Comando gerado: #261, configure_zones, status responded, executado 2026-12-10T00:12:00Z.
+Payload AK2: MB=AK2[0088,0088,0088,0088,0000,...]
+Payload AK1: MB=AK1[0088,0080,0080,0080,0000,...]
+Resposta: MB=KA1.
+Setores no payload: 1 armado+anulado; 2,3,4 armados+anulação retirada.
+Não houve evento Contact ID novo depois do comando; o último evento continua sendo 701 E (Desarme por App) de 19:05.
+Portanto, o estado físico mudou para ARMADO PARCIAL, mas o Dashboard continua sem uma fonte Contact ID para esse estado.
+
+Conclusão:
+- O fluxo AK2→AK1 está fisicamente homologado para Arme Parcial com inibição de setor na bancada 0334.
+- KA1 confirma recebimento; o operador confirmou visualmente o estado final no aplicativo oficial.
+- É necessário representar no Dashboard o estado "ARMADO PARCIAL" a partir do comando configure_zones bem-sucedido (status responded) quando o payload tiver armState="armed" e bypassState="annulled", sem criar evento Contact ID artificial.
+- Um Desarme Contact ID real posterior deve prevalecer e encerrar o estado parcial.
+- O estado deve persistir após reinício, pois o comando está gravado em alarm_remote_commands.
+- O modal e os contadores devem mostrar "ARMADO PARCIAL" e os setores inibidos.
+- A ação no histórico deve ser apresentada como "Arme Parcial", não apenas "Configuração de setores".
+
+Comandos de referência:
+- #231 em 08/12: setores 1 e 3 inibidos, mesmo padrão, KA1.
+- #234 em 09/12 01:36: setor 1 inibido, mesmo padrão, KA1.
+- #261 em 10/12 00:12: teste confirmado visualmente pelo usuário.
+
+Correção conceitual do usuário em 10/12/2026: inibir setor e armar é Arme Parcial, não Arme Stay. Arme Stay é o autoisolamento configurado para o botão Stay ou comando específico de Stay; esse modo próprio da central não foi implementado na Compatec.

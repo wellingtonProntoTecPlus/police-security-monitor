@@ -8,14 +8,15 @@ import bcrypt from "bcryptjs";
 import { TRPCError } from "@trpc/server";
 import { AUTH_SESSION_LIFETIME_MS, createAuthSessionToken, hashAuthSessionToken } from "./_core/localSession";
 import { notifyAuthSessionsRevoked } from "./_core/authSessionRuntime";
-import { INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE, remoteCommandCredentialKinds } from "@shared/remoteCommandCredentialProfiles";
-import { buildCompatecSimulationPayload, compatecZoneConfigurationInputSchema, intelbrasPhysicalCommandInputSchema, isConfirmedCompatecBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, remoteCommandSimulationInputSchema, remoteCommandTypes, standaloneCompatecZoneConfigurationInputSchema, validateRemoteCommandTarget } from "./remoteCommandContract";
+import { INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE, INTELBRAS_PHYSICAL_COMMAND_ENABLED, remoteCommandCredentialKinds } from "@shared/remoteCommandCredentialProfiles";
+import { buildCompatecSimulationPayload, compatecZoneConfigurationInputSchema, intelbrasPhysicalCommandInputSchema, isConfirmedCompatecBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, remoteCommandSimulationInputSchema, remoteCommandTypes, standaloneCompatecZoneConfigurationInputSchema, validateIntelbrasPhysicalTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
 import { buildVettiSimulationPayload, validateVettiSimulationTarget } from "./vettiCommandSimulation";
 import { canRestoreVettiZone } from "@shared/vettiZoneRules";
-import { sendCompatecMw1PhysicalCommand, sendCompatecMw1StatusQuery } from "./receiver";
+import { isIntelbrasSessionActive, sendCompatecMw1PhysicalCommand, sendCompatecMw1StatusQuery, sendIntelbrasPhysicalCommand } from "./receiver";
 import { uploadCompanyLogo } from "./companyLogo";
 import { uploadUserAvatar } from "./userAvatar";
 import { buildIntelbrasSimulationPayload, validateIntelbrasSimulationTarget } from "./intelbrasCommandSimulation";
+import { buildIntelbrasAmt8000CommandPayload, INTELBRAS_AMT8000_TRANSPORT_MODE } from "./receiver/intelbrasAmt8000Protocol";
 import { buildRemoteCommandRequestNote } from "./remoteCommandEventCorrelation";
 import { emitIncidentStateChanged } from "./_core/socketEvents";
 import { emitOperatorShiftNotice, isOperatorSessionSocketConnected } from "./_core/operatorShiftRuntime";
@@ -1564,8 +1565,68 @@ export const appRouter = router({
       });
       return { ...created, status: "simulated" as const };
     }),
-    sendIntelbrasPhysical: operatorProcedure.input(intelbrasPhysicalCommandInputSchema).mutation(async (): Promise<{ id: number; status: "failed"; message: string }> => {
-      throw new TRPCError({ code: "PRECONDITION_FAILED", message: INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE });
+    sendIntelbrasPhysical: operatorProcedure.input(intelbrasPhysicalCommandInputSchema).mutation(async ({ input, ctx }): Promise<{ id: number; status: "sent" | "failed"; message: string }> => {
+      if (!INTELBRAS_PHYSICAL_COMMAND_ENABLED) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE });
+      }
+      await assertPartnerSystemScope(ctx, input.alarmSystemId);
+      const system = await db.getOperationalAlarmSystem(input.alarmSystemId);
+      if (!system) throw new TRPCError({ code: "NOT_FOUND", message: "Sistema de alarme não encontrado" });
+      if (!isPhysicalIntelbrasSystem(system)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "O comando físico está disponível somente para uma AMT-8000 ativa com MAC cadastrado." });
+      }
+      if (!system.remoteCommandLabEnabled) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Comandos bloqueados. Um administrador deve habilitar a bancada AMT-8000 no cadastro desta central." });
+      }
+      const targetError = validateIntelbrasPhysicalTarget(input);
+      if (targetError) throw new TRPCError({ code: "BAD_REQUEST", message: targetError });
+      const credentials = await db.getAlarmRemoteCredentialStatus(system.id);
+      if (!credentials.credentials.some((credential) => credential.credentialKind === "intelbras_master")) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Cadastre a Senha Master da central AMT-8000 antes do Arme/Desarme físico." });
+      }
+      if (!isIntelbrasSessionActive(system.id)) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A central está sem sessão ativa no receptor. O comando não será guardado para envio tardio." });
+      }
+      const currentState = await db.getLatestArmDisarmStatusForSystem(system.id);
+      const requiredQualifier = input.commandType === "disarm" ? "R" : "E";
+      if (!currentState || currentState.qualifier !== requiredQualifier) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O comando fica bloqueado até haver um estado Armado ou Desarmado confirmado que corresponda à ação desejada." });
+      }
+
+      const commandPayload = buildIntelbrasAmt8000CommandPayload({
+        commandType: input.commandType,
+        partition: input.partition,
+      });
+      const reservation = await db.createExclusiveIntelbrasPhysicalCommand({
+        alarmSystemId: system.id,
+        incidentId: input.incidentId ?? null,
+        operatorId: ctx.user.id,
+        brand: "INTELBRAS",
+        commandType: input.commandType,
+        transportMode: INTELBRAS_AMT8000_TRANSPORT_MODE,
+        status: "queued",
+        partition: input.partition,
+        zoneNumber: null,
+        pgmNumber: null,
+        reason: input.reason,
+        commandPayload,
+        responsePayload: "Comando físico autorizado; aguardando o início da autenticação F0F0 na sessão identificada da AMT-8000.",
+        executedAt: null,
+      });
+      if (!reservation.created) {
+        throw new TRPCError({ code: "CONFLICT", message: `Já existe uma ação física Intelbras em andamento (comando ${reservation.activeCommandId}, status ${reservation.activeStatus}). Aguarde a resposta ou a falha auditada antes de solicitar outra.` });
+      }
+
+      const delivery = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: reservation.id });
+      if (!delivery.sent) {
+        await db.updateAlarmRemoteCommandDelivery(reservation.id, {
+          status: "failed",
+          responsePayload: delivery.message,
+          executedAt: new Date(),
+        });
+        return { id: reservation.id, status: "failed" as const, message: delivery.message };
+      }
+      return { id: reservation.id, status: "sent" as const, message: delivery.message };
     }),
     queryVettiBenchStatus: operatorProcedure.input(z.object({
       alarmSystemId: z.number(),
@@ -1770,10 +1831,13 @@ export const appRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "O Desarme MicroBus real está disponível somente para centrais Compatec ativas e cadastradas" });
       }
       const currentState = await db.getLatestArmDisarmStatusForSystem(system.id);
-      if (!currentState || currentState.qualifier !== "R" || !isCurrentCompatecStateEventSource(currentState, system)) {
+      const stateFromPartialArmCommand = currentState && "source" in currentState && currentState.source === "compatec_zone_command";
+      if (!currentState || currentState.qualifier !== "R" || (!stateFromPartialArmCommand && !isCurrentCompatecStateEventSource(currentState, system))) {
         throw new TRPCError({ code: "CONFLICT", message: "Não foi possível confirmar o estado armado desta central. Verifique no cadastro a conta, a porta do receptor e a identificação física (MAC/IMEI) e tente novamente." });
       }
-      const auditReason = getCompatecDisarmAuditReason(input.reason, currentState.id);
+      const auditReason = stateFromPartialArmCommand
+        ? `${input.reason.trim()}; estado armado parcial conferido no comando #${(currentState as any).commandId}`
+        : getCompatecDisarmAuditReason(input.reason, currentState.id);
       const payload = "MB=AK4[12]\r\n";
       const reservation = await db.createExclusiveCompatecPhysicalCommand({
         alarmSystemId: system.id, incidentId: input.incidentId ?? null, operatorId: ctx.user.id,

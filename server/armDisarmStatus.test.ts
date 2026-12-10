@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLatestArmDisarmStatusBySystem, isArmDisarmStatusEvent } from "./armDisarmStatus";
+import { getLatestArmDisarmStatusBySystem, isArmDisarmStatusEvent, mergeCompatecZoneCommandStatuses } from "./armDisarmStatus";
 
 describe("status operacional de arme e desarme", () => {
   it("usa a conta cadastrada do sistema para normalizar evento Vetti legado", () => {
@@ -62,5 +62,69 @@ describe("status operacional de arme e desarme", () => {
       { account: "0100", brand: "VETTI", eventCode: "3401", qualifier: "E", receivedAt: new Date("2026-10-31T20:00:00.000Z"), alarmSystemId: 99 },
     ], [{ id: 99, account: "0100" }]);
     expect(statuses[0]).toMatchObject({ state: "armed", qualifier: "E", eventCode: "3401" });
+  });
+
+  it("aplica um Arme Parcial confirmado depois do último Desarme Contact ID", () => {
+    const statuses = mergeCompatecZoneCommandStatuses([
+      { account: "0334", qualifier: "E", receivedAt: new Date("2026-12-09T19:05:00.000Z"), alarmSystemId: 1, brand: "COMPATEC", eventCode: "701", state: "disarmed" },
+    ], [{ id: 1, account: "0334" }], [{
+      alarmSystemId: 1,
+      commandId: 261,
+      executedAt: new Date("2026-12-10T00:12:00.000Z"),
+      mode: "partial",
+      bypassedZoneNumbers: [1],
+    }]);
+
+    expect(statuses).toEqual([{
+      account: "0334",
+      qualifier: "R",
+      receivedAt: new Date("2026-12-10T00:12:00.000Z"),
+      alarmSystemId: 1,
+      brand: "COMPATEC",
+      state: "armed",
+      mode: "partial",
+      source: "compatec_zone_command",
+      commandId: 261,
+      bypassedZoneNumbers: [1],
+    }]);
+  });
+
+  it("mantém o Desarme Contact ID quando ele é posterior ao comando de Arme Parcial", () => {
+    const statuses = mergeCompatecZoneCommandStatuses([
+      { account: "0334", qualifier: "E", receivedAt: new Date("2026-12-10T00:20:00.000Z"), alarmSystemId: 1, brand: "COMPATEC", eventCode: "701", state: "disarmed" },
+    ], [{ id: 1, account: "0334" }], [{
+      alarmSystemId: 1,
+      commandId: 261,
+      executedAt: new Date("2026-12-10T00:12:00.000Z"),
+      mode: "partial",
+      bypassedZoneNumbers: [1],
+    }]);
+
+    expect(statuses[0]).toMatchObject({ state: "disarmed", eventCode: "701" });
+    expect(statuses[0].mode).toBeUndefined();
+  });
+
+  it("cria o estado Armado Parcial a partir de comando sem evento Contact ID", () => {
+    const statuses = mergeCompatecZoneCommandStatuses([], [{ id: 1, account: "0334" }], [{
+      alarmSystemId: 1,
+      commandId: 261,
+      executedAt: new Date("2026-12-10T00:12:00.000Z"),
+      mode: "partial",
+      bypassedZoneNumbers: [1, 3],
+    }]);
+
+    expect(statuses[0]).toMatchObject({ account: "0334", state: "armed", mode: "partial", source: "compatec_zone_command", commandId: 261 });
+  });
+
+  it("não aplica comando de sistema inativo ou de conta transitória", () => {
+    const statuses = mergeCompatecZoneCommandStatuses([], [
+      { id: 1, account: "0334", isActive: false },
+      { id: 2, account: "0000" },
+    ], [
+      { alarmSystemId: 1, commandId: 261, executedAt: new Date("2026-12-10T00:12:00.000Z"), mode: "partial", bypassedZoneNumbers: [1] },
+      { alarmSystemId: 2, commandId: 262, executedAt: new Date("2026-12-10T00:13:00.000Z"), mode: "partial", bypassedZoneNumbers: [1] },
+    ]);
+
+    expect(statuses).toEqual([]);
   });
 });

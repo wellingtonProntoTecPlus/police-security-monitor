@@ -41,12 +41,13 @@ describe("painéis operacionais do tratamento", () => {
     expect(dashboardSource).toContain("Zonas e setores");
   });
 
-  it("mantém simulação Intelbras e bloqueia o físico até validar o fluxo de Senha Master", () => {
+  it("mostra somente o comando físico Intelbras no fluxo de Senha Master", () => {
     expect(dashboardSource).toContain('selectedRemoteBrand !== "INTELBRAS"');
     expect(dashboardSource).toContain("resolveRemoteCommandIdentity");
     expect(dashboardSource).toContain("Comando remoto Intelbras AMT-8000");
-    expect(dashboardSource).toContain('command === "arm" || command === "disarm"');
-    expect(dashboardSource).toContain("A simulação não transmite");
+    expect(dashboardSource).toContain("ISECnet V2 físico");
+    expect(dashboardSource).toContain("F0F0 com Senha Master");
+    expect(dashboardSource).toContain("401E");
     expect(dashboardSource).toContain("selectedIntelbrasPhysicalEnabled");
     expect(dashboardSource).toContain("selectedIntelbrasBenchEnabled");
     expect(dashboardSource).toContain("selectedIntelbrasPasswordConfigured");
@@ -55,7 +56,7 @@ describe("painéis operacionais do tratamento", () => {
     expect(dashboardSource).toContain("INTELBRAS_PHYSICAL_COMMAND_ENABLED");
     expect(dashboardSource).toContain("INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE");
     expect(dashboardSource).toContain("A Senha Master é diferente da senha de configuração/acesso remoto");
-    expect(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE).toContain("O comando 401E com autenticação Master ainda não está implementado");
+    expect(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE).toContain("ISECnet V2");
     expect(dashboardSource).toContain("if (!INTELBRAS_PHYSICAL_COMMAND_ENABLED)");
     expect(dashboardSource).not.toContain("A tela oferece apenas a ação contextual e nenhuma tentativa desconectada será enviada depois.");
   });

@@ -22,23 +22,31 @@ describe("autorização dos comandos MicroBus de bancada", () => {
     expect(receiverSource).not.toContain("buildIntelbrasIsecnetArmDisarmFrame");
   });
 
-  it("mantém o Arme/Desarme AMT-8000 fisicamente bloqueado enquanto o protocolo de Senha Master não está validado", () => {
-    expect(INTELBRAS_PHYSICAL_COMMAND_ENABLED).toBe(false);
-    expect(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE).toContain("Senha Master");
+  it("mantém o Arme/Desarme AMT-8000 limitado à bancada, à sessão física e à Senha Master", () => {
+    expect(INTELBRAS_PHYSICAL_COMMAND_ENABLED).toBe(true);
+    expect(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE).toContain("ISECnet V2");
     expect(source).toContain("sendIntelbrasPhysical: operatorProcedure");
     const physicalRoute = source.slice(source.indexOf("sendIntelbrasPhysical: operatorProcedure"), source.indexOf("queryVettiBenchStatus: operatorProcedure"));
-    expect(physicalRoute).toContain("throw new TRPCError({ code: \"PRECONDITION_FAILED\"");
-    expect(physicalRoute).not.toContain("createExclusiveIntelbrasPhysicalCommand");
-    expect(physicalRoute).not.toContain("sendIntelbrasPhysicalCommand(");
+    expect(physicalRoute).toContain("isPhysicalIntelbrasSystem(system)");
+    expect(physicalRoute).toContain("validateIntelbrasPhysicalTarget(input)");
+    expect(physicalRoute).toContain("system.remoteCommandLabEnabled");
+    expect(physicalRoute).toContain("isIntelbrasSessionActive(system.id)");
+    expect(physicalRoute).toContain('credential.credentialKind === "intelbras_master"');
+    expect(physicalRoute).toContain("buildIntelbrasAmt8000CommandPayload");
+    expect(physicalRoute).toContain("createExclusiveIntelbrasPhysicalCommand");
+    expect(physicalRoute).toContain("sendIntelbrasPhysicalCommand(");
+    expect(physicalRoute).toContain("await assertPartnerSystemScope");
+    expect(physicalRoute).toContain("requiredQualifier");
     expect(physicalRoute).not.toContain('getAlarmRemoteCredentialForTransport(system.id, "intelbras_remote_configuration")');
-    expect(physicalRoute).not.toContain("await assertPartnerSystemScope");
     expect(receiverSource).toContain("rememberActiveIntelbrasSession");
     expect(receiverSource).toContain("consumeIntelbrasPhysicalResponse");
     expect(receiverSource).not.toContain("deliverPendingIntelbrasPhysicalCommand");
     expect(receiverSource).toContain("Comandos Intelbras de alternância nunca são disparados automaticamente");
     const pendingQuery = databaseSource.slice(databaseSource.indexOf("export async function getPendingIntelbrasPhysicalCommand"), databaseSource.indexOf("export async function setAlarmSystemRemoteCommandLabEnabled"));
     expect(pendingQuery).toContain('eq(alarmRemoteCommands.status, "queued")');
+    expect(pendingQuery).toContain("INTELBRAS_AMT8000_TRANSPORT_MODE");
     expect(pendingQuery).not.toContain('inArray(alarmRemoteCommands.status, ["queued", "waiting_connection"])');
+    expect(databaseSource).toContain("Comando legado E7/0x16 encerrado sem transmissão");
   });
 
   it("mantém consultas restritas à bancada e permite o Desarme somente para Compatec ativa", () => {

@@ -1,4 +1,5 @@
 import { isManualCompatecNonApplication } from "@shared/compatecCommandReconciliation";
+import { getCompatecZoneActionLabel } from "@shared/compatecZoneConfiguration";
 
 export type RemoteCommandEventCandidate = {
   brand: string;
@@ -32,9 +33,9 @@ export function formatCompatecZoneChanges(changes: CompatecZoneChangeAudit[] = [
   });
 }
 
-export function getRemoteCommandActionLabel(commandType: string) {
+export function getRemoteCommandActionLabel(commandType: string, zoneChanges?: CompatecZoneChangeAudit[] | null) {
   return commandType === "configure_zones"
-    ? "Configuração de setores via PoliceCentral"
+    ? getCompatecZoneActionLabel(zoneChanges)
     : commandType === "arm"
     ? "Arme remoto via PoliceCentral"
     : commandType === "disarm"
@@ -96,7 +97,7 @@ export function buildRemoteCommandRequestNote(input: {
 }) {
   return [
     `[COMANDO REMOTO #${input.commandId} SOLICITADO]`,
-    `Ação: ${getRemoteCommandActionLabel(input.commandType)}`,
+    `Ação: ${getRemoteCommandActionLabel(input.commandType, input.zoneChanges)}`,
     "Origem: PoliceCentral (Central de Monitoramento)",
     `Operador: ${input.operatorName}`,
     input.zoneNumber ? `Zona: ${input.zoneNumber}` : null,
@@ -121,7 +122,7 @@ export function buildRemoteCommandOccurrenceText(input: {
   zoneNumber?: number | null;
   zoneChanges?: CompatecZoneChangeAudit[];
 }) {
-  const action = getRemoteCommandActionLabel(input.commandType);
+  const action = getRemoteCommandActionLabel(input.commandType, input.zoneChanges);
   const outcome = getRemoteCommandOutcomeLabel(input.status, input.commandType, input.response);
   return {
     eventCode: "REMOTE",

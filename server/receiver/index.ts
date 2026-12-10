@@ -11,7 +11,7 @@ import { formatSafeCaptureLog, getSafeCaptureFrames, getSafeCaptureSummary, isSa
 import { forgetConfirmedJflEndpoint, getConfirmedJflEndpoint, refreshConfirmedJflEndpoint, rememberConfirmedJflEndpoint } from './jflKeepAliveContinuation';
 import { buildJflActive8wConnectionAcknowledgement, buildJflStatusRequest, isJflActive8wV8Connection, isJflActive8wV8StatusReply } from './jflActive8wProtocol';
 import { forgetConfirmedIntelbrasEndpoint, rememberConfirmedIntelbrasEndpoint } from './intelbrasIsecnetContinuation';
-import { clearIntelbrasSession, consumeIntelbrasPhysicalResponse, rememberActiveIntelbrasSession, sendIntelbrasPhysicalCommand } from './intelbrasPhysicalTransport';
+import { clearIntelbrasSession, consumeIntelbrasPhysicalResponse, rememberActiveIntelbrasSession, sendIntelbrasPhysicalCommand, setIntelbrasPhysicalConfirmationEmitter } from './intelbrasPhysicalTransport';
 import { isVettiKeepAliveFrame, parseVettiLoginIdentity, resolveVettiEventAccount, type VettiLoginIdentity } from './vettiProtocol';
 import { getOperationalDeliveryPlan, resolveSystemAccount } from './systemAccount';
 import { getAutomaticOccurrenceAssociation } from './automaticOccurrenceAssociation';
@@ -76,6 +76,7 @@ onAlarmSystemsRetired((systemIds) => {
 
 export function setEventCallback(cb: EventCallback) {
   eventCallback = cb;
+  setIntelbrasPhysicalConfirmationEmitter((event) => eventCallback?.(event));
 }
 
 function cancelRadioengeObservationTimer(incidentId: number) {

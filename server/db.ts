@@ -43,7 +43,7 @@ import { finalizations, InsertFinalization } from "../drizzle/schema";
 import { ENV } from './_core/env';
 import { findCapturedPanelCandidates, resolveUniqueCapturedPanelCandidate, type SafeCaptureFrame } from "./receiver/safeCapture";
 import { canCloseIncidentAfterReport } from "./occurrenceClosureContract";
-import { getLatestArmDisarmStatusBySystem, isArmDisarmStatusEvent, STANDARD_ARM_DISARM_EVENT_CODES } from "./armDisarmStatus";
+import { getLatestArmDisarmStatusBySystem, isArmDisarmStatusEvent, mergeCompatecZoneCommandStatuses, STANDARD_ARM_DISARM_EVENT_CODES, type CompatecZoneCommandStatus } from "./armDisarmStatus";
 import { verifyPersistedAlarmUser } from "./alarmUserPersistence";
 import { classifyContactIdOperationalEvent, evaluateAlarmSchedule } from "./alarmSchedulePolicy";
 import { getScheduleOverrideWindow, type ScheduleOverrideDuration } from "./alarmScheduleOverrideWindow";
@@ -60,6 +60,7 @@ import { prepareAlarmSystemCreatePayload, prepareClientProcedurePayload, prepare
 import { measureKeepAlive } from "./keepAliveTracking";
 import { getKeepAliveConnectionStatus } from "./keepAliveStatus";
 import { buildCompatecZoneConfigurationPayload, type CompatecZoneConfigurationChange } from "./remoteCommandContract";
+import { getCompatecZoneArmMode } from "@shared/compatecZoneConfiguration";
 import { processKeepAliveDisconnectCandidates, type KeepAliveDisconnectCandidate } from "./keepAliveDisconnectWorkflow";
 import { enrichClientsWithAccounts } from "./clientAccountList";
 import { matchesOperationalEventGroup, resolveOperationalEventCategory, type EventReportGroup } from "./operationalEventReport";
@@ -67,6 +68,7 @@ import { getPublicBrandingOrNull } from "./publicBrandingFallback";
 import { decryptRemoteCommandCredential, encryptRemoteCommandCredential } from "./remoteCommandCredentials";
 import { decryptDvrPassword, encryptDvrPassword } from "./dvrPasswordEncryption";
 import { deriveVettiCommandUser } from "@shared/remoteCommandCredentialProfiles";
+import { INTELBRAS_AMT8000_TRANSPORT_MODE } from "./receiver/intelbrasAmt8000Protocol";
 import { buildRemoteCommandIncidentNotes, buildRemoteCommandRequestNote, getRemoteCommandActionLabel, isConfirmedRemoteCommandEventMatch } from "./remoteCommandEventCorrelation";
 import { resolveExistingActiveChildAction, resolveIncidentOwnershipAction, type IncidentOwnershipStatus } from "./incidentOwnershipPolicy";
 import { canBulkFinalizeIncident } from "@shared/incidentBulkFinalization";
@@ -1576,7 +1578,7 @@ async function syncCompatecRemoteCommandOccurrence(tx: any, command: typeof alar
   const marker = `[COMANDO REMOTO #${command.id}]`;
   const compactObservations = buildCompactRemoteCommandSummary([{
     commandType: command.commandType,
-    action: getRemoteCommandActionLabel(command.commandType),
+    action: getRemoteCommandActionLabel(command.commandType, zoneChanges),
     reason: command.reason,
     status: command.status,
     response: command.responsePayload,
@@ -1959,6 +1961,19 @@ export async function createExclusiveIntelbrasPhysicalCommand(data: InsertAlarmR
       .from(alarmSystems)
       .where(eq(alarmSystems.id, data.alarmSystemId))
       .for("update");
+    // O fluxo E7/0x11→0x16→0x15 era programação, não Arme/Desarme. Comandos
+    // ativos desse transporte são encerrados sem transmissão para não bloquear
+    // a nova fila ISECnet V2 nem executar um quadro incompatível.
+    await tx.update(alarmRemoteCommands).set({
+      status: "expired",
+      responsePayload: "Comando legado E7/0x16 encerrado sem transmissão: o Arme/Desarme AMT-8000 passou a usar autenticação F0F0 e comando 401E no ISECnet V2.",
+      executedAt: new Date(),
+    }).where(and(
+      eq(alarmRemoteCommands.alarmSystemId, data.alarmSystemId),
+      eq(alarmRemoteCommands.brand, "INTELBRAS"),
+      eq(alarmRemoteCommands.transportMode, "intelbras_amt8000_e7"),
+      inArray(alarmRemoteCommands.status, ["queued", "waiting_connection", "dispatching", "sent"]),
+    ));
     const staleBefore = new Date(Date.now() - 45_000);
     const expiredMessage = "Comando Intelbras expirado sem transmissão. Comandos de alternância não são executados após reconexão tardia.";
     await tx.update(alarmRemoteCommands).set({
@@ -1968,7 +1983,7 @@ export async function createExclusiveIntelbrasPhysicalCommand(data: InsertAlarmR
     }).where(and(
       eq(alarmRemoteCommands.alarmSystemId, data.alarmSystemId),
       eq(alarmRemoteCommands.brand, "INTELBRAS"),
-      eq(alarmRemoteCommands.transportMode, "intelbras_amt8000_e7"),
+      eq(alarmRemoteCommands.transportMode, INTELBRAS_AMT8000_TRANSPORT_MODE),
       eq(alarmRemoteCommands.status, "waiting_connection"),
     ));
     await tx.update(alarmRemoteCommands).set({
@@ -1978,7 +1993,7 @@ export async function createExclusiveIntelbrasPhysicalCommand(data: InsertAlarmR
     }).where(and(
       eq(alarmRemoteCommands.alarmSystemId, data.alarmSystemId),
       eq(alarmRemoteCommands.brand, "INTELBRAS"),
-      eq(alarmRemoteCommands.transportMode, "intelbras_amt8000_e7"),
+      eq(alarmRemoteCommands.transportMode, INTELBRAS_AMT8000_TRANSPORT_MODE),
       eq(alarmRemoteCommands.status, "queued"),
       lte(alarmRemoteCommands.createdAt, staleBefore),
     ));
@@ -1987,7 +2002,7 @@ export async function createExclusiveIntelbrasPhysicalCommand(data: InsertAlarmR
       .where(and(
         eq(alarmRemoteCommands.alarmSystemId, data.alarmSystemId),
         eq(alarmRemoteCommands.brand, "INTELBRAS"),
-        eq(alarmRemoteCommands.transportMode, "intelbras_amt8000_e7"),
+        eq(alarmRemoteCommands.transportMode, INTELBRAS_AMT8000_TRANSPORT_MODE),
         inArray(alarmRemoteCommands.status, ["queued", "dispatching", "dispatch_unknown", "sent"]),
       ))
       .orderBy(alarmRemoteCommands.id)
@@ -2599,18 +2614,18 @@ export async function recordRemoteCommandConfirmation(input: {
 
     const [operator] = await tx.select({ name: users.name }).from(users).where(eq(users.id, command.operatorId)).limit(1);
     const operatorName = operator?.name || "Operador autenticado";
-    const actionLabel = getRemoteCommandActionLabel(command.commandType);
+    let zoneChanges: CompatecZoneConfigurationChange[] = [];
+    try {
+      const payload = JSON.parse(command.commandPayload);
+      if (Array.isArray(payload.zoneChanges)) zoneChanges = payload.zoneChanges;
+    } catch { /* Comandos legados podem não incluir zonas estruturadas. */ }
+    const actionLabel = getRemoteCommandActionLabel(command.commandType, zoneChanges);
     const isCompatecPhysicalAction = command.brand === "COMPATEC"
       && command.transportMode === "microbus_compatec"
       && ["arm", "disarm", "isolate_zone", "restore_zone", "configure_zones"].includes(command.commandType);
     const occurrenceId = isCompatecPhysicalAction
       ? await syncCompatecRemoteCommandOccurrence(tx, updatedCommand)
       : null;
-    let zoneChanges: CompatecZoneConfigurationChange[] = [];
-    try {
-      const payload = JSON.parse(command.commandPayload);
-      if (Array.isArray(payload.zoneChanges)) zoneChanges = payload.zoneChanges;
-    } catch { /* Comandos legados podem não incluir zonas estruturadas. */ }
     const incidentNote = buildRemoteCommandIncidentNotes({
       commandId: command.id,
       commandLabel: actionLabel,
@@ -2825,7 +2840,7 @@ export async function getPendingIntelbrasPhysicalCommand(alarmSystemId: number) 
     eq(alarmRemoteCommands.alarmSystemId, alarmSystemId),
     eq(alarmRemoteCommands.brand, "INTELBRAS"),
     inArray(alarmRemoteCommands.commandType, ["arm", "disarm"]),
-    eq(alarmRemoteCommands.transportMode, "intelbras_amt8000_e7"),
+    eq(alarmRemoteCommands.transportMode, INTELBRAS_AMT8000_TRANSPORT_MODE),
     eq(alarmRemoteCommands.status, "queued"),
   )).orderBy(alarmRemoteCommands.id).limit(1);
   return result[0];
@@ -5359,6 +5374,34 @@ export async function deleteSystemUser(id: number) {
 // ============================================================
 // ARM/DISARM STATUS (Armados/Desarmados)
 // ============================================================
+function parseCompatecZoneCommandStatus(command: {
+  id: number;
+  alarmSystemId: number;
+  executedAt: Date | null;
+  commandPayload: string;
+}): CompatecZoneCommandStatus | undefined {
+  try {
+    const payload = JSON.parse(command.commandPayload) as { zoneChanges?: CompatecZoneConfigurationChange[] };
+    const zoneChanges = Array.isArray(payload.zoneChanges) ? payload.zoneChanges : [];
+    const mode = getCompatecZoneArmMode(zoneChanges);
+    // O desarme total continua sendo confirmado por evento Contact ID. Um
+    // desarme parcial de setores não pode desarmar o painel inteiro.
+    if (mode !== "armed" && mode !== "partial") return undefined;
+    return {
+      alarmSystemId: command.alarmSystemId,
+      commandId: command.id,
+      executedAt: command.executedAt,
+      mode,
+      bypassedZoneNumbers: zoneChanges
+        .filter((change) => change.bypassState === "annulled")
+        .map((change) => change.zoneNumber)
+        .sort((left, right) => left - right),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export async function getLatestArmDisarmStatusForSystem(alarmSystemId: number) {
   const db = await getDb();
   if (!db) return undefined;
@@ -5377,7 +5420,43 @@ export async function getLatestArmDisarmStatusForSystem(alarmSystemId: number) {
     eq(alarmEvents.alarmSystemId, alarmSystemId),
     inArray(alarmEvents.eventCode, [...STANDARD_ARM_DISARM_EVENT_CODES, "701", "3401", "3403", "3407", "3441", "456"]),
   )).orderBy(desc(alarmEvents.receivedAt), desc(alarmEvents.id));
-  return rows.find((event) => isArmDisarmStatusEvent(event));
+  const latestEvent = rows.find((event) => isArmDisarmStatusEvent(event));
+  const [latestZoneCommand] = await db.select({
+    id: alarmRemoteCommands.id,
+    alarmSystemId: alarmRemoteCommands.alarmSystemId,
+    executedAt: alarmRemoteCommands.executedAt,
+    commandPayload: alarmRemoteCommands.commandPayload,
+  }).from(alarmRemoteCommands).where(and(
+    eq(alarmRemoteCommands.alarmSystemId, alarmSystemId),
+    eq(alarmRemoteCommands.brand, "COMPATEC"),
+    eq(alarmRemoteCommands.commandType, "configure_zones"),
+    eq(alarmRemoteCommands.status, "responded"),
+  )).orderBy(desc(alarmRemoteCommands.executedAt), desc(alarmRemoteCommands.id)).limit(1);
+  const commandStatus = latestZoneCommand ? parseCompatecZoneCommandStatus(latestZoneCommand) : undefined;
+  const eventTime = latestEvent?.receivedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+  const commandTime = commandStatus?.executedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+  if (commandStatus && commandTime > eventTime) {
+    const system = await db.select({ account: alarmSystems.account }).from(alarmSystems)
+      .where(eq(alarmSystems.id, alarmSystemId)).limit(1);
+    return {
+      id: 0,
+      qualifier: "R",
+      eventCode: "REMOTE_PARTIAL_ARM",
+      brand: "COMPATEC",
+      account: system[0]?.account ?? "",
+      receivedAt: commandStatus.executedAt,
+      alarmSystemId,
+      description: "Arme Parcial por comando de setores confirmado",
+      receiverPort: null,
+      rawData: null,
+      state: "armed" as const,
+      mode: "partial" as const,
+      source: "compatec_zone_command" as const,
+      commandId: commandStatus.commandId,
+      bypassedZoneNumbers: commandStatus.bypassedZoneNumbers,
+    };
+  }
+  return latestEvent;
 }
 
 export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; account?: string }) {
@@ -5434,11 +5513,36 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
     lastEvents.filter((event) => isArmDisarmStatusEvent(event)),
     systems,
   );
+  const compatecSystemIds = systems.filter((system) => system.brand === "COMPATEC").map((system) => system.id);
+  let mergedStatuses = latestStatuses;
+  if (compatecSystemIds.length > 0) {
+    const zoneCommandRows = await db.select({
+      id: alarmRemoteCommands.id,
+      alarmSystemId: alarmRemoteCommands.alarmSystemId,
+      executedAt: alarmRemoteCommands.executedAt,
+      commandPayload: alarmRemoteCommands.commandPayload,
+    }).from(alarmRemoteCommands).where(and(
+      inArray(alarmRemoteCommands.alarmSystemId, compatecSystemIds),
+      eq(alarmRemoteCommands.brand, "COMPATEC"),
+      eq(alarmRemoteCommands.commandType, "configure_zones"),
+      eq(alarmRemoteCommands.status, "responded"),
+    )).orderBy(desc(alarmRemoteCommands.executedAt), desc(alarmRemoteCommands.id)).limit(500);
+    const latestZoneCommandBySystem = new Map<number, (typeof zoneCommandRows)[number]>();
+    for (const command of zoneCommandRows) {
+      if (!latestZoneCommandBySystem.has(command.alarmSystemId)) {
+        latestZoneCommandBySystem.set(command.alarmSystemId, command);
+      }
+    }
+    const zoneCommandStatuses = Array.from(latestZoneCommandBySystem.values())
+      .map(parseCompatecZoneCommandStatus)
+      .filter((status): status is CompatecZoneCommandStatus => Boolean(status));
+    mergedStatuses = mergeCompatecZoneCommandStatuses(latestStatuses, systems, zoneCommandStatuses);
+  }
   
   const armed: any[] = [];
   const disarmed: any[] = [];
 
-  for (const status of latestStatuses) {
+  for (const status of mergedStatuses) {
     const { account } = status;
     let clientName = `Conta ${account}`;
     let clientFantasyName: string | null = null;
@@ -5456,6 +5560,10 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
       account,
       qualifier: status.qualifier,
       state: status.state,
+      mode: status.mode,
+      source: status.source,
+      commandId: status.commandId,
+      bypassedZoneNumbers: status.bypassedZoneNumbers,
       eventCode: status.eventCode,
       lastEvent: status.receivedAt,
       clientName,

@@ -1,3 +1,5 @@
+import { tryParseIntelbrasAmt8000FrameAt } from "./intelbrasAmt8000Protocol";
+
 export type IntelbrasIsecnetIdentification = {
   channel: "E" | "G" | "H";
   account: string;
@@ -88,6 +90,22 @@ export function extractIntelbrasIsecnetFrames(payload: Buffer) {
       offset += 1;
       continue;
     }
+
+    // A resposta ISECnet V2 começa pelo DST ID (por exemplo, 01 15), e não
+    // por um comprimento. O extrator tenta primeiro o enquadramento V2 nos
+    // deslocamentos de fronteira; se não for um V2 válido, segue o V1.
+    const v2Candidate = tryParseIntelbrasAmt8000FrameAt(payload, offset);
+    if (v2Candidate.status === "complete") {
+      frames.push(Buffer.from(v2Candidate.parsed.frame));
+      offset += v2Candidate.parsed.frame.length;
+      continue;
+    }
+    if (v2Candidate.status === "incomplete") {
+      // Pode ser um V1 truncado ou um V2 truncado. Sem bytes suficientes para
+      // decidir, aguarda o próximo pacote TCP.
+      break;
+    }
+
     const contentLength = payload[offset];
     const frameLength = contentLength + 2;
     if (contentLength === 0 || frameLength > 512) {

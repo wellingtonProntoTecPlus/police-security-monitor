@@ -126,9 +126,11 @@ Antes desse ensaio, a consulta `MB=AK1\r\n` foi transmitida uma vez. Embora a in
 
 O candidato `AK4[0,0000]` foi retirado da interface, da rota e da lista de entrega pendente. A próxima etapa depende de uma especificação oficial da Compatec ou de evidência técnica equivalente que identifique um quadro de Arme para MW1 sem tentativa de valores arbitrários.
 
-### Regra operacional de ARMADO STAY
+### Regra operacional de ARMADO PARCIAL
 
-Para a operação Police Central, **ARMADO STAY** significa central armada com ao menos um setor isolado ou inibido. A central armada sem setores isolados/inibidos será apresentada como **ARMADO**; sem arme ativo, como **DESARMADO**. Essa classificação será aplicada somente quando a leitura `MB=KA1[...]` confirmar os indicadores de arme e de isolamento/inibição dos setores.
+Para a operação Police Central, **ARMADO PARCIAL** significa central armada com ao menos um setor isolado ou inibido. A central armada sem setores isolados/inibidos será apresentada como **ARMADO**; sem arme ativo, como **DESARMADO**. Essa classificação é aplicada quando o comando de setores homologado confirma o arme com ao menos uma inibição.
+
+Inibir um setor e armar **não é Arme Stay**. Arme Stay é um modo próprio da central em que setores são autoisolados ao acionar o botão Stay ou um comando específico, como `#` + senha. Esse comportamento depende de programação da central e não foi implementado na Compatec; portanto, o software não deve usar o nome Stay para o arme com setor inibido.
 
 Fontes visuais fornecidas pelo usuário: `Screenshot_20260825_072007_ContinentePro.jpg`, `Screenshot_20260825_072056_ContinentePro.jpg`, `Screenshot_20260825_072156_ContinentePro.jpg` e `Screenshot_20260825_072219_ContinentePro.jpg`.
 
@@ -175,9 +177,9 @@ O comando físico usa exatamente estes dois quadros, nesta ordem, apenas para um
 
 A resposta `MB=KA1` é registrada como **resposta/recebimento do comando**, não como confirmação de que o estado final do bypass foi aplicado. A tela, a ocorrência do cliente e a nota no atendimento devem preservar essa distinção. Cada solicitação exige operador autenticado, nome de quem solicitou e motivo. A auditoria cria/atualiza somente a ocorrência de relatório; se o operador vinculou um atendimento já aberto da mesma central, pode acrescentar nele uma nota validada. Não cria Contact ID, `alarm_events`, novos `incidents` nem cartão na fila.
 
-### Arme Stay / partições — preparado, mas bloqueado
+### Arme por partição — preparado, mas bloqueado
 
-Embora o fabricante tenha informado que `AK4[9]`, `AK4[10]` e `AK4[11]` alternam as partições 1, 2 e 3, a Compatec ainda não fornece ao PoliceCentral o estado individual de cada partição: a resposta atual só indica que a central está armada quando qualquer partição está armada. Como esses comandos são *toggle*, não é seguro inferir se a próxima ação armará ou desarmará. A seleção visual de partição pode ficar preparada, mas nenhuma rota ou envio físico por partição/Stay deve ser habilitado até a Compatec homologar a leitura inequívoca do estado individual.
+Embora o fabricante tenha informado que `AK4[9]`, `AK4[10]` e `AK4[11]` alternam as partições 1, 2 e 3, a Compatec ainda não fornece ao PoliceCentral o estado individual de cada partição: a resposta atual só indica que a central está armada quando qualquer partição está armada. Como esses comandos são *toggle*, não é seguro inferir se a próxima ação armará ou desarmará. A seleção visual de partição pode ficar preparada, mas nenhuma rota ou envio físico por partição deve ser habilitado até a Compatec homologar a leitura inequívoca do estado individual.
 
 ## Chave de zona antes do Arme — regra operacional de 12/11/2026
 
@@ -191,7 +193,7 @@ A chave consumida descreve **“Solicitada no Arme #…”**, não “bypass con
 
 Falha comprovada sem escrita cancela o comando e libera a seleção. Interrupção/exceção durante escrita ou ausência de resposta na sequência é indeterminada e não provoca reenvio automático; a indicação fica retida até Desarme real. O sweep operacional existente reconhece sequências enviadas sem resposta por 30 segundos. O timer da interface só altera a apresentação.
 
-Toda auditoria continua em ocorrência informativa idempotente, sem Contact ID artificial, novo incidente ou cartão. Stay/partições continuam bloqueados. A nova tabela tem migração Drizzle aditiva e criação idempotente no upgrade VPS; não altera ViaWeb.
+Toda auditoria continua em ocorrência informativa idempotente, sem Contact ID artificial, novo incidente ou cartão. O Arme Stay verdadeiro e as partições continuam bloqueados. A nova tabela tem migração Drizzle aditiva e criação idempotente no upgrade VPS; não altera ViaWeb.
 
 **Teste físico no PoliceCentral ainda pendente, após atualização da VPS e autorização específica de bancada.** Testes com mocks/banco privado não equivalem à confirmação física do bypass.
 

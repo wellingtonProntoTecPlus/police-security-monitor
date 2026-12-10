@@ -11,9 +11,13 @@ export const remoteCommandCredentialKinds = [
 
 export type RemoteCommandCredentialKind = typeof remoteCommandCredentialKinds[number];
 
-/** Segurança: o fluxo físico AMT-8000 fica bloqueado até validar F0F0/401E com Senha Master. */
-export const INTELBRAS_PHYSICAL_COMMAND_ENABLED = false;
-export const INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE = "Comando físico AMT-8000 bloqueado: o fluxo antigo usa Senha de Acesso Remoto para programação, não Senha Master. O comando 401E com autenticação Master ainda não está implementado. A simulação não transmite.";
+/**
+ * O fluxo F0F0 → 401E → F0F1 foi implementado conforme a planilha oficial da
+ * AMT-8000. A habilitação continua limitada pelo modo de bancada, pela sessão
+ * física identificada por MAC e pela Senha Master cadastrada.
+ */
+export const INTELBRAS_PHYSICAL_COMMAND_ENABLED = true;
+export const INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE = "Comando físico AMT-8000 indisponível: o fluxo ISECnet V2 exige modo de bancada ativo, sessão identificada por MAC e Senha Master cadastrada.";
 
 export type RemoteCommandCredentialProfile = {
   kind: RemoteCommandCredentialKind;
@@ -28,7 +32,7 @@ export function getRemoteCommandCredentialProfiles(brand: string): RemoteCommand
     { kind: "jfl_installer", label: "Senha de Instalador", help: "Usada para acessar o painel no Programador JFL e para programações da central." },
   ];
   if (brand === "INTELBRAS") return [
-    { kind: "intelbras_master", label: "Senha Master (Usuário 0)", help: "Credencial do usuário Master do painel. Deve ser usada para Arme/Desarme físico AMT-8000 quando o fluxo correto estiver habilitado; o envio físico está temporariamente bloqueado.", supportsRemoteCommand: true },
+    { kind: "intelbras_master", label: "Senha Master (Usuário 0)", help: "Credencial do usuário Master do painel. Usada na autenticação F0F0 do Arme/Desarme físico AMT-8000 (4 ou 6 dígitos).", supportsRemoteCommand: true },
     { kind: "intelbras_installer", label: "Senha de Instalador", help: "Usada para programações pelo teclado da central." },
     { kind: "intelbras_remote_configuration", label: "Senha de Acesso Remoto / Configuração", help: "Credencial separada para acesso remoto/configuração. Não usar como Senha Master para Arme/Desarme AMT-8000." },
   ];

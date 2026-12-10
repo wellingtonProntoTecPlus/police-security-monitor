@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   getAlarmRemoteCredentialForTransport: vi.fn(),
-  getAlarmSystem: vi.fn(),
+  getOperationalAlarmSystem: vi.fn(),
   getLatestArmDisarmStatusForSystem: vi.fn(),
   getPendingIntelbrasPhysicalCommand: vi.fn(),
   recordRemoteCommandConfirmation: vi.fn(),
@@ -18,8 +18,10 @@ import {
   consumeIntelbrasPhysicalResponse,
   rememberActiveIntelbrasSession,
   sendIntelbrasPhysicalCommand,
+  setIntelbrasPhysicalConfirmationEmitter,
 } from "./intelbrasPhysicalTransport";
-import { INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE, INTELBRAS_PHYSICAL_COMMAND_ENABLED } from "@shared/remoteCommandCredentialProfiles";
+import { buildIntelbrasAmt8000AuthFrame } from "./intelbrasAmt8000Protocol";
+import { INTELBRAS_PHYSICAL_COMMAND_ENABLED } from "@shared/remoteCommandCredentialProfiles";
 
 class FakeSocket extends EventEmitter {
   destroyed = false;
@@ -41,10 +43,10 @@ class FakeSocket extends EventEmitter {
 
 const system = {
   id: 49,
-  account: "0098",
+  account: "0049",
   brand: "INTELBRAS",
   model: "AMT-8000",
-  macAddress: "1C17E4",
+  macAddress: "7B255F",
   isActive: true,
   remoteCommandLabEnabled: true,
 };
@@ -53,13 +55,37 @@ function asSocket(socket: FakeSocket) {
   return socket as unknown as net.Socket;
 }
 
-describe("transporte físico Intelbras AMT-8000", () => {
+function pendingCommand(overrides: Partial<{ commandType: "arm" | "disarm"; partition: number | null }> = {}) {
+  return {
+    id: 7001,
+    commandType: "disarm" as const,
+    partition: 1,
+    commandPayload: JSON.stringify({ protocol: "Intelbras ISECnet V2 / AMT-8000", mode: "physical", command: "401E" }),
+    ...overrides,
+  };
+}
+
+describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
   let socket: FakeSocket;
 
   beforeEach(() => {
     vi.clearAllMocks();
     clearIntelbrasTransportForTesting();
     socket = new FakeSocket();
+    db.getOperationalAlarmSystem.mockResolvedValue(system);
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "R", state: "armed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand());
+    db.getAlarmRemoteCredentialForTransport.mockResolvedValue("019985");
+    db.recordRemoteCommandConfirmation.mockResolvedValue({
+      recorded: true,
+      commandId: 7001,
+      alarmSystemId: system.id,
+      incidentId: null,
+      commandType: "disarm",
+      actionLabel: "Desarme",
+    });
+    db.updateAlarmRemoteCommandDelivery.mockResolvedValue(undefined);
+    setIntelbrasPhysicalConfirmationEmitter(undefined);
   });
 
   afterEach(() => {
@@ -68,29 +94,144 @@ describe("transporte físico Intelbras AMT-8000", () => {
     vi.useRealTimers();
   });
 
-  it("recusa envio antes de consultar fila, credenciais ou escrever no socket, mesmo com sessão ativa", async () => {
-    expect(INTELBRAS_PHYSICAL_COMMAND_ENABLED).toBe(false);
+  it("envia F0F0 com a Senha Master, sem usar a senha de acesso remoto", async () => {
+    expect(INTELBRAS_PHYSICAL_COMMAND_ENABLED).toBe(true);
     rememberActiveIntelbrasSession(asSocket(socket), system);
 
     const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
 
-    expect(result).toEqual({ sent: false, message: INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE });
-    expect(socket.writes).toHaveLength(0);
-    expect(db.getPendingIntelbrasPhysicalCommand).not.toHaveBeenCalled();
-    expect(db.getAlarmRemoteCredentialForTransport).not.toHaveBeenCalled();
-    expect(db.updateAlarmRemoteCommandDelivery).not.toHaveBeenCalled();
-    expect(db.recordRemoteCommandConfirmation).not.toHaveBeenCalled();
+    expect(result.sent).toBe(true);
+    expect(db.getAlarmRemoteCredentialForTransport).toHaveBeenCalledWith(system.id, "intelbras_master");
+    expect(db.getAlarmRemoteCredentialForTransport).not.toHaveBeenCalledWith(system.id, "intelbras_remote_configuration");
+    expect(socket.writes).toHaveLength(1);
+    expect(socket.writes[0]).toEqual(buildIntelbrasAmt8000AuthFrame({ password: "019985" }));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      status: "sent",
+      responsePayload: expect.stringContaining("F0F0"),
+    }));
   });
 
-  it("ignora respostas atrasadas do protocolo E7 antigo quando não há comando pendente nesta sessão", async () => {
+  it("após F0F0 aceito envia 401E de Desarme e confirma com o status da partição", async () => {
+    const confirmationEmitter = vi.fn();
+    setIntelbrasPhysicalConfirmationEmitter(confirmationEmitter);
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    expect(socket.writes).toHaveLength(1);
+
+    const authConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    expect(authConsumed).toBe(true);
+    expect(socket.writes).toHaveLength(2);
+    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401E0100B0", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      status: "sent",
+      responsePayload: expect.stringContaining("401E enviado"),
+    }));
+
+    const actionConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000004401E0100B0", "hex"));
+    expect(actionConsumed).toBe(true);
+    expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      commandId: 7001,
+      responsePayload: expect.stringContaining("estado desejado confirmado"),
+    }));
+    expect(confirmationEmitter).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "remote_command_confirmation",
+      alarmSystemId: system.id,
+      commandId: 7001,
+      commandType: "disarm",
+    }));
+    expect(socket.writes).toHaveLength(3);
+    expect(socket.writes[2]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      status: "responded",
+      responsePayload: expect.stringContaining("F0F1"),
+    }));
+
+    const finishConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000002F0FEE7", "hex"));
+    expect(finishConsumed).toBe(true);
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenLastCalledWith(7001, expect.objectContaining({
+      status: "responded",
+      responsePayload: expect.stringContaining("F0F1 confirmado"),
+    }));
+  });
+
+  it("envia Arme quando o último estado é desarmado", async () => {
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "E", state: "disarmed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "arm" }));
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    expect(result.sent).toBe(true);
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401E0101B1", "hex"));
+  });
+
+  it("recusa autenticação com senha incorreta e não envia 401E", async () => {
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+
+    const consumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F001E9", "hex"));
+
+    expect(consumed).toBe(true);
+    expect(socket.writes).toHaveLength(1);
+    expect(db.recordRemoteCommandConfirmation).not.toHaveBeenCalled();
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenLastCalledWith(7001, expect.objectContaining({
+      status: "failed",
+      responsePayload: expect.stringContaining("Senha incorreta"),
+    }));
+  });
+
+  it("trata NACK 0x22 de usuário sem partições definidas", async () => {
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+
+    const consumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0FD22C7", "hex"));
+
+    expect(consumed).toBe(true);
+    expect(db.recordRemoteCommandConfirmation).not.toHaveBeenCalled();
+    expect(socket.writes).toHaveLength(3);
+    expect(socket.writes[2]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      responsePayload: expect.stringContaining("sem partições definidas"),
+    }));
+  });
+
+  it("bloqueia quando o estado confirmado não permite a alternância", async () => {
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "E", state: "disarmed" });
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+
+    expect(result.sent).toBe(false);
+    expect(socket.writes).toHaveLength(0);
+    expect(db.getAlarmRemoteCredentialForTransport).not.toHaveBeenCalled();
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      status: "failed",
+      responsePayload: expect.stringContaining("não permite"),
+    }));
+  });
+
+  it("não grava a Senha Master em nenhuma atualização de auditoria", async () => {
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000004401E0100B0", "hex"));
+
+    const serialized = JSON.stringify(db.updateAlarmRemoteCommandDelivery.mock.calls);
+    expect(serialized).not.toContain("019985");
+    expect(serialized).not.toContain("password");
+  });
+
+  it("ignora resposta E7 antiga e respostas sem comando pendente", async () => {
     const physicalSocket = asSocket(socket);
     rememberActiveIntelbrasSession(physicalSocket, system);
 
-    const consumed = await consumeIntelbrasPhysicalResponse(physicalSocket, Buffer.from("06E7029603769448", "hex"));
+    const oldConsumed = await consumeIntelbrasPhysicalResponse(physicalSocket, Buffer.from("06E7029603769448", "hex"));
+    const v2Consumed = await consumeIntelbrasPhysicalResponse(physicalSocket, Buffer.from("011500000003F0F000E8", "hex"));
 
-    expect(consumed).toBe(false);
+    expect(oldConsumed).toBe(false);
+    expect(v2Consumed).toBe(false);
     expect(socket.writes).toHaveLength(0);
     expect(db.recordRemoteCommandConfirmation).not.toHaveBeenCalled();
-    expect(db.updateAlarmRemoteCommandDelivery).not.toHaveBeenCalled();
   });
 });

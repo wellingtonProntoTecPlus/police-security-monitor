@@ -45,7 +45,7 @@ describe("Desarme Compatec no atendimento", () => {
     expect(quickArm).toContain("configureCompatecZonesMut.mutate");
     expect(quickArm).toContain('armState: "armed"');
     expect(quickArm).toContain("bypassState:");
-    expect(quickArm).toContain("Armado com sucesso.");
+    expect(quickArm).toContain("Arme Parcial realizado com sucesso.");
     expect(quickArm).not.toContain("window.confirm");
     expect(quickArm).not.toContain("CONFIRMAR ARME FÍSICO?");
   });
@@ -85,7 +85,7 @@ describe("Arme Compatec de bancada", () => {
     expect(zoneConfigurationSource).not.toContain("Solicitado por");
     expect(zoneConfigurationSource).toContain("Descrição / motivo");
     expect(zoneConfigurationSource).not.toMatch(/\bAK[124]\b|\bKA1\b|quadro físico/i);
-    expect(dashboardSource).toContain("Arme Stay/partição continua bloqueado até homologação Compatec");
+    expect(dashboardSource).toContain("Arme Parcial por inibição de setores está homologado na bancada");
     expect(dashboardSource).toContain("AK4[9–11] são toggle; não serão enviados");
   });
 

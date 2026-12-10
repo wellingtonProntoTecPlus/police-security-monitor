@@ -127,10 +127,12 @@ describe("contrato de comandos remotos Compatec", () => {
     expect(isPhysicalIntelbrasSystem({ brand: "INTELBRAS", model: "AMT-8000", macAddress: "", isActive: true })).toBe(false);
     expect(isPhysicalIntelbrasSystem({ brand: "INTELBRAS", model: "AMT-2018", macAddress: "7B255F", isActive: true })).toBe(false);
     expect(isPhysicalIntelbrasSystem({ brand: "JFL", model: "AMT-8000", macAddress: "7B255F", isActive: true })).toBe(false);
-    expect(validateIntelbrasPhysicalTarget({ commandType: "arm", partition: 0 })).toBeUndefined();
-    expect(validateIntelbrasPhysicalTarget({ commandType: "disarm", partition: 0 })).toBeUndefined();
-    expect(validateIntelbrasPhysicalTarget({ commandType: "arm", partition: 4 })).toContain("todas as partições");
-    expect(intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado", partition: 0 })).toMatchObject({ alarmSystemId: 49, commandType: "arm" });
-    expect(() => intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado", partition: 1 })).toThrow();
+    expect(validateIntelbrasPhysicalTarget({ commandType: "arm", partition: 1 })).toBeUndefined();
+    expect(validateIntelbrasPhysicalTarget({ commandType: "disarm", partition: 16 })).toBeUndefined();
+    expect(validateIntelbrasPhysicalTarget({ commandType: "arm", partition: 0 })).toContain("entre 1 e 16");
+    expect(validateIntelbrasPhysicalTarget({ commandType: "arm", partition: 17 })).toContain("entre 1 e 16");
+    expect(intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado", partition: 1 })).toMatchObject({ alarmSystemId: 49, commandType: "arm", partition: 1 });
+    expect(intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado" })).toMatchObject({ partition: 1 });
+    expect(() => intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado", partition: 0 })).toThrow();
   });
 });

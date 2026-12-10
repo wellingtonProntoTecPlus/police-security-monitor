@@ -63,7 +63,7 @@ export const intelbrasPhysicalCommandInputSchema = z.object({
   incidentId: z.number().optional(),
   commandType: z.enum(["arm", "disarm"]),
   reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
-  partition: z.number().int().min(0).max(0).optional(),
+  partition: z.number().int().min(1).max(16).default(1),
 });
 
 export type IntelbrasPhysicalCommandType = "arm" | "disarm";
@@ -115,8 +115,8 @@ export function validateIntelbrasPhysicalTarget(input: {
   if (input.commandType !== "arm" && input.commandType !== "disarm") {
     return "A AMT-8000 aceita somente Arme ou Desarme físico nesta etapa";
   }
-  if (input.partition !== undefined && input.partition !== null && input.partition !== 0) {
-    return "Nesta etapa, a AMT-8000 aceita somente a operação homologável para todas as partições (0x00)";
+  if (input.partition !== undefined && input.partition !== null && (input.partition < 1 || input.partition > 16)) {
+    return "A partição da AMT-8000 deve estar entre 1 e 16";
   }
   return undefined;
 }

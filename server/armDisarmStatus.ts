@@ -24,6 +24,18 @@ export type LatestArmDisarmStatus = {
   brand?: string | null;
   eventCode?: string | null;
   state: "armed" | "disarmed";
+  mode?: "stay" | "partial";
+  source?: "contact_id" | "compatec_zone_command";
+  commandId?: number;
+  bypassedZoneNumbers?: number[];
+};
+
+export type CompatecZoneCommandStatus = {
+  alarmSystemId: number;
+  commandId: number;
+  executedAt: Date | null;
+  mode: "armed" | "partial" | "disarmed";
+  bypassedZoneNumbers: number[];
 };
 
 export const STANDARD_ARM_DISARM_EVENT_CODES = ["401", "403", "407", "408", "409", "441"] as const;
@@ -65,6 +77,48 @@ export function getLatestArmDisarmStatusBySystem(
       brand: event.brand,
       eventCode: event.eventCode,
       state: classification.state as "armed" | "disarmed",
+      ...(classification.mode === "stay" ? { mode: "stay" as const } : {}),
+    });
+  }
+
+  return Array.from(statusBySystem.values());
+}
+
+/**
+ * A Compatec não emite um Contact ID novo após AK2→AK1. O comando persistido
+ * passa a ser a fonte do estado até que um evento real de Arme/Desarme chegue.
+ * Eventos Contact ID sempre prevalecem quando são posteriores ao comando.
+ */
+export function mergeCompatecZoneCommandStatuses(
+  statuses: LatestArmDisarmStatus[],
+  systems: ArmDisarmStatusSystem[],
+  commands: CompatecZoneCommandStatus[],
+): LatestArmDisarmStatus[] {
+  const systemsById = new Map(systems.map((system) => [system.id, system]));
+  const statusBySystem = new Map(statuses.map((status) => [status.alarmSystemId, status]));
+
+  for (const command of commands) {
+    const system = systemsById.get(command.alarmSystemId);
+    if (!system || system.isActive === false) continue;
+    const canonicalAccount = system.account?.trim();
+    if (!canonicalAccount || canonicalAccount === "0000") continue;
+
+    const current = statusBySystem.get(command.alarmSystemId);
+    const currentTime = current?.receivedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+    const commandTime = command.executedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+    if (current && currentTime >= commandTime) continue;
+
+    statusBySystem.set(command.alarmSystemId, {
+      account: canonicalAccount,
+      qualifier: command.mode === "disarmed" ? "E" : "R",
+      receivedAt: command.executedAt,
+      alarmSystemId: command.alarmSystemId,
+      brand: "COMPATEC",
+      state: command.mode === "disarmed" ? "disarmed" : "armed",
+      ...(command.mode === "partial" ? { mode: "partial" as const } : {}),
+      source: "compatec_zone_command",
+      commandId: command.commandId,
+      bypassedZoneNumbers: command.bypassedZoneNumbers,
     });
   }
 

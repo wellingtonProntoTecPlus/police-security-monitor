@@ -1,64 +1,156 @@
-# Intelbras AMT-8000 — Arme/Desarme físico
+# Intelbras AMT-8000 — Arme/Desarme físico ISECnet V2
 
 ## Situação atual
 
-**O Arme/Desarme físico da AMT-8000 está bloqueado no PoliceCentral.** O fluxo anteriormente implementado usava o login ISECProgram `E7/0x11` com a credencial de Acesso Remoto/Configuração. Essa credencial é destinada à programação/configuração; não é a Senha Master (nem uma senha de usuário autorizada) que deve autenticar um comando de Arme/Desarme.
+O Arme/Desarme físico da AMT-8000 está **implementado e habilitado para a bancada identificada**, mas ainda **não foi homologado em campo**. O fluxo antigo `E7/0x11 → 0x16 → 0x15`, que usava a Senha de Acesso Remoto/Configuração, foi aposentado para esta finalidade: ele é programação, não Arme/Desarme.
 
-A rota do servidor recusa qualquer solicitação física antes de consultar a central, reservar um comando ou escrever no socket. O botão de transmissão não é exibido; o modal preserva apenas a simulação, que não envia quadros à central. O bloqueio está centralizado em `INTELBRAS_PHYSICAL_COMMAND_ENABLED = false` e só deve ser removido depois que o protocolo correto estiver implementado e validado por testes e homologação de bancada autorizada.
+A rota `remoteCommand.sendIntelbrasPhysical` só cria e transmite um comando quando todas as condições abaixo são verdadeiras:
 
-As tentativas antigas com `E7/0x16` que aparecem como **“Falhou — não confirmado”** não comprovam Arme nem Desarme. Não as repetir nem tratá-las como confirmação da central. A tela deve indicar que aquele método antigo está desabilitado.
+- a central está ativa, é uma AMT-8000 e possui MAC cadastrado;
+- o modo de bancada (`remoteCommandLabEnabled`) está ligado;
+- existe uma sessão TCP identificada por MAC e conta no receptor;
+- a Senha Master (`intelbras_master`) está cadastrada como 4 ou 6 dígitos;
+- o último estado Contact ID confirmado permite a alternância (armado → somente Desarme; desarmado → somente Arme).
 
-## O que a documentação fornecida comprova
+O comando é criado na fila `intelbras_isecnet_v2`, transmitido imediatamente e nunca é reenviado automaticamente. Se a sessão cair, o comando é encerrado como falho ou mantém apenas a confirmação que já tiver sido registrada.
 
-### Credenciais
+## Enquadramento ISECnet V2
 
-O SDK Intelbras separa dois protocolos e seus segredos:
+```
+DST ID (2) | SRC ID (2) | Num. Bytes (2) | Command (2) | Data (N) | ChkSum (1)
+```
 
-- O ISECProgram encapsulado em `E7` usa o comando interno `0x11` e a **Senha de Acesso Remoto de seis dígitos** para programação. Esse caminho não é a autorização de Arme/Desarme.
-- Para comandos da central via ISECMobile, o SDK diz que são aceitas **Senha Master ou senha de usuário**; a Senha de Acesso Remoto é aceita apenas no protocolo de programação. Para este fluxo operacional, usar a **Senha Master** cadastrada (ou outro usuário explicitamente autorizado pela Intelbras e pelo operador).
-- A Senha Master já tem perfil cifrado próprio e validação para 4 ou 6 dígitos. O campo de Acesso Remoto/Configuração permanece separado. Nenhum segredo deve aparecer em logs ou no histórico.
+- `Num. Bytes = 2 + data.length` (inclui o comando e os dados, não inclui DST, SRC, Num. Bytes nem checksum).
+- `ChkSum = XOR de todos os bytes anteriores, depois XOR 0xFF`.
+- O receptor reconhece quadros V2 pelo DST/SRC e pelo comando conhecido, sem confundir com os quadros V1 prefixados por tamanho (`0x94`, `0xB0`, `0xB4`, data/hora e `0xF7`).
 
-### Comando de Arme/Desarme `401E`
+## Sequência implementada
 
-A planilha AMT-8000 enviada define `401E` como comando para ativar/desativar o painel. Os dados documentados são partição e operação:
+### 1. Autenticação F0F0
 
-- Partições `0x01`–`0x10`; `0xFF` significa todas as partições que o usuário está autorizado a usar.
-- Operações: `0x00` desarmar; `0x01` armar; `0x02` Arme Stay; `0x03` Arme forçado.
-- Resposta de sucesso: `401E` com partição e estado resultante; falha: `F0FD` com código NACK.
-- Os exemplos demonstram que permissão e partições do usuário importam. A implementação inicial deve restringir escopo e validar cada resposta do painel; não presumir que `0xFF` ignora permissões.
+A planilha específica da AMT-8000 define os dados do F0F0 como:
 
-### `F0F0` e sessão AMT Remoto/Receptor IP
+```
+Device type (1) | Senha (6) | Software version (2)
+```
 
-`F0F0` é descrito no material AMT-8000 de integração de **leitura de fotos** como autenticação usando uma senha de usuário válida, seguida por `0x0BB0` para buscar fragmentos e `F0F1` para encerrar. Esse material, isoladamente, não prova que `F0F0` seja o handshake completo do comando `401E`; a documentação usa nomes de aplicação e envelopes diferentes. Não reutilizar automaticamente o fluxo de fotos como fluxo operacional.
+- `Device type = 0x02` (software de monitoramento).
+- A senha tem 4 ou 6 dígitos; cada byte representa um dígito. O dígito `0` é enviado como `0x0A`.
+- Senha de 4 dígitos completa as duas posições restantes com `0x00`.
+- A versão do software é `0x01 0x00` (versão 1.0), conforme a planilha da AMT-8000. O SDK genérico de fotos chama o mesmo campo de “uso futuro” e usa `00 00`; o builder aceita esse formato para testes históricos, mas o padrão operacional é `01 00`.
+- O F0F0 é enviado com `DST = 0000` e `SRC = 0000`, como nos exemplos oficiais da AMT-8000. O `401E` usa `SRC = 0115`.
+- A resposta esperada é um F0F0 com um byte: `00` = conexão aceita; `01` = senha incorreta; `02` = versão incorreta; `03` = central retornará chamada; `04` = aguardando permissão.
 
-O manual AMT Remoto/Receptor IP descreve uma sessão de aplicação separada: o AMT Remoto conecta como cliente TCP ao Receptor IP (servidor; porta padrão documentada `9010`), identifica-se por `E0`, consulta a conta/canal por `E3`, cria o link com `E4` e encaminha quadros à central conectada via `E7`. A resposta da central retorna pelo link. O `E4` é identificado pelo canal e pelos quatro dígitos da conta; deve ser associado à conexão autenticada e ao socket físico da central já identificado, nunca somente por IP ou conta recebida.
+### 2. Comando 401E
 
-## Questões técnicas que ainda precisam ser fechadas
+Depois do F0F0 aceito, o servidor revalida o estado da central e envia:
 
-Há divergências entre exemplos/documentos sobre tamanho e envelope do `F0F0`, respostas e versões do protocolo. O SDK também descreve `401E` como operação de AMT-8000 V2, enquanto o manual de link AMT Remoto/Receptor IP define como `E0/E3/E4/E7` o transporte da aplicação até a central. Antes de habilitar o comando, é preciso confirmar o caminho completo aplicável ao software Receptor IP e ao firmware usado:
+```
+DST = 0000 | SRC = 0115 | 401E | Partição (1 byte) | Operação (1 byte)
+```
 
-1. Se a autenticação com Senha Master é enviada como `F0F0` V2 dentro de `E7`, ou se há outra autenticação ISECMobile documentada para a sessão de Arme/Desarme.
-2. Como `401E` é encapsulado e endereçado em `E7`, incluindo IDs de destino/origem, comprimento e checksum para o firmware AMT-8000 instalado.
-3. Sequência e estados da sessão AMT Remoto: `E0` habilitado, `E3` conta/canal conectados, `E4` confirmado, envio único do comando e retorno correlacionado da central.
-4. Como interpretar o bit 0 do status da partição e tratar NACK, timeout, duplicação e queda do link sem repetir automaticamente o comando.
-5. Compatibilidade efetiva entre os exemplos AMT-8000 V2 e a versão/firmware da unidade de bancada. A planilha tem células conflitantes sobre tamanhos; não usar esses valores conflitantes sem uma captura/validação da Intelbras.
+- Partição 1–16 (`0xFF` não é usado nesta etapa).
+- Operações: `0x00` desarmar, `0x01` armar, `0x02` Arme Stay, `0x03` armar forçado. Nesta etapa a interface envia somente `0x00` e `0x01`.
+- A resposta de sucesso é um `401E` com partição e byte de status. Um `F0FD` com um byte é NACK.
 
-## Salvaguardas para a implementação futura
+Bits do status da partição:
+
+| Bit | Significado |
+| --- | --- |
+| 0 | Armada / desarmada |
+| 1 | Armada Stay / normal |
+| 2 | Partição em alarme |
+| 3 | Alarme ocorrido |
+| 4 | Pronta para armar |
+| 5 | Em exit delay |
+| 6 | Em entry delay |
+| 7 | Partição habilitada |
+
+A confirmação do comando compara o estado retornado com a operação solicitada. Arme exige `armed = 1` e `stay = 0`; Desarme exige `armed = 0`. Arme Stay exigiria `armed = 1` e `stay = 1`, mas ainda não é enviado nesta etapa.
+
+### 3. Encerramento F0F1
+
+Após o 401E, o servidor envia `F0F1` com `SRC = 0115` e aguarda `F0FE`. Se a central responder `F0FE`, a sessão é considerada encerrada. Se o `F0FE` não chegar em 12 segundos, o comando já confirmado permanece registrado e a auditoria informa que apenas o encerramento não foi confirmado.
+
+## Vetores oficiais conferidos
+
+```
+F0F0 senha 123456, device type 01, versão 00 00:
+00 00 00 00 00 0B F0 F0 01 01 02 03 04 05 06 00 00 F2
+
+F0F0 senha 0236, device type 01, versão 00 00:
+00 00 00 00 00 0B F0 F0 01 0A 02 03 06 00 00 00 00 F8
+
+F0F0 operacional, device type 02, senha 123456, versão 1.0:
+00 00 00 00 00 0B F0 F0 02 01 02 03 04 05 06 01 00 F0
+
+F0F0 operacional, device type 02, senha 0236, versão 1.0:
+00 00 00 00 00 0B F0 F0 02 0A 02 03 06 00 00 01 00 FA
+
+F0F0 operacional, device type 02, senha 1234, versão 1.0:
+00 00 00 00 00 0B F0 F0 02 01 02 03 04 00 00 01 00 F3
+
+401E armar partição 1:
+00 00 01 15 00 04 40 1E 01 01 B1
+
+401E desarmar partição 1:
+00 00 01 15 00 04 40 1E 01 00 B0
+
+Resposta 401E armada, pronta e habilitada:
+01 15 00 00 00 04 40 1E 01 91 21
+
+Resposta 401E desarmada:
+01 15 00 00 00 04 40 1E 01 00 B0
+
+NACK 0x22 (usuário sem partições definidas):
+01 15 00 00 00 03 F0 FD 22 C7
+
+F0F1:
+00 00 01 15 00 02 F0 F1 E8
+
+F0FE:
+01 15 00 00 00 02 F0 FE E7
+```
+
+## NACKs mapeados
+
+| Código | Mensagem operacional |
+| --- | --- |
+| `0x19` | Senha incorreta |
+| `0x1E` | Sem permissão para desarmar |
+| `0x1F` | Autenticação necessária |
+| `0x20` | Partição sem zonas habilitadas |
+| `0x21` | Sem permissão para o comando |
+| `0x22` | Usuário sem partições definidas |
+| `0x27` | Zonas abertas; a central não armou |
+| `0x2E` | Falha ao ativar/desativar a central |
+| `0x2F` | Sem permissão de Arme Stay |
+| `0x30` | Desative a central antes desta operação |
+| `0x37` | Sem permissão de bypass |
+
+## Interface
+
+- O botão principal de ocorrência continua sendo um único botão: quando a central está armada, aparece **verde DESARMAR**; quando está desarmada, aparece **vermelho ARMAR**.
+- O clique rápido usa a ação física Intelbras, sem abrir tela de simulação. O motivo é preenchido com as anotações do atendimento ou com uma descrição operacional padrão; o operador e o motivo continuam auditados.
+- O painel detalhado de comando também não oferece mais simulação Intelbras. Ele exibe o botão físico único e a sequência F0F0 → 401E → F0F1.
+- A Senha Master nunca é gravada no payload, no histórico ou nos logs. O payload auditável contém somente o quadro 401E e os metadados da ação.
+
+## Salvaguardas
 
 - Não transmitir o antigo `E7/0x11 → 0x16 → 0x15` para Arme/Desarme.
-- Manter o sinalizador de transmissão física desligado até concluir as questões acima.
-- Identificar a central por MAC/identidade física confirmada e sessão TCP ativa. Conta e IP isolados nunca autorizam comando.
-- Enviar uma ação explícita (Armar ou Desarmar), confirmar o estado inicial recente, respeitar partições e autorização do usuário do painel e exigir confirmação/auditoria do operador.
-- Não enfileirar comandos de alternância para execução tardia, nem repetir automaticamente uma operação de resultado incerto.
-- Só declarar sucesso quando houver resposta correlacionada e interpretada do painel; a tela do cliente deve permanecer a fonte adicional de conferência durante a homologação.
-- Testar primeiro em uma AMT-8000 de bancada com autorização específica; não enviar para equipamentos de clientes.
-- Se a Senha Master já foi compartilhada em mensagem ou outro canal não destinado a segredo, recomendar sua troca e salvá-la novamente pelo campo protegido. Nunca copiá-la para código, logs, tickets ou este documento.
+- Não enfileirar comandos para execução tardia; a sessão precisa estar viva no momento do clique.
+- Não repetir automaticamente um comando cuja resposta é incerta.
+- Não declarar sucesso sem um `401E` correlacionado cujo status confirme a operação.
+- Não usar conta ou IP como identidade; a sessão é associada por MAC e conta já confirmados pelo `0x94`.
+- Manter o envio limitado à bancada 0049 até a homologação em campo.
+- Se a Senha Master foi compartilhada em canal não destinado a segredo, recomendar a troca e salvá-la novamente pelo campo protegido.
 
-## Referências locais
+## O que ainda falta validar na bancada
 
-- Documentos AMT-8000 fornecidos pelo usuário em `/home/ubuntu/amt8000_sdk_docs/` (planilha `AMT 8000 Resumido Comandos_REV1.xlsx` e guia `Processo Integração e recebimento fotos AMT 8000 REV1`).
-- SDK Intelbras em `/home/ubuntu/tmp/intelbras_sdk_commands_rows.txt`; distinção ISECMobile/ISECProgram, `0x11`, `0x16` e regras de credencial.
-- Manual `Descrição Comandos ISEC Net - AMT Remoto e AMT Mobile - Receptor IP - R04.pdf`: sessão `E0/E3/E4/E7` e porta padrão do Receptor IP.
-- Manual `Descrição Comandos ISECNet - Smartphones-IntelbrasReceptorIP - R12.pdf`: outro escopo de cliente/aplicativo; não tratar como substituto da documentação AMT-8000.
+1. Se a AMT-8000 aceita o F0F0 com `SRC 0000`, `device type 02` e versão `01 00`.
+2. Se o `401E` retorna o status coerente com o estado real da partição 1.
+3. Se o `F0F1` recebe `F0FE` sem derrubar o socket de monitoramento.
+4. Se o evento Contact ID `401 R/E` chega depois do comando e atualiza o botão da ocorrência.
+5. Se a Senha Master cadastrada tem permissão para a partição 1; caso contrário, ler o NACK e ajustar a credencial ou a programação da central.
 
-Nenhum comando físico foi transmitido como parte desta correção. Nenhuma atualização da VPS foi realizada.
+Depois da homologação de Arme/Desarme, a próxima etapa é validar `401F` (bypass) e `0B4A` (status completo). Arme Stay (`401E` operação `0x02`) fica para depois, conforme orientação do usuário para esta central.

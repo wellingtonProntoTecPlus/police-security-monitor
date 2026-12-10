@@ -86,6 +86,19 @@ const REMOTE_COMMAND_STATUS_LABELS: Record<string, string> = {
   expired: "Expirou sem transmissão",
   cancelled: "Cancelado · consulte auditoria",
 };
+function getRemoteCommandHistoryLabel(command: any) {
+  if (command.commandType === "configure_zones") {
+    try {
+      const zoneChanges = JSON.parse(command.commandPayload || "{}").zoneChanges;
+      if (Array.isArray(zoneChanges) && zoneChanges.some((change: any) => change.armState === "armed") && zoneChanges.some((change: any) => change.bypassState === "annulled")) {
+        return "Arme Parcial (AK2→AK1)";
+      }
+    } catch {
+      // Payload antigo ou incompleto: mantém o rótulo genérico.
+    }
+  }
+  return REMOTE_COMMAND_HISTORY_LABELS[command.commandType as RemoteCommandHistoryType] || command.commandType;
+}
 function getRemoteCommandHistoryStatusLabel(command: any) {
   if (command.status === "cancelled" && isManualCompatecNonApplication(command.responsePayload)) {
     return "Cancelado após conferência · não aplicado";
@@ -99,7 +112,7 @@ function getRemoteCommandHistoryStatusLabel(command: any) {
     return "Resposta KA1 recebida · bypass não confirmado";
   }
   if (command.status === "responded" && command.commandType === "configure_zones") {
-    return "Resposta KA1 recebida · estados finais dos setores não confirmados";
+    return "Resposta KA1 recebida · Arme Parcial registrado no painel";
   }
   return REMOTE_COMMAND_STATUS_LABELS[command.status] || command.status;
 }
@@ -1171,14 +1184,15 @@ export default function Dashboard() {
   );
   const persistedQueue = persistedQueueData ?? EMPTY_QUEUE;
   const connectionSystems = connectionSystemsData ?? EMPTY_CONNECTION_SYSTEMS;
-  const selectedArmDisarmState = useMemo<"armed" | "disarmed" | undefined>(() => {
+  const selectedArmDisarmEntry = useMemo(() => {
     const systemId = selectedEvent?.alarmSystemId ?? selectedSystem?.id;
     if (!systemId) return undefined;
     const matchesSystem = (item: any) => item.alarmSystemId === systemId || item.systemId === systemId;
-    if ((armDisarmData?.armed || []).some(matchesSystem)) return "armed";
-    if ((armDisarmData?.disarmed || []).some(matchesSystem)) return "disarmed";
-    return undefined;
+    return (armDisarmData?.armed || []).find(matchesSystem)
+      ?? (armDisarmData?.disarmed || []).find(matchesSystem);
   }, [selectedEvent?.alarmSystemId, selectedSystem?.id, armDisarmData]);
+  const selectedArmDisarmState = selectedArmDisarmEntry?.state as "armed" | "disarmed" | undefined;
+  const selectedArmDisarmMode = selectedArmDisarmEntry?.mode as "stay" | "partial" | undefined;
   const latestArmDisarmEvent = useMemo(() => {
     const entries = [...(armDisarmData?.armed || []), ...(armDisarmData?.disarmed || [])];
     return entries.reduce((latest: { entry: any; timestamp: number } | null, entry: any) => {
@@ -1946,21 +1960,33 @@ export default function Dashboard() {
     : selectedArmDisarmState === "disarmed"
       ? "arm"
       : undefined;
-  const armToggleBlockedReason = armToggleAction === "disarm"
+  const intelbrasBlockedReason = selectedRemoteBrand === "INTELBRAS"
+    ? !INTELBRAS_PHYSICAL_COMMAND_ENABLED
+      ? INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE
+      : !selectedIntelbrasPhysicalEnabled
+        ? "O comando físico está disponível somente para uma AMT-8000 ativa com MAC cadastrado."
+        : !selectedIntelbrasBenchEnabled
+          ? "Comandos bloqueados. Um administrador deve habilitar a bancada AMT-8000 no cadastro desta central."
+          : !selectedIntelbrasPasswordConfigured
+            ? "Cadastre a Senha Master da central AMT-8000 antes do Arme/Desarme físico."
+            : !selectedIntelbrasOnline
+              ? "A central está sem sessão ativa no receptor. O comando não será guardado para envio tardio."
+              : ""
+    : "";
+  const armToggleBlockedReason = intelbrasBlockedReason || (armToggleAction === "disarm"
     ? compatecDisarmBlockedReason
     : armToggleAction === "arm"
       ? compatecArmBlockedReason
-      : "O estado da central ainda não foi confirmado.";
+      : "O estado da central ainda não foi confirmado.");
   const armToggleLabel = armToggleAction === "disarm"
     ? "DESARMAR"
     : armToggleAction === "arm"
       ? "ARMAR"
       : "ARMAR/DESARMAR";
-  const armCommandPending = armCompatecAllMut.isPending || disarmBenchAllMut.isPending || configureCompatecZonesMut.isPending;
-  const armToggleHint = commandBlockedShortReason || (armCommandPending ? "Enviando..." : armToggleAction ? `Central ${selectedArmDisarmState === "armed" ? "armada" : "desarmada"}` : "Estado não confirmado");
+  const armCommandPending = armCompatecAllMut.isPending || disarmBenchAllMut.isPending || configureCompatecZonesMut.isPending || sendIntelbrasPhysicalMut.isPending;
+  const armToggleHint = commandBlockedShortReason || (armCommandPending ? "Enviando..." : armToggleAction ? (selectedArmDisarmMode === "partial" ? "Central armada parcialmente" : selectedArmDisarmMode === "stay" ? "Central armada Stay" : `Central ${selectedArmDisarmState === "armed" ? "armada" : "desarmada"}`) : "Estado não confirmado");
   const armToggleTitle = [
     commandBlockedReason,
-    selectedRemoteBrand === "INTELBRAS" ? INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE : "",
     armToggleBlockedReason,
   ].filter(Boolean).join(" ") || `${armToggleAction === "disarm" ? "Desarmar" : "Armar"} central ${selectedRemoteBrand || ""}`.trim();
   const zoneDisplay = eventZone
@@ -2058,7 +2084,7 @@ export default function Dashboard() {
       return;
     }
     if (selectedRemoteBrand === "INTELBRAS") {
-      toast.error(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE);
+      submitIntelbrasQuick("arm");
       return;
     }
     if (selectedRemoteBrand === "VETTI") {
@@ -2082,7 +2108,7 @@ export default function Dashboard() {
       return;
     }
     if (selectedRemoteBrand === "INTELBRAS") {
-      toast.error(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE);
+      submitIntelbrasQuick("disarm");
       return;
     }
     if (selectedRemoteBrand === "VETTI") {
@@ -2586,7 +2612,7 @@ export default function Dashboard() {
     }
     const actionLabel = commandType === "arm" ? "ARMAR" : "DESARMAR";
     const confirmed = window.confirm(
-      `CONFIRMAR ${actionLabel} FÍSICO DA INTELBRAS?\n\nConta ${selectedEvent.account} · ${selectedEvent.systemModel}\nMAC ${selectedSystem?.macAddress || "não informado"}\nDescrição / motivo: ${remoteCommandReason.trim()}\n\nSequência autenticada: login 0x11, alternância 0x16, resposta de estado 0x96 e liberação do teclado 0x15/0x95. Se a sessão cair, não haverá reenvio tardio.`,
+      `CONFIRMAR ${actionLabel} FÍSICO DA INTELBRAS?\n\nConta ${selectedEvent.account} · ${selectedEvent.systemModel}\nMAC ${selectedSystem?.macAddress || "não informado"}\nPartição: 1\nDescrição / motivo: ${remoteCommandReason.trim()}\n\nSequência autenticada: F0F0 com Senha Master, comando 401E e encerramento F0F1. Se a sessão cair, não haverá reenvio tardio.`,
     );
     if (!confirmed) return;
     sendIntelbrasPhysicalMut.mutate({
@@ -2594,13 +2620,40 @@ export default function Dashboard() {
       incidentId: selectedEvent.incidentId,
       commandType,
       reason: remoteCommandReason,
-      partition: 0,
+      partition: 1,
     }, {
       onSuccess: (result) => {
         addLog(`${actionLabel} físico Intelbras registrado; aguardando confirmação da central.`);
         if (result.status === "failed") toast.error(result.message || `O comando ${actionLabel} falhou e não foi confirmado pela central.`);
         else toast.success(result.message || `Comando ${actionLabel} registrado.`);
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedRemoteSystemId, limit: 8 });
+      },
+      onError: (error) => toast.error(error.message),
+    });
+  }
+  function submitIntelbrasQuick(commandType: "arm" | "disarm") {
+    if (!INTELBRAS_PHYSICAL_COMMAND_ENABLED) {
+      toast.error(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE);
+      return;
+    }
+    if (!requireSelectedPanelForOperationalAction()) return;
+    if (!selectedEvent?.alarmSystemId || selectedRemoteBrand !== "INTELBRAS") return;
+    const actionLabel = commandType === "arm" ? "ARMAR" : "DESARMAR";
+    const reason = attendingNotes.trim()
+      || `${commandType === "arm" ? "Arme" : "Desarme"} físico confirmado pelo operador durante o atendimento da conta ${selectedEvent.account}.`;
+    sendIntelbrasPhysicalMut.mutate({
+      alarmSystemId: selectedEvent.alarmSystemId,
+      incidentId: selectedEvent.incidentId,
+      commandType,
+      reason,
+      partition: 1,
+    }, {
+      onSuccess: (result) => {
+        addLog(`${actionLabel} físico Intelbras registrado; aguardando confirmação da central.`);
+        if (result.status === "failed") toast.error(result.message || `O comando ${actionLabel} falhou e não foi confirmado pela central.`);
+        else toast.success(result.message || `Comando ${actionLabel} registrado.`);
+        void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+        void utils.dashboard.armDisarmStatus.invalidate();
       },
       onError: (error) => toast.error(error.message),
     });
@@ -2806,8 +2859,8 @@ export default function Dashboard() {
           if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) {
             toast.error("Não foi possível armar a central. Tente novamente.");
           } else {
-            addLog(`Central armada com ${selectedZones.length} setor(es) inibido(s).`);
-            toast.success(result.status === "sent" ? "Armado com sucesso." : "Comando enviado. A central será atualizada quando reconectar.");
+            addLog(`Central armada parcialmente com ${selectedZones.length} setor(es) inibido(s).`);
+            toast.success(result.status === "sent" ? "Arme Parcial realizado com sucesso." : "Comando de Arme Parcial enviado. A central será atualizada quando reconectar.");
           }
           void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
           void utils.dashboard.armDisarmStatus.invalidate();
@@ -3614,7 +3667,7 @@ export default function Dashboard() {
                             <span className="min-w-0 text-left">
                               <strong className={`block truncate text-[16px] font-extrabold ${occurrenceDark ? "text-white" : "text-[#0b2a5b]"}`}>{clientDisplayName}</strong>
                               <span className={`mt-0.5 inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-bold ${selectedArmDisarmState === "armed" ? (occurrenceDark ? "bg-amber-500/15 text-amber-300" : "bg-amber-100 text-amber-800") : selectedArmDisarmState === "disarmed" ? (occurrenceDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-100 text-emerald-800") : (occurrenceDark ? "bg-slate-500/20 text-slate-200" : "bg-slate-100 text-slate-700")}`}>
-                                {selectedArmDisarmState === "armed" ? "Armada" : selectedArmDisarmState === "disarmed" ? "Desarmada" : "Estado não confirmado"}
+                                {selectedArmDisarmMode === "partial" ? "Armado Parcial" : selectedArmDisarmMode === "stay" ? "Armado Stay" : selectedArmDisarmState === "armed" ? "Armada" : selectedArmDisarmState === "disarmed" ? "Desarmada" : "Estado não confirmado"}
                               </span>
                             </span>
                           </button>
@@ -4053,17 +4106,17 @@ export default function Dashboard() {
           <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-xl border border-cyan-400/35 bg-card shadow-2xl sm:max-h-[90dvh] sm:w-[min(760px,96vw)] sm:rounded-xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between border-b border-cyan-400/25 bg-cyan-400/5 px-5 py-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-cyan-300">{selectedRemoteBrand === "VETTI" ? "Comando remoto Vetti VSec · simulações e controle físico de bancada" : selectedRemoteBrand === "INTELBRAS" ? "Comando remoto Intelbras AMT-8000 · simulação" : "Comando remoto Compatec · Arme/Desarme total e setores físicos"}</p>
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-cyan-300">{selectedRemoteBrand === "VETTI" ? "Comando remoto Vetti VSec · simulações e controle físico de bancada" : selectedRemoteBrand === "INTELBRAS" ? "Comando remoto Intelbras AMT-8000 · ISECnet V2 físico" : "Comando remoto Compatec · Arme/Desarme total e setores físicos"}</p>
                 <h3 className="mt-1 text-lg font-bold text-foreground">Conta {selectedEvent.account} · {selectedEvent.systemModel}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{selectedRemoteBrand === "VETTI" ? "Simulados: Arme, Zona e PGM. Físicos controlados: consulta de status e Desarme, exclusivamente na bancada Vetti autorizada." : selectedRemoteBrand === "INTELBRAS" ? "A simulação não transmite. O comando físico está temporariamente bloqueado: o fluxo implementado usa uma credencial de programação, mas Arme/Desarme deve usar a Senha Master (ou usuário permitido) no protocolo da central." : "Arme e Desarme total são ações separadas. A inibição ou restauração de setor é enviada individualmente, com motivo registrado, e o estado final deve ser conferido no painel. A sessão usa a identidade física cadastrada e a porta do receptor."}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{selectedRemoteBrand === "VETTI" ? "Simulados: Arme, Zona e PGM. Físicos controlados: consulta de status e Desarme, exclusivamente na bancada Vetti autorizada." : selectedRemoteBrand === "INTELBRAS" ? "Arme e Desarme físicos na bancada identificada: autenticação F0F0 com Senha Master, comando 401E e encerramento F0F1. O status da partição confirma o estado antes de o comando ser registrado." : "Arme e Desarme total são ações separadas. A inibição ou restauração de setor é enviada individualmente, com motivo registrado, e o estado final deve ser conferido no painel. A sessão usa a identidade física cadastrada e a porta do receptor."}</p>
               </div>
               <button type="button" className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={closeRemoteCommand} aria-label="Fechar comando remoto"><X className="h-5 w-5" /></button>
             </div>
             <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 sm:p-5 lg:grid-cols-[0.92fr_1.08fr] lg:gap-5">
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-2">
-                  {(Object.keys(REMOTE_COMMAND_LABELS) as RemoteCommandType[]).filter((command) => selectedRemoteBrand === "COMPATEC" ? command === "arm" || command === "disarm" || command === "isolate_zone" || command === "restore_zone" : selectedRemoteBrand === "INTELBRAS" ? command === "arm" || command === "disarm" : selectedRemoteBrand !== "VETTI" || command !== "restore_zone" || vettiTwentyFourHourZones.length > 0).map((command) => <Button key={command} type="button" variant={remoteCommandType === command ? "default" : "outline"} className="h-auto min-h-11 justify-start whitespace-normal text-left text-xs" onClick={() => setRemoteCommandType(command)}>{REMOTE_COMMAND_LABELS[command]}</Button>)}
-                </div>
+                {selectedRemoteBrand !== "INTELBRAS" && <div className="grid grid-cols-2 gap-2">
+                  {(Object.keys(REMOTE_COMMAND_LABELS) as RemoteCommandType[]).filter((command) => selectedRemoteBrand === "COMPATEC" ? command === "arm" || command === "disarm" || command === "isolate_zone" || command === "restore_zone" : selectedRemoteBrand !== "VETTI" || command !== "restore_zone" || vettiTwentyFourHourZones.length > 0).map((command) => <Button key={command} type="button" variant={remoteCommandType === command ? "default" : "outline"} className="h-auto min-h-11 justify-start whitespace-normal text-left text-xs" onClick={() => setRemoteCommandType(command)}>{REMOTE_COMMAND_LABELS[command]}</Button>)}
+                </div>}
                 {(remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && <label className="block text-sm font-medium text-foreground">{selectedRemoteBrand === "VETTI" && remoteCommandType === "restore_zone" ? "Zona 24 horas" : "Zona"}{selectedRemoteBrand === "VETTI" && remoteCommandType === "restore_zone" ? <select value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">Selecione a zona 24 horas</option>{vettiTwentyFourHourZones.map((zone: any) => <option key={zone.id} value={zone.zoneNumber}>Zona {zone.zoneNumber} · {zone.name}</option>)}</select> : selectedRemoteBrand === "COMPATEC" ? <select value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} disabled={remoteCompatecZonesLoading || remoteCommandZoneLocked} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="">{remoteCompatecZonesLoading ? "Carregando zonas..." : "Selecione uma zona ativa cadastrada"}</option>{remoteCompatecZones.filter((zone: any) => zone.isActive && zone.zoneNumber >= 1 && zone.zoneNumber <= 23).map((zone: any) => <option key={zone.id} value={zone.zoneNumber}>Zona {zone.zoneNumber} · {zone.name}</option>)}</select> : <input type="number" min="1" max={selectedRemoteBrand === "VETTI" ? "511" : "10"} value={remoteCommandZone} onChange={(event) => setRemoteCommandZone(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder={selectedRemoteBrand === "VETTI" ? "De 1 a 511" : "De 1 a 10"} />}</label>}
                 {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && !remoteCompatecZonesLoading && remoteCompatecZones.filter((zone: any) => zone.isActive && zone.zoneNumber >= 1 && zone.zoneNumber <= 23).length === 0 && <p className="-mt-2 text-xs text-amber-900 dark:text-amber-100">Não há zonas ativas (1–23) cadastradas para esta central. Nenhum comando físico será habilitado.</p>}
                 {selectedRemoteBrand === "VETTI" && <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">Para zona comum: desarme, isole e arme novamente; o próximo Desarme a restaura. <strong className="text-amber-800 dark:text-amber-200">Restaurar Zona</strong> só é exibido para zonas 24 horas.</p>}
@@ -4095,39 +4148,41 @@ export default function Dashboard() {
                   >
                     {configureCompatecZonesMut.isPending ? "Enviando..." : remoteCommandType === "isolate_zone" ? "Enviar INIBIR setor" : "Enviar RESTAURAR setor"}
                   </Button>
+                ) : selectedRemoteBrand === "INTELBRAS" ? (
+                  <p className="rounded-md border border-cyan-400/25 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-900 dark:text-cyan-50">O comando físico é enviado pelo botão único abaixo, conforme o estado confirmado da central. Esta etapa não usa simulação.</p>
                 ) : (
                   <Button className="w-full bg-cyan-600 text-white hover:bg-cyan-700" disabled={simulateRemoteCommandMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitRemoteCommandSimulation}>{simulateRemoteCommandMut.isPending ? "Registrando..." : `Confirmar simulação: ${REMOTE_COMMAND_LABELS[remoteCommandType]}`}</Button>
                 )}
                 {selectedRemoteBrand === "COMPATEC" && (remoteCommandType === "isolate_zone" || remoteCommandType === "restore_zone") && <p className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-900 dark:text-cyan-50">A inibição ou restauração abaixo envia um setor por vez e registra o motivo na auditoria. A central confirma o recebimento; o estado final deve ser conferido no painel.</p>}
-                {selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" && <div className="rounded-md border border-amber-400/30 bg-amber-400/5 p-3"><label className="block text-sm font-medium text-foreground">Preparação do futuro Arme por partição / Stay<select value={remoteCommandPartition} onChange={(event) => setRemoteCommandPartition(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="1">Partição 1</option><option value="2">Partição 2</option><option value="3">Partição 3</option></select></label><Button type="button" variant="outline" className="mt-2 w-full" disabled>Arme por partição indisponível até homologação Compatec</Button><p className="mt-2 text-xs leading-relaxed text-amber-900 dark:text-amber-100">A Compatec informou que ainda não identifica o estado individual das partições. Os comandos AK4[9–11] são toggle; não serão enviados para evitar armar/desarmar sem saber o estado real.</p></div>}
+                {selectedRemoteBrand === "COMPATEC" && remoteCommandType === "arm" && <div className="rounded-md border border-amber-400/30 bg-amber-400/5 p-3"><label className="block text-sm font-medium text-foreground">Preparação do futuro Arme por partição<select value={remoteCommandPartition} onChange={(event) => setRemoteCommandPartition(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"><option value="1">Partição 1</option><option value="2">Partição 2</option><option value="3">Partição 3</option></select></label><Button type="button" variant="outline" className="mt-2 w-full" disabled>Arme por partição indisponível até homologação Compatec</Button><p className="mt-2 text-xs leading-relaxed text-amber-900 dark:text-amber-100">A Compatec informou que ainda não identifica o estado individual das partições. Os comandos AK4[9–11] são toggle; não serão enviados para evitar armar/desarmar sem saber o estado real.</p></div>}
                 {selectedRemoteBrand === "COMPATEC" && <><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchStatusQuery}>{queryBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar central de bancada (MB=AK0)"}</Button><Button className="w-full border border-violet-400/50 bg-violet-500/10 text-violet-100 hover:bg-violet-500/20" disabled={!selectedSystem?.remoteCommandLabEnabled || queryBenchSectorsMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitCompatecBenchSectorsQuery}>{queryBenchSectorsMut.isPending ? "Consultando setores..." : "Consultar setores da bancada (MB=AK1)"}</Button><p className="text-center text-[11px] text-muted-foreground">O Arme e o Desarme são enviados pelos botões principais desta tela. As consultas de bancada servem para conferir o estado e os setores da central. Inibir/Restaurar Zona utiliza somente AK2→AK1. KA1 informa recebimento, não o estado final.</p></>}
                 {selectedRemoteBrand === "VETTI" && <><Button className="w-full border border-orange-400/50 bg-orange-500/10 text-orange-100 hover:bg-orange-500/20" disabled={queryVettiBenchStatusMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitVettiBenchStatusQuery}>{queryVettiBenchStatusMut.isPending ? "Enviando consulta..." : "Consultar status da central de testes (VSec 0x14)"}</Button><Button className="w-full border border-red-400/60 bg-red-500/15 text-red-50 hover:bg-red-500/25" disabled={disarmVettiBenchMut.isPending || remoteCommandReason.trim().length < 5} onClick={submitVettiBenchDisarm}>{disarmVettiBenchMut.isPending ? "Enviando Desarme..." : "Desarmar central de testes (VSec 0x43)"}</Button><p className="text-center text-[11px] text-muted-foreground">Na bancada Vetti 0336, a consulta `0x14` e o Desarme `0x43` exigem modo de bancada ativo, login remoto, auditoria e resposta da central. Arme, Zona e PGM continuam somente em simulação.</p></>}
                 {selectedRemoteBrand === "INTELBRAS" && <div className="space-y-2">
-                  <div role="alert" className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs leading-relaxed text-amber-900 dark:text-amber-100">{INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE} A Senha Master é diferente da senha de configuração/acesso remoto.</div>
+                  <div role="alert" className="rounded-md border border-emerald-500/35 bg-emerald-500/10 p-3 text-center text-xs leading-relaxed text-emerald-900 dark:text-emerald-100">Fluxo físico ISECnet V2 habilitado para a bancada: F0F0 com Senha Master → 401E → F0F1. Informe o motivo operacional acima. A Senha Master é diferente da senha de configuração/acesso remoto.</div>
                   {INTELBRAS_PHYSICAL_COMMAND_ENABLED && !selectedIntelbrasPhysicalEnabled && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">O comando físico está disponível somente para uma AMT-8000 ativa com MAC cadastrado.</div>}
                   {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && !selectedIntelbrasBenchEnabled && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">Comandos bloqueados. Um administrador deve habilitar a bancada AMT-8000 no cadastro desta central.</div>}
                   {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && !selectedIntelbrasPasswordConfigured && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">Cadastre a Senha Master da central AMT-8000.</div>}
                   {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && selectedIntelbrasPasswordConfigured && !selectedIntelbrasOnline && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">A central está sem sessão ativa no receptor. O comando não será guardado para envio tardio.</div>}
                   {INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasAction === "arm" ? (
-                    <Button className="w-full border border-emerald-400/60 bg-emerald-500/15 text-emerald-50 hover:bg-emerald-500/25" disabled={sendIntelbrasPhysicalMut.isPending || remoteCommandReason.trim().length < 5} onClick={() => submitIntelbrasPhysical("arm")}>
-                      {sendIntelbrasPhysicalMut.isPending ? "Aguardando..." : "ARMAR central Intelbras"}
+                    <Button className="w-full border border-red-400/60 bg-red-600 text-white hover:bg-red-700" disabled={sendIntelbrasPhysicalMut.isPending || remoteCommandReason.trim().length < 5} onClick={() => submitIntelbrasPhysical("arm")}>
+                      {sendIntelbrasPhysicalMut.isPending ? "Aguardando..." : "ARMAR"}
                     </Button>
                   ) : INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasAction === "disarm" ? (
-                    <Button className="w-full border border-red-400/60 bg-red-500/15 text-red-50 hover:bg-red-500/25" disabled={sendIntelbrasPhysicalMut.isPending || remoteCommandReason.trim().length < 5} onClick={() => submitIntelbrasPhysical("disarm")}>
-                      {sendIntelbrasPhysicalMut.isPending ? "Aguardando..." : "DESARMAR central Intelbras"}
+                    <Button className="w-full border border-emerald-400/60 bg-emerald-600 text-white hover:bg-emerald-700" disabled={sendIntelbrasPhysicalMut.isPending || remoteCommandReason.trim().length < 5} onClick={() => submitIntelbrasPhysical("disarm")}>
+                      {sendIntelbrasPhysicalMut.isPending ? "Aguardando..." : "DESARMAR"}
                     </Button>
                   ) : (
                     INTELBRAS_PHYSICAL_COMMAND_ENABLED && selectedIntelbrasPhysicalEnabled && selectedIntelbrasBenchEnabled && selectedIntelbrasPasswordConfigured && selectedIntelbrasOnline && <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">O comando fica bloqueado até haver um estado Armado ou Desarmado confirmado para esta central.</div>
                   )}
-                  <p className="text-center text-[11px] text-muted-foreground">Nenhum quadro físico será enviado nesta versão. O comando só será reabilitado após implementar e validar autenticação com senha de usuário/Master e o comando de Arme/Desarme documentado para AMT-8000.</p>
+                  <p className="text-center text-[11px] text-muted-foreground">O comando usa a partição 1, exige modo de bancada, sessão identificada por MAC e Senha Master cadastrada. O painel confirma o estado no status 401E; o F0F1 encerra a sessão remota. Não há reenvio automático.</p>
                 </div>}
               </div>
               <div className="rounded-lg border border-border bg-black/15 p-4">
                 <h4 className="font-bold text-foreground">Histórico desta central</h4>
-                <p className="mt-1 text-xs text-muted-foreground">Cada item informa operador, motivo e resultado. {selectedRemoteBrand === "COMPATEC" ? "O histórico guarda os detalhes técnicos para auditoria; a confirmação de recebimento não substitui a conferência do estado final no painel. Arme Stay/partição continua bloqueado até homologação Compatec; PGM não está habilitada nesta ação." : selectedRemoteBrand === "INTELBRAS" ? "A simulação não transmite. O comando físico está bloqueado até a correção; a senha de configuração não é a Senha Master usada para Arme/Desarme." : "A consulta de status e o Desarme da central de testes podem ser físicos; Arme, Zona e PGM Vetti permanecem simulados."}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Cada item informa operador, motivo e resultado. {selectedRemoteBrand === "COMPATEC" ? "O histórico guarda os detalhes técnicos para auditoria. O Arme Parcial por inibição de setores está homologado na bancada; a resposta KA1 confirma o recebimento e o painel registra o estado parcial. Arme Stay, partições e PGM continuam fora desta ação." : selectedRemoteBrand === "INTELBRAS" ? "O histórico registra a autenticação F0F0, o comando 401E e o encerramento F0F1. A Senha Master nunca é gravada no payload; o status da partição é a confirmação do estado." : "A consulta de status e o Desarme da central de testes podem ser físicos; Arme, Zona e PGM Vetti permanecem simulados."}</p>
                 {selectedRemoteBrand === "COMPATEC" && selectedRemoteSystemId > 0 && <CompatecCommandReconciliationPanel alarmSystemId={selectedRemoteSystemId} />}
                 <div className="mt-3 max-h-[260px] space-y-2 overflow-y-auto pr-1 sm:max-h-[390px]">
-                  {remoteCommandHistory.map((command: any) => <div key={command.id} className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3"><div className="flex items-center justify-between gap-2"><strong className="text-sm text-cyan-200">{REMOTE_COMMAND_HISTORY_LABELS[command.commandType as RemoteCommandHistoryType] || command.commandType}</strong><Badge className="bg-slate-700 text-slate-100">{getRemoteCommandHistoryStatusLabel(command)}</Badge></div><p className="mt-1 text-xs text-muted-foreground">{command.operatorName || "Operador"} · {new Date(command.status === "reconciled" ? command.updatedAt : command.confirmedAt || command.executedAt || command.createdAt).toLocaleString("pt-BR")}</p>{command.zoneNumber && <p className="mt-1 text-xs text-cyan-100">Zona: {command.zoneNumber}</p>}{command.technicalUserCode && <p className="mt-1 text-xs text-cyan-100">Usuário técnico: <strong className="font-mono">{command.technicalUserCode}</strong>{command.remoteEventId ? ` · Evento vinculado #${command.remoteEventId}` : ""}</p>}<p className="mt-2 text-sm text-foreground">{command.reason}</p>{getRemoteCommandFrames(command.commandPayload).length > 0 && <div className="mt-2 rounded border border-cyan-400/15 bg-black/25 p-2"><p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-cyan-300">{getRemoteCommandFrameLabel(command)}</p>{getRemoteCommandFrames(command.commandPayload).map((frame: string, index: number) => <code key={`${command.id}-${index}`} className="block break-all font-mono text-[10px] text-cyan-100">{frame.replace(/\r/g, "\\r").replace(/\n/g, "\\n")}</code>)}</div>}{command.responsePayload && <p className="mt-2 whitespace-pre-wrap break-words text-xs text-muted-foreground">{command.responsePayload}</p>}</div>)}
+                  {remoteCommandHistory.map((command: any) => <div key={command.id} className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3"><div className="flex items-center justify-between gap-2"><strong className="text-sm text-cyan-200">{getRemoteCommandHistoryLabel(command)}</strong><Badge className="bg-slate-700 text-slate-100">{getRemoteCommandHistoryStatusLabel(command)}</Badge></div><p className="mt-1 text-xs text-muted-foreground">{command.operatorName || "Operador"} · {new Date(command.status === "reconciled" ? command.updatedAt : command.confirmedAt || command.executedAt || command.createdAt).toLocaleString("pt-BR")}</p>{command.zoneNumber && <p className="mt-1 text-xs text-cyan-100">Zona: {command.zoneNumber}</p>}{command.technicalUserCode && <p className="mt-1 text-xs text-cyan-100">Usuário técnico: <strong className="font-mono">{command.technicalUserCode}</strong>{command.remoteEventId ? ` · Evento vinculado #${command.remoteEventId}` : ""}</p>}<p className="mt-2 text-sm text-foreground">{command.reason}</p>{getRemoteCommandFrames(command.commandPayload).length > 0 && <div className="mt-2 rounded border border-cyan-400/15 bg-black/25 p-2"><p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-cyan-300">{getRemoteCommandFrameLabel(command)}</p>{getRemoteCommandFrames(command.commandPayload).map((frame: string, index: number) => <code key={`${command.id}-${index}`} className="block break-all font-mono text-[10px] text-cyan-100">{frame.replace(/\r/g, "\\r").replace(/\n/g, "\\n")}</code>)}</div>}{command.responsePayload && <p className="mt-2 whitespace-pre-wrap break-words text-xs text-muted-foreground">{command.responsePayload}</p>}</div>)}
                   {remoteCommandHistory.length === 0 && <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">Nenhum comando remoto registrado para esta central.</p>}
                 </div>
               </div>
@@ -4386,7 +4441,7 @@ export default function Dashboard() {
                   <strong>Conta {latestArmDisarmEvent.entry.account}</strong>
                   <time dateTime={new Date(latestArmDisarmEvent.entry.lastEvent).toISOString()}>{formatLastEventStamp(latestArmDisarmEvent.entry.lastEvent)}</time>
                 </div>
-                <strong className="pc-last-event-state">{latestArmDisarmEvent.entry.state === "armed" ? "ARMADO" : "DESARMADO"}</strong>
+                <strong className="pc-last-event-state">{latestArmDisarmEvent.entry.mode === "partial" ? "ARMADO PARCIAL" : latestArmDisarmEvent.entry.mode === "stay" ? "ARMADO STAY" : latestArmDisarmEvent.entry.state === "armed" ? "ARMADO" : "DESARMADO"}</strong>
               </div>
             )}
             <div className="pc-queue-head">
@@ -4882,17 +4937,18 @@ export default function Dashboard() {
                    <div>
                      <p className="text-sm font-bold text-foreground">{item.clientName}</p>
                      <p className="text-xs text-muted-foreground">Conta: {item.account} · {item.brand || "Marca não informada"} {item.model || ""}</p>
-                     <p className="text-[11px] text-cyan-300/80">Parceira: {item.partnerName || partnersById.get(clientsById.get(item.clientId)?.partnerCompanyId)?.name || "Sem parceira vinculada"}</p>
+                     {(item.mode === "partial" || item.mode === "stay") && Array.isArray(item.bypassedZoneNumbers) && item.bypassedZoneNumbers.length > 0 && <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Setor(es) inibido(s): {item.bypassedZoneNumbers.map((zone: number) => String(zone).padStart(3, "0")).join(", ")}</p>}
+                     <p className="text-[11px] font-medium text-cyan-700 dark:text-cyan-300/90">Parceira: {item.partnerName || partnersById.get(clientsById.get(item.clientId)?.partnerCompanyId)?.name || "Sem parceira vinculada"}</p>
                    </div>
                   <div className="flex shrink-0 items-center gap-2 text-right">
                     <Button size="sm" variant="outline" className="h-8 px-2 text-[11px] text-amber-800 dark:text-amber-200" disabled={!Number(item.alarmSystemId || item.systemId)} onClick={() => setQuickScheduleSystem({ id: Number(item.alarmSystemId || item.systemId), account: item.account, clientName: item.clientName, brand: item.brand, model: item.model })}>Alterar agenda</Button>
-                    {isStandalonePhysicalCommandSupported(item.brand) ? <Button size="sm" className={armDisarmModal === "disarmed" ? "h-8 bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700" : "h-8 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700"} onClick={() => openStandaloneCommandRequest(item, armDisarmModal === "disarmed" ? "arm" : "disarm")}>{armDisarmModal === "disarmed" ? "ARMAR" : "DESARMAR"}</Button> : <span className="text-[10px] text-muted-foreground">Comando não homologado</span>}
+                    {isStandalonePhysicalCommandSupported(item.brand) ? <Button size="sm" className={armDisarmModal === "disarmed" ? "h-8 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700" : "h-8 bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"} onClick={() => openStandaloneCommandRequest(item, armDisarmModal === "disarmed" ? "arm" : "disarm")}>{armDisarmModal === "disarmed" ? "ARMAR" : "DESARMAR"}</Button> : <span className="text-[10px] text-muted-foreground">Comando não homologado</span>}
                      <div>
                      <p className="text-xs text-muted-foreground">
                        {item.lastEvent ? new Date(item.lastEvent).toLocaleString('pt-BR') : '-'}
                      </p>
-                     <Badge className={armDisarmModal === 'armed' ? 'bg-green-500/20 text-green-700 dark:text-green-400' : 'bg-red-500/20 text-red-700 dark:text-red-400'}>
-                       {armDisarmModal === 'armed' ? 'ARMADO' : 'DESARMADO'}
+                     <Badge className={item.mode === 'partial' || item.mode === 'stay' ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300' : armDisarmModal === 'armed' ? 'bg-green-500/20 text-green-700 dark:text-green-400' : 'bg-red-500/20 text-red-700 dark:text-red-400'}>
+                       {item.mode === 'partial' ? 'ARMADO PARCIAL' : item.mode === 'stay' ? 'ARMADO STAY' : armDisarmModal === 'armed' ? 'ARMADO' : 'DESARMADO'}
                      </Badge>
                      </div>
                    </div>

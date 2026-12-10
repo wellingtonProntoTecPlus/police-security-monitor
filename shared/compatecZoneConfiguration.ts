@@ -6,6 +6,31 @@ export type CompatecZoneConfigurationChange = {
   bypassState?: "annulled" | "restored";
 };
 
+export type CompatecZoneArmMode = "armed" | "partial" | "disarmed";
+
+/**
+ * Arme Parcial é o arme de setores com ao menos um setor anulado.
+ * Arme Stay é um modo próprio da central e não se confunde com inibir setor.
+ * A classificação é derivada somente das alterações efetivamente enviadas.
+ */
+export function getCompatecZoneArmMode(zoneChanges: CompatecZoneConfigurationChange[] | null | undefined): CompatecZoneArmMode | undefined {
+  if (!Array.isArray(zoneChanges) || zoneChanges.length === 0) return undefined;
+  const hasArmed = zoneChanges.some((change) => change.armState === "armed");
+  const hasDisarmed = zoneChanges.some((change) => change.armState === "disarmed");
+  const hasAnnulled = zoneChanges.some((change) => change.bypassState === "annulled");
+  if (hasArmed) return hasAnnulled ? "partial" : "armed";
+  if (hasDisarmed) return "disarmed";
+  return undefined;
+}
+
+export function getCompatecZoneActionLabel(zoneChanges: CompatecZoneConfigurationChange[] | null | undefined) {
+  const mode = getCompatecZoneArmMode(zoneChanges);
+  if (mode === "partial") return "Arme Parcial via PoliceCentral";
+  if (mode === "armed") return "Arme de setores via PoliceCentral";
+  if (mode === "disarmed") return "Desarme de setores via PoliceCentral";
+  return "Configuração de setores via PoliceCentral";
+}
+
 const LINE_END = "\r\n";
 const ARMED_FLAG = 0x0080;
 const BYPASS_FLAG = 0x0008;

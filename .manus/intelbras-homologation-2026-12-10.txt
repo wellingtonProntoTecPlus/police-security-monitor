@@ -1,0 +1,63 @@
+Homologação Intelbras AMT-8000 — retomada em 10/12/2026
+
+Bancada de produção: sistema id 29, conta 0049, MAC 7B255F, porta 9271, ativa/online, remoteCommandLabEnabled=1.
+Central local de prévia: sistema 7, conta 0311, COMPATEC, porta 9999, MAC A1B2C3; banco local police_monitor.
+Acesso local de desenvolvimento: admin@policesecurity.com.br / admin123 (somente banco local).
+
+Correção de nomenclatura solicitada pelo usuário:
+- Inibir setor + armar NÃO é Arme Stay. É Arme Parcial.
+- Arme Stay é quando o próprio painel é configurado para isolar setores automaticamente ao acionar Stay, ou via comando específico de Stay (# + senha = Arme Stay).
+- Não chamar o fluxo Compatec AK2→AK1 com bypass de "Stay". Chamar de "Arme Parcial".
+- O usuário não quer investir mais nessa central; quer seguir para Intelbras, JFL, Vetti, ViaWeb e Radioenge.
+
+Implementação atual da Intelbras:
+- `server/receiver/intelbrasAmt8000Protocol.ts`: protocolo ISECnet V2, enquadramento DST(2)|SRC(2)|Num.Bytes(2)|Command(2)|Data|ChkSum(1), checksum XOR/0xFF, builders F0F0/401E/F0F1, parsers de autenticação, status de partição, NACK e F0FE.
+- `server/receiver/intelbrasPhysicalTransport.ts`: fluxo físico F0F0 → 401E → F0F1, com validação de sistema ativo/AMT-8000/MAC/bancada/sessão/estado, timeout de 12 s, NACK, perda de socket e auditoria. Não há reenvio automático.
+- `server/routers.ts`: rota `sendIntelbrasPhysical` ativa, com escopo de parceira, identidade física, bancada, Senha Master, sessão ativa e estado confirmado. Cria o comando na fila `intelbras_isecnet_v2` e chama o transporte imediatamente.
+- `shared/remoteCommandCredentialProfiles.ts`: `INTELBRAS_PHYSICAL_COMMAND_ENABLED = true`; mensagem de indisponibilidade atualizada.
+- `client/src/pages/Dashboard.tsx`: botão único contextual; ARMAR vermelho e DESARMAR verde; o clique rápido usa `submitIntelbrasQuick`, sem tela de simulação; o modal detalhado também usa o fluxo físico.
+- `server/db.ts`: `createExclusiveIntelbrasPhysicalCommand` expira comandos E7 antigos e comandos `waiting_connection`/`queued` vencidos; `getPendingIntelbrasPhysicalCommand` só entrega Arme/Desarme da fila nova.
+- `server/receiver/intelbrasIsecnetProtocol.ts`: extrator híbrido reconhece V2 começando por `01 15` sem confundir com V1.
+
+Decisão de protocolo importante:
+- A planilha específica da AMT-8000 documenta o F0F0 como `Device type (1) | Senha (6) | Software version (2)`, com versão `0x01 0x00`.
+- O SDK genérico de fotos documenta o mesmo campo como "uso futuro" e usa `00 00`.
+- O padrão operacional foi alterado para `device type 02`, `SRC 0000`, versão `01 00`, seguindo a planilha da AMT-8000. O builder aceita `softwareVersion: [0,0]` apenas para reproduzir vetores históricos.
+- O 401E permanece com `SRC 0115`, partição 1 e operação `0x00`/`0x01`.
+- O F0F1 permanece com `SRC 0115`.
+
+Correção de schema:
+- `alarm_remote_commands.transportMode` é `varchar(20)`.
+- O identificador foi reduzido de `intelbras_amt8000_isecnet_v2` (27 caracteres) para `intelbras_isecnet_v2` (19 caracteres), evitando erro/truncamento no MySQL.
+
+Vetores operacionais:
+- F0F0 senha 123456, device type 02, versão 1.0: `00 00 00 00 00 0B F0 F0 02 01 02 03 04 05 06 01 00 F0`
+- F0F0 senha 0236, device type 02, versão 1.0: `00 00 00 00 00 0B F0 F0 02 0A 02 03 06 00 00 01 00 FA`
+- F0F0 senha 1234, device type 02, versão 1.0: `00 00 00 00 00 0B F0 F0 02 01 02 03 04 00 00 01 00 F3`
+- 401E armar partição 1: `00 00 01 15 00 04 40 1E 01 01 B1`
+- 401E desarmar partição 1: `00 00 01 15 00 04 40 1E 01 00 B0`
+- Resposta 401E armada/pronta/habilitada: `01 15 00 00 00 04 40 1E 01 91 21`
+- Resposta 401E desarmada: `01 15 00 00 00 04 40 1E 01 00 B0`
+- NACK 0x22: `01 15 00 00 00 03 F0 FD 22 C7`
+- F0F1: `00 00 01 15 00 02 F0 F1 E8`
+- F0FE: `01 15 00 00 00 02 F0 FE E7`
+
+Testes:
+- `server/receiver/intelbrasAmt8000Protocol.test.ts`: 16 testes com vetores oficiais.
+- `server/receiver/intelbrasPhysicalTransport.test.ts`: 8 testes do fluxo, NACK, timeout e ausência de senha no histórico.
+- `server/remoteCommandContract.test.ts`, `server/remoteCommandAuthorization.test.ts`, `server/remoteCommandCredentialProfiles.test.ts`, `client/src/pages/dashboardTreatmentPanels.test.ts`: atualizados.
+- `pnpm check` passou; testes direcionados passaram; `pnpm build` passou antes dos últimos ajustes de Dashboard e F0F0.
+
+Pendências:
+1. Publicar na VPS e validar o Desarme real na bancada 0049 (o painel está armado; último evento 401 R).
+2. Observar `[ISEC-V2]` e o histórico da central:
+   - F0F0 com SRC 0000, device type 02 e versão 01 00 é aceito?
+   - 401E retorna status coerente?
+   - F0F1 retorna F0FE sem derrubar o socket?
+   - o Contact ID 401 R/E chega e atualiza o botão?
+3. Se o F0F0 retornar "versão incorreta" (0x02), testar `softwareVersion: [0,0]`.
+4. Se o F0F0 não responder, testar SRC 0115 no F0F0 (o consume aceita DST 0 ou 0115).
+5. Depois: 401F (bypass) e 0B4A (status completo); Arme Stay fica para depois nesta central.
+6. Em seguida, JFL, Vetti, ViaWeb e Radioenge. A Vetti já tem Desarme de bancada homologado; Arme/Stay/Zona ainda precisam de validação.
+
+Nenhum comando físico foi transmitido nesta etapa ainda. Nenhuma atualização da VPS foi realizada nesta retomada.

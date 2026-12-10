@@ -30,7 +30,7 @@ export function getSystemHomologation(brand?: string | null, model?: string | nu
       level: "remote_command",
       label: "Comando remoto homologado",
       remoteCommand: true,
-      detail: "Recepção Contact ID e comandos MicroBus homologados.",
+      detail: "Recepção Contact ID, Arme total, Desarme total e Arme Stay por inibição de setores homologados na bancada MicroBus.",
     };
   }
   if (normalizedBrand === "INTELBRAS" && normalizedModel.includes("AMT8000")) {
@@ -46,7 +46,7 @@ export function getSystemHomologation(brand?: string | null, model?: string | nu
       level: "reception",
       label: "Recepção homologada",
       remoteCommand: false,
-      detail: "Contact ID homologado; comando remoto ainda em homologação de bancada.",
+      detail: "Contact ID e Desarme de bancada homologados; Arme, Arme Stay e Zona ainda em homologação.",
     };
   }
   if (["JFL", "INTELBRAS", "RADIOENGE", "VIAWEB"].includes(normalizedBrand)) {
