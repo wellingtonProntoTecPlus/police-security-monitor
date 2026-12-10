@@ -1366,7 +1366,14 @@ export default function Dashboard() {
         } else if (ev.kind === "remote_command_confirmation") {
           void utils.incident.openQueue.invalidate();
           void utils.dashboard.armDisarmStatus.invalidate();
-          toast.success("Comando executado com sucesso. A central confirmou a execução.");
+          const confirmationLabel = ev.commandType === "arm_stay"
+            ? "Arme Stay"
+            : ev.commandType === "arm"
+              ? "Arme"
+              : ev.commandType === "disarm"
+                ? "Desarme"
+                : "Comando";
+          toast.success(`${confirmationLabel} confirmado com sucesso.`);
         } else if (ev.kind === "remote_command_ack") {
           if (ev.alarmSystemId) void utils.remoteCommand.list.invalidate({ alarmSystemId: ev.alarmSystemId, limit: 8 });
           if (ev.incidentId) void utils.incident.openQueue.invalidate();
