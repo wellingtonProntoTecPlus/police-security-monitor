@@ -3413,7 +3413,7 @@ export default function Dashboard() {
               icon={<Shield className="h-7 w-7 sm:h-8 sm:w-8" />}
               title={armToggleLabel}
               subtitle={armToggleHint}
-              ariaLabel={armToggleAction === "disarm" ? "Desarmar central" : armToggleAction === "arm" ? "Armar central" : "Armar ou desarmar central"}
+              ariaLabel={armToggleAction === "disarm" ? "Desarmar central" : armToggleAction === "arm" ? (selectedRemoteBrand === "INTELBRAS" ? "Escolher Arme Total ou Arme Stay" : "Armar central") : "Armar ou desarmar central"}
               onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
               disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason) || armCommandPending}
             />
@@ -3912,8 +3912,8 @@ export default function Dashboard() {
                             type="button"
                             onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
                             disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason) || armCommandPending}
-                            aria-label={armToggleAction === "disarm" ? "Desarmar central pelo ícone do painel" : armToggleAction === "arm" ? "Armar central pelo ícone do painel" : "Estado da central não confirmado"}
-                            title={armToggleAction === "disarm" ? "Clique para desarmar a central" : armToggleAction === "arm" ? "Clique para armar a central" : "Consulte o painel para confirmar o estado da central"}
+                            aria-label={armToggleAction === "disarm" ? "Desarmar central pelo ícone do painel" : armToggleAction === "arm" ? (selectedRemoteBrand === "INTELBRAS" ? "Escolher Arme Total ou Arme Stay" : "Armar central pelo ícone do painel") : "Estado da central não confirmado"}
+                            title={armToggleAction === "disarm" ? "Clique para desarmar a central" : armToggleAction === "arm" ? (selectedRemoteBrand === "INTELBRAS" ? "Clique para escolher Arme Total ou Arme Stay" : "Clique para armar a central") : "Consulte o painel para confirmar o estado da central"}
                             className={`relative flex h-[64px] w-[260px] shrink-0 items-center gap-2 rounded-[10px] border-2 px-4 py-2 transition disabled:cursor-not-allowed disabled:opacity-70 ${armToggleButtonClass}`}
                           >
                             <LockKeyhole className="h-7 w-7 shrink-0 text-current" />
