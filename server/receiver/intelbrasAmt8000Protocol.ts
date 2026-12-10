@@ -23,6 +23,7 @@ export const INTELBRAS_AMT8000_COMMAND_AUTH = 0xf0f0;
 export const INTELBRAS_AMT8000_COMMAND_DISCONNECT = 0xf0f1;
 export const INTELBRAS_AMT8000_COMMAND_ARM_DISARM = 0x401e;
 export const INTELBRAS_AMT8000_COMMAND_BYPASS = 0x401f;
+export const INTELBRAS_AMT8000_COMMAND_PGM = 0x401c;
 export const INTELBRAS_AMT8000_COMMAND_NACK = 0xf0fd;
 export const INTELBRAS_AMT8000_COMMAND_DISCONNECT_ACK = 0xf0fe;
 
@@ -37,6 +38,7 @@ export const INTELBRAS_AMT8000_OPERATION_FORCE_ARM = 0x03;
 
 export type IntelbrasAmt8000CommandType = "arm" | "disarm" | "arm_stay";
 export type IntelbrasAmt8000ZoneCommandType = "isolate_zone" | "restore_zone";
+export type IntelbrasAmt8000PgmCommandType = "activate_pgm" | "deactivate_pgm";
 
 export type IntelbrasAmt8000Frame = {
   destinationId: number;
@@ -71,6 +73,7 @@ const KNOWN_COMMANDS = new Set<number>([
   INTELBRAS_AMT8000_COMMAND_DISCONNECT,
   INTELBRAS_AMT8000_COMMAND_ARM_DISARM,
   INTELBRAS_AMT8000_COMMAND_BYPASS,
+  INTELBRAS_AMT8000_COMMAND_PGM,
   INTELBRAS_AMT8000_COMMAND_NACK,
   INTELBRAS_AMT8000_COMMAND_DISCONNECT_ACK,
   0x0b4a,
@@ -210,6 +213,27 @@ export function buildIntelbrasAmt8000BypassFrame(input: {
   });
 }
 
+/**
+ * 401C — aciona ou desaciona uma saída PGM. A AMT-8000 trabalha com PGM 1–16;
+ * o campo Data é o par <PGM><Estado>, com 0x01 para ligar e 0x00 para desligar.
+ * Diferentemente do Arme/Desarme e do bypass, o acionamento de PGM não depende
+ * do estado armado/desarmado da central.
+ */
+export function buildIntelbrasAmt8000PgmFrame(input: {
+  pgmNumber: number;
+  commandType: IntelbrasAmt8000PgmCommandType;
+  sourceId?: number;
+}): Buffer {
+  if (!Number.isInteger(input.pgmNumber) || input.pgmNumber < 1 || input.pgmNumber > 16) {
+    throw new Error("A PGM da AMT-8000 deve estar entre 1 e 16");
+  }
+  return buildIntelbrasAmt8000Frame({
+    command: INTELBRAS_AMT8000_COMMAND_PGM,
+    sourceId: input.sourceId ?? INTELBRAS_AMT8000_SOURCE_ID,
+    data: [input.pgmNumber, input.commandType === "activate_pgm" ? 0x01 : 0x00],
+  });
+}
+
 export function buildIntelbrasAmt8000DisconnectFrame(sourceId = INTELBRAS_AMT8000_SOURCE_ID): Buffer {
   return buildIntelbrasAmt8000Frame({
     command: INTELBRAS_AMT8000_COMMAND_DISCONNECT,
@@ -344,6 +368,39 @@ export function isIntelbrasAmt8000BypassConfirmed(input: {
   return true;
 }
 
+export type IntelbrasAmt8000PgmResponse = {
+  acknowledged: boolean;
+  pgmNumber?: number;
+  active?: boolean;
+  rawData: Buffer;
+};
+
+/**
+ * O 401C pode ser respondido com um ACK vazio, com o eco <PGM><Estado> ou com
+ * um F0FE genérico. O parser cobre o eco; o F0FE é tratado no transporte.
+ * Um ACK de recebimento não substitui a conferência física da saída.
+ */
+export function parseIntelbrasAmt8000PgmResponse(frame: IntelbrasAmt8000Frame): IntelbrasAmt8000PgmResponse | undefined {
+  if (frame.command !== INTELBRAS_AMT8000_COMMAND_PGM) return undefined;
+  const pgmNumber = frame.data.length >= 2 ? frame.data[0]! : undefined;
+  const active = frame.data.length >= 2 ? frame.data[1] === 0x01 : undefined;
+  return { acknowledged: true, pgmNumber, active, rawData: Buffer.from(frame.data) };
+}
+
+export function isIntelbrasAmt8000PgmConfirmed(input: {
+  pgmNumber: number;
+  commandType: IntelbrasAmt8000PgmCommandType;
+  response: IntelbrasAmt8000PgmResponse;
+}) {
+  if (!input.response.acknowledged) return false;
+  if (input.response.rawData.length === 0) return true;
+  if (input.response.pgmNumber !== undefined && input.response.pgmNumber !== input.pgmNumber) return false;
+  if (input.response.active !== undefined) {
+    return input.response.active === (input.commandType === "activate_pgm");
+  }
+  return true;
+}
+
 export function isIntelbrasAmt8000ArmDisarmConfirmed(input: {
   commandType: IntelbrasAmt8000CommandType;
   partition: number;
@@ -442,5 +499,23 @@ export function buildIntelbrasAmt8000BypassPayload(input: {
     bypassState: input.commandType === "isolate_zone" ? "annulled" : "restored",
     frames: [actionFrame.toString("hex").match(/../g)?.join(" ").toUpperCase() || ""],
     note: "Ação de bypass preparada para o fluxo autenticado F0F0 → 401F → F0F1; a senha nunca é persistida no payload.",
+  });
+}
+
+export function buildIntelbrasAmt8000PgmPayload(input: {
+  commandType: IntelbrasAmt8000PgmCommandType;
+  pgmNumber: number;
+}) {
+  const actionFrame = buildIntelbrasAmt8000PgmFrame(input);
+  return JSON.stringify({
+    protocol: "Intelbras ISECnet V2 / AMT-8000",
+    mode: "physical",
+    transport: "isecnet_v2",
+    command: "401C",
+    commandType: input.commandType,
+    pgmNumber: input.pgmNumber,
+    pgmState: input.commandType === "activate_pgm" ? "activated" : "deactivated",
+    frames: [actionFrame.toString("hex").match(/../g)?.join(" ").toUpperCase() || ""],
+    note: "Acionamento de PGM preparado para o fluxo autenticado F0F0 → 401C → F0F1; a senha nunca é persistida no payload.",
   });
 }

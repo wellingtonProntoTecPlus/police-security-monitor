@@ -186,6 +186,7 @@ O terceiro teste real, em 10/12/2026 às 04:18–04:19 UTC, homologou o Arme/Des
 3. **Concluído na bancada:** o evento Contact ID `407 R/E` chegou depois de cada comando e atualiza o estado do painel.
 4. **Pendente:** validar o mesmo fluxo em uma AMT-8000 de cliente, fora da bancada, com a Senha Master real e a programação de particionamento do local.
 5. **Pendente:** se `0xFF` não estiver disponível em outra versão/firmware, testar `0x00` como alternativa e registrar o NACK retornado.
+6. **Pendente:** testar o `401C` de acionamento e desacionamento da PGM na bancada 0049 e registrar o quadro de resposta e o efeito físico na saída.
 
 Depois da homologação de Arme/Desarme, a próxima etapa é validar `401F` (bypass) e `0B4A` (status completo). Arme Stay (`401E` operação `0x02`) fica para depois, conforme orientação do usuário para esta central.
 
@@ -221,3 +222,31 @@ A rota `remoteCommand.sendIntelbrasZoneBypass` valida bancada, sessão ativa, Se
 5. Desligue o switch para restaurar o setor e confira o evento `571`.
 
 Se o ACK real vier em um formato diferente, ajustar `parseIntelbrasAmt8000BypassResponse` com base no quadro observado.
+
+## Acionamento de PGM (`401C`) — implementado, pendente de teste real
+
+A planilha local da AMT-8000 não traz um comando específico de PGM. A implementação usa o `401C` documentado e usado pela integração comunitária específica da AMT-8000 (`thaina128/intelbras-amt-8000-hass-integracao`), que envia `[pgmNumber, 0x01]` para acionar e `[pgmNumber, 0x00]` para desacionar. A escolha mantém a mesma família dos comandos já homologados `401E` e `401F` e evita o `0x45AF` de projetos menos focados nesta central.
+
+| Ação | Quadro |
+| --- | --- |
+| Acionar PGM 1 | `00 00 01 15 00 04 40 1C 01 01 B3` |
+| Desacionar PGM 1 | `00 00 01 15 00 04 40 1C 01 00 B2` |
+| Acionar PGM 16 | `00 00 01 15 00 04 40 1C 10 01 A2` |
+| Desacionar PGM 16 | `00 00 01 15 00 04 40 1C 10 00 A3` |
+| ACK 401C sem dados | `01 15 00 00 00 02 40 1C B5` |
+
+O fluxo é F0F0 com Senha Master → `401C` → F0F1. Diferentemente do `401F`, o acionamento de PGM não exige que a central esteja armada ou desarmada: a saída pode ser comandada nos dois estados. O transporte aceita como confirmação o eco `401C [PGM][Estado]`, um ACK `401C` vazio ou o `F0FE` genérico; um `F0FD` é NACK e encerra a sessão com falha auditada. O ACK confirma o **recebimento**, não o acionamento físico da saída, que deve ser conferido na central.
+
+A rota `remoteCommand.sendIntelbrasPgm` valida bancada, sessão ativa, Senha Master cadastrada e PGM de 1 a 16, e usa a reserva exclusiva para impedir dois comandos físicos simultâneos. O payload auditável registra `commandType`, `pgmNumber`, o estado solicitado e o quadro, sem a senha.
+
+No painel da ocorrência, o botão **PGM** abre o seletor de PGM e os botões **ACIONAR PGM** e **DESACIONAR PGM**, com motivo operacional e confirmação. O histórico mostra a PGM e o resultado; a nota da ocorrência registra “RESPOSTA 401C RECEBIDA” quando a central devolve o comando.
+
+### Roteiro de teste na bancada 0049
+
+1. Confirme no aplicativo oficial que a PGM escolhida está desligada e que a saída está acessível para conferência.
+2. Abra uma ocorrência da conta 0049, clique em **PGM**, selecione a PGM 1 e clique em **ACIONAR PGM**.
+3. Acompanhe no log `[ISEC-V2]` a sequência F0F0 → `401C` → F0F1 e registre o quadro de resposta.
+4. Confira o acionamento físico da saída e o evento Contact ID correspondente, se programado.
+5. Clique em **DESACIONAR PGM** e confirme que a saída desliga.
+
+Se a resposta real vier em formato diferente, ajustar `parseIntelbrasAmt8000PgmResponse` com base no quadro observado.

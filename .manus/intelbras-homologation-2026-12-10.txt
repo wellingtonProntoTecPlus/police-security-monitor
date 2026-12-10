@@ -119,3 +119,14 @@ Quarta rodada (10/12/2026, ~04:35-04:41 UTC) — implementação do 401F:
 - Notas da ocorrência: Intelbras passa a usar "RESPOSTA 401F RECEBIDA" em vez de KA1; texto explica que o estado final vem do Contact ID 570/571.
 - Dashboard: switch Intelbras envia direto, otimista com reversão, desabilitado com central armada ou comando pendente; handler de remote_command_ack reconcilia o switch.
 - Testes: 40 passaram (22 do protocolo + 18 do transporte). pnpm check passou. Ainda falta build, commit, deploy e teste real na bancada 0049.
+
+Quinta rodada (10/12/2026, ~05:00-06:10 UTC) — implementação do 401C (PGM):
+- Pesquisa: a planilha local não traz PGM; a integração comunitária específica da AMT-8000 usa 0x401C com payload [PGM, 0x01] para acionar e [PGM, 0x00] para desacionar. Mantida a família 401E/401F e descartado o 0x45AF menos focado.
+- Protocolo: constante 401C, builder/parser/confirmação/payload, PGM 1-16; vetores PGM1 on 00 00 01 15 00 04 40 1C 01 01 B3, PGM1 off ...01 00 B2, PGM16 on ...10 01 A2, PGM16 off ...10 00 A3; ACK vazio 01 15 00 00 00 02 40 1C B5.
+- Transporte: PGM não exige estado armado/desarmado; após F0F0 envia 401C; aceita eco 401C [PGM][Estado], ACK 401C vazio e F0FE genérico; NACK encerra com F0F1; emite remote_command_ack com pgmNumber/pgmActive; registra responded quando confirmado.
+- Banco: getPendingIntelbrasPhysicalCommand inclui pgmNumber e os tipos activate_pgm/deactivate_pgm.
+- Rota: remoteCommand.sendIntelbrasPgm com validação de bancada, sessão, Senha Master, PGM 1-16 e reserva exclusiva; payload sem senha.
+- Notas: rótulos "Acionamento/Desacionamento de PGM via PoliceCentral" e marcador "RESPOSTA 401C RECEBIDA"; texto explica que o ACK confirma recebimento, não o acionamento físico da saída.
+- Dashboard: tipo/rótulo deactivate_pgm, mutation sendIntelbrasPgm, handler com confirmação e motivo, botão PGM no painel de Comandos, seletor de PGM e botões ACIONAR PGM/DESACIONAR PGM no modal; histórico mostra pgmNumber.
+- Testes: 62 direcionados passaram (protocolo 24, transporte 19, autorização 19); suíte completa 994 passaram/122 skipped; pnpm check e pnpm build passaram.
+- Pendente: commit, deploy na VPS e teste real da PGM 1 na bancada 0049.

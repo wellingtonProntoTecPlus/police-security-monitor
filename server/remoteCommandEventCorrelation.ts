@@ -44,7 +44,11 @@ export function getRemoteCommandActionLabel(commandType: string, zoneChanges?: C
         ? "Inibição de zona via PoliceCentral"
         : commandType === "restore_zone"
           ? "Restauração de zona via PoliceCentral"
-      : `Comando remoto via PoliceCentral: ${commandType}`;
+          : commandType === "activate_pgm"
+            ? "Acionamento de PGM via PoliceCentral"
+            : commandType === "deactivate_pgm"
+              ? "Desacionamento de PGM via PoliceCentral"
+              : `Comando remoto via PoliceCentral: ${commandType}`;
 }
 
 export function getRemoteCommandOutcomeLabel(status: string, commandType?: string, response?: string | null) {
@@ -171,6 +175,11 @@ export function isIntelbrasBypassAckResponse(commandType?: string | null, respon
     && /Resposta 401F/.test(response || "");
 }
 
+export function isIntelbrasPgmAckResponse(commandType?: string | null, response?: string | null) {
+  return (commandType === "activate_pgm" || commandType === "deactivate_pgm")
+    && /Resposta 401C/.test(response || "");
+}
+
 export function buildRemoteCommandIncidentNotes(input: {
   commandId: number;
   commandLabel: string;
@@ -186,10 +195,11 @@ export function buildRemoteCommandIncidentNotes(input: {
   const isZoneConfiguration = input.commandType === "configure_zones";
   const isZoneBypassCommand = input.commandType === "isolate_zone" || input.commandType === "restore_zone" || isZoneConfiguration;
   const isIntelbrasBypassAck = isIntelbrasBypassAckResponse(input.commandType, input.response);
+  const isIntelbrasPgmAck = isIntelbrasPgmAckResponse(input.commandType, input.response);
   const isCompatecArmDisarmAck = (input.commandType === "arm" || input.commandType === "disarm")
     && /(?:^|\n)MB=KA4(?:\[[^\]\r\n]*\])?\r?$/m.test(input.response || "");
   const rows = [
-    `[COMANDO REMOTO #${input.commandId} ${isIntelbrasBypassAck ? "RESPOSTA 401F RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`,
+    `[COMANDO REMOTO #${input.commandId} ${isIntelbrasBypassAck ? "RESPOSTA 401F RECEBIDA" : isIntelbrasPgmAck ? "RESPOSTA 401C RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`,
     `Ação: ${input.commandLabel}`,
     "Origem: PoliceCentral (Central de Monitoramento)",
     `Operador: ${input.operatorName}`,
@@ -201,6 +211,8 @@ export function buildRemoteCommandIncidentNotes(input: {
     ? "Resultado: resposta KA1 recebida; indica que a central recebeu a configuração. Os estados finais dos setores não foram confirmados; nenhum AK4 foi enviado."
     : isIntelbrasBypassAck
     ? "Resultado: resposta 401F recebida; indica que a AMT-8000 recebeu o comando, não confirma o estado final do bypass. O evento Contact ID 570/571 confirma a inibição/restauração."
+    : isIntelbrasPgmAck
+    ? "Resultado: resposta 401C recebida; indica que a AMT-8000 recebeu o comando, não confirma o acionamento físico da saída. Confira a PGM na central."
     : isZoneBypassCommand
     ? "Resultado: resposta KA1 recebida; indica que a central recebeu o comando, não confirma o estado final do bypass."
     : isCompatecArmDisarmAck

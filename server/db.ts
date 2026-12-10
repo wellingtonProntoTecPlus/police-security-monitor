@@ -69,7 +69,7 @@ import { decryptRemoteCommandCredential, encryptRemoteCommandCredential } from "
 import { decryptDvrPassword, encryptDvrPassword } from "./dvrPasswordEncryption";
 import { deriveVettiCommandUser } from "@shared/remoteCommandCredentialProfiles";
 import { INTELBRAS_AMT8000_TRANSPORT_MODE } from "./receiver/intelbrasAmt8000Protocol";
-import { buildRemoteCommandIncidentNotes, buildRemoteCommandRequestNote, getRemoteCommandActionLabel, isConfirmedRemoteCommandEventMatch, isIntelbrasBypassAckResponse } from "./remoteCommandEventCorrelation";
+import { buildRemoteCommandIncidentNotes, buildRemoteCommandRequestNote, getRemoteCommandActionLabel, isConfirmedRemoteCommandEventMatch, isIntelbrasBypassAckResponse, isIntelbrasPgmAckResponse } from "./remoteCommandEventCorrelation";
 import { buildOccurrenceFinalObservations, stripAutomaticOccurrenceNotes } from "./occurrenceFinalization";
 import { resolveExistingActiveChildAction, resolveIncidentOwnershipAction, type IncidentOwnershipStatus } from "./incidentOwnershipPolicy";
 import { canBulkFinalizeIncident } from "@shared/incidentBulkFinalization";
@@ -2642,7 +2642,7 @@ export async function recordRemoteCommandConfirmation(input: {
     if (command.incidentId) {
       const incident = lockedIncident;
       if (incident && incident.status !== "closed") {
-        const marker = `[COMANDO REMOTO #${command.id} ${isIntelbrasBypassAckResponse(command.commandType, input.responsePayload) ? "RESPOSTA 401F RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`;
+        const marker = `[COMANDO REMOTO #${command.id} ${isIntelbrasBypassAckResponse(command.commandType, input.responsePayload) ? "RESPOSTA 401F RECEBIDA" : isIntelbrasPgmAckResponse(command.commandType, input.responsePayload) ? "RESPOSTA 401C RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`;
         if (!incident.notes?.includes(marker)) {
           await tx.update(incidents).set({
             notes: sql`CONCAT(COALESCE(${incidents.notes}, ''), ${`\n${incidentNote}`})`,
@@ -2838,11 +2838,12 @@ export async function getPendingIntelbrasPhysicalCommand(alarmSystemId: number) 
     commandType: alarmRemoteCommands.commandType,
     partition: alarmRemoteCommands.partition,
     zoneNumber: alarmRemoteCommands.zoneNumber,
+    pgmNumber: alarmRemoteCommands.pgmNumber,
     commandPayload: alarmRemoteCommands.commandPayload,
   }).from(alarmRemoteCommands).where(and(
     eq(alarmRemoteCommands.alarmSystemId, alarmSystemId),
     eq(alarmRemoteCommands.brand, "INTELBRAS"),
-    inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "isolate_zone", "restore_zone"]),
+    inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "isolate_zone", "restore_zone", "activate_pgm", "deactivate_pgm"]),
     eq(alarmRemoteCommands.transportMode, INTELBRAS_AMT8000_TRANSPORT_MODE),
     eq(alarmRemoteCommands.status, "queued"),
   )).orderBy(alarmRemoteCommands.id).limit(1);

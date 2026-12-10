@@ -6,19 +6,24 @@ import {
   buildIntelbrasAmt8000BypassPayload,
   buildIntelbrasAmt8000CommandPayload,
   buildIntelbrasAmt8000DisconnectFrame,
+  buildIntelbrasAmt8000PgmFrame,
+  buildIntelbrasAmt8000PgmPayload,
   describeIntelbrasAmt8000Nack,
   INTELBRAS_AMT8000_COMMAND_ARM_DISARM,
   INTELBRAS_AMT8000_COMMAND_BYPASS,
+  INTELBRAS_AMT8000_COMMAND_PGM,
   INTELBRAS_AMT8000_DEVICE_TYPE_PROGRAMMING,
   INTELBRAS_AMT8000_SOURCE_ID,
   isIntelbrasAmt8000ArmDisarmConfirmed,
   isIntelbrasAmt8000BypassConfirmed,
+  isIntelbrasAmt8000PgmConfirmed,
   parseIntelbrasAmt8000ArmDisarmResponse,
   parseIntelbrasAmt8000AuthResponse,
   parseIntelbrasAmt8000BypassResponse,
   parseIntelbrasAmt8000Frame,
   parseIntelbrasAmt8000Nack,
   parseIntelbrasAmt8000PartitionStatus,
+  parseIntelbrasAmt8000PgmResponse,
   tryParseIntelbrasAmt8000FrameAt,
 } from "./intelbrasAmt8000Protocol";
 import { extractIntelbrasIsecnetFrames } from "./intelbrasIsecnetProtocol";
@@ -176,6 +181,46 @@ describe("ISECnet V2 da AMT-8000", () => {
       zoneNumber: 20,
       bypassState: "annulled",
       frames: ["00 00 01 15 00 04 40 1F 14 01 A5"],
+    });
+  });
+
+  it("monta o 401C de acionamento e desacionamento das PGMs 1 e 16", () => {
+    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 1, commandType: "activate_pgm" })).toEqual(Buffer.from("000001150004401C0101B3", "hex"));
+    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 1, commandType: "deactivate_pgm" })).toEqual(Buffer.from("000001150004401C0100B2", "hex"));
+    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 16, commandType: "activate_pgm" })).toEqual(Buffer.from("000001150004401C1001A2", "hex"));
+    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 16, commandType: "deactivate_pgm" })).toEqual(Buffer.from("000001150004401C1000A3", "hex"));
+    expect(() => buildIntelbrasAmt8000PgmFrame({ pgmNumber: 0, commandType: "activate_pgm" })).toThrow("1 e 16");
+    expect(() => buildIntelbrasAmt8000PgmFrame({ pgmNumber: 17, commandType: "activate_pgm" })).toThrow("1 e 16");
+  });
+
+  it("aceita ACK 401C vazio, eco de PGM/estado e rejeita eco divergente", () => {
+    const emptyAck = parseIntelbrasAmt8000Frame(Buffer.from("011500000002401CB5", "hex"));
+    expect(emptyAck?.command).toBe(INTELBRAS_AMT8000_COMMAND_PGM);
+    const emptyResponse = parseIntelbrasAmt8000PgmResponse(emptyAck!);
+    expect(emptyResponse).toMatchObject({ acknowledged: true, rawData: Buffer.alloc(0) });
+    expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 1, commandType: "activate_pgm", response: emptyResponse! })).toBe(true);
+
+    const echo = parseIntelbrasAmt8000PgmResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401C0101B3", "hex"))!);
+    expect(echo).toMatchObject({ pgmNumber: 1, active: true });
+    expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 1, commandType: "activate_pgm", response: echo! })).toBe(true);
+    expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 2, commandType: "activate_pgm", response: echo! })).toBe(false);
+    expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 1, commandType: "deactivate_pgm", response: echo! })).toBe(false);
+
+    const offEcho = parseIntelbrasAmt8000PgmResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401C1000A3", "hex"))!);
+    expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 16, commandType: "deactivate_pgm", response: offEcho! })).toBe(true);
+  });
+
+  it("persiste o 401C no payload auditável sem a senha", () => {
+    const payload = buildIntelbrasAmt8000PgmPayload({ commandType: "activate_pgm", pgmNumber: 16 });
+    expect(payload).not.toContain("password");
+    expect(JSON.parse(payload)).toMatchObject({
+      protocol: "Intelbras ISECnet V2 / AMT-8000",
+      mode: "physical",
+      command: "401C",
+      commandType: "activate_pgm",
+      pgmNumber: 16,
+      pgmState: "activated",
+      frames: ["00 00 01 15 00 04 40 1C 10 01 A2"],
     });
   });
 

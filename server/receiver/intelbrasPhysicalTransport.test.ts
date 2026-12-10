@@ -56,15 +56,17 @@ function asSocket(socket: FakeSocket) {
 }
 
 function pendingCommand(overrides: Partial<{
-  commandType: "arm" | "disarm" | "isolate_zone" | "restore_zone";
+  commandType: "arm" | "disarm" | "isolate_zone" | "restore_zone" | "activate_pgm" | "deactivate_pgm";
   partition: number | null;
   zoneNumber: number | null;
+  pgmNumber: number | null;
 }> = {}) {
   return {
     id: 7001,
     commandType: "disarm" as const,
     partition: 1,
     zoneNumber: null,
+    pgmNumber: null,
     commandPayload: JSON.stringify({ protocol: "Intelbras ISECnet V2 / AMT-8000", mode: "physical", command: "401E" }),
     ...overrides,
   };
@@ -426,6 +428,88 @@ describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
     expect(socket.writes[2]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
     expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
       responsePayload: expect.stringContaining("Desative a central"),
+    }));
+  });
+
+  it("aciona a PGM 1 com a central armada e aceita o F0FE genérico como ACK", async () => {
+    const confirmationEmitter = vi.fn();
+    setIntelbrasPhysicalConfirmationEmitter(confirmationEmitter);
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "R", state: "armed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "activate_pgm", partition: null, pgmNumber: 1 }));
+    db.recordRemoteCommandConfirmation.mockResolvedValue({
+      recorded: true,
+      commandId: 7001,
+      alarmSystemId: system.id,
+      incidentId: 99,
+      commandType: "activate_pgm",
+      actionLabel: "Acionamento de PGM",
+    });
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    expect(result.sent).toBe(true);
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401C0101B3", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      responsePayload: expect.stringContaining("401C enviado"),
+    }));
+
+    const ackConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000002F0FEE7", "hex"));
+    expect(ackConsumed).toBe(true);
+    expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      commandId: 7001,
+      responsePayload: expect.stringContaining("PGM 1 acionada"),
+    }));
+    expect(confirmationEmitter).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "remote_command_ack",
+      commandId: 7001,
+      commandType: "activate_pgm",
+      pgmNumber: 1,
+      pgmActive: true,
+    }));
+    expect(socket.writes[2]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
+
+    const finishConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000002F0FEE7", "hex"));
+    expect(finishConsumed).toBe(true);
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenLastCalledWith(7001, expect.objectContaining({
+      status: "responded",
+      responsePayload: expect.stringContaining("F0F1 confirmado"),
+    }));
+  });
+
+  it("desaciona a PGM 16 e aceita o eco PGM/estado", async () => {
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "E", state: "disarmed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "deactivate_pgm", partition: null, pgmNumber: 16 }));
+    db.recordRemoteCommandConfirmation.mockResolvedValue({
+      recorded: true,
+      commandId: 7001,
+      alarmSystemId: system.id,
+      incidentId: null,
+      commandType: "deactivate_pgm",
+      actionLabel: "Desacionamento de PGM",
+    });
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401C1000A3", "hex"));
+
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000004401C1000A3", "hex"));
+    expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      responsePayload: expect.stringContaining("PGM 16 desacionada"),
+    }));
+  });
+
+  it("rejeita PGM fora de 1–16 antes de autenticar", async () => {
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "activate_pgm", partition: null, pgmNumber: 17 }));
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+
+    expect(result.sent).toBe(false);
+    expect(socket.writes).toHaveLength(0);
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      responsePayload: expect.stringContaining("entre 1 e 16"),
     }));
   });
 

@@ -76,6 +76,14 @@ export const intelbrasZoneBypassInputSchema = z.object({
   reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
 });
 
+export const intelbrasPgmCommandInputSchema = z.object({
+  alarmSystemId: z.number(),
+  incidentId: z.number().optional(),
+  commandType: z.enum(["activate_pgm", "deactivate_pgm"]),
+  pgmNumber: z.number().int().min(1, "A PGM deve estar entre 1 e 16").max(16, "A PGM deve estar entre 1 e 16"),
+  reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
+});
+
 export function validateIntelbrasZoneBypassTarget(input: {
   commandType: "isolate_zone" | "restore_zone";
   zoneNumber: number;
@@ -85,6 +93,19 @@ export function validateIntelbrasZoneBypassTarget(input: {
   }
   if (!Number.isInteger(input.zoneNumber) || input.zoneNumber < 1 || input.zoneNumber > 64) {
     return "O setor da AMT-8000 deve estar entre 1 e 64";
+  }
+  return undefined;
+}
+
+export function validateIntelbrasPgmTarget(input: {
+  commandType: "activate_pgm" | "deactivate_pgm";
+  pgmNumber: number;
+}) {
+  if (input.commandType !== "activate_pgm" && input.commandType !== "deactivate_pgm") {
+    return "A AMT-8000 aceita somente Acionar ou Desacionar PGM nesta etapa";
+  }
+  if (!Number.isInteger(input.pgmNumber) || input.pgmNumber < 1 || input.pgmNumber > 16) {
+    return "A PGM da AMT-8000 deve estar entre 1 e 16";
   }
   return undefined;
 }

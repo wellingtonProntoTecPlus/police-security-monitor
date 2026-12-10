@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCompatecSimulationFrames, buildCompatecSimulationPayload, buildCompatecZoneConfigurationFrames, buildCompatecZoneConfigurationPayload, compatecZoneConfigurationInputSchema, intelbrasPhysicalCommandInputSchema, isConfirmedCompatecBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, remoteCommandSimulationInputSchema, validateIntelbrasPhysicalTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
+import { buildCompatecSimulationFrames, buildCompatecSimulationPayload, buildCompatecZoneConfigurationFrames, buildCompatecZoneConfigurationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, isConfirmedCompatecBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, remoteCommandSimulationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
 
 describe("contrato de comandos remotos Compatec", () => {
   it("libera a consulta física inicial somente para o MAC da bancada habilitada", () => {
@@ -134,5 +134,17 @@ describe("contrato de comandos remotos Compatec", () => {
     expect(intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado", partition: 1 })).toMatchObject({ alarmSystemId: 49, commandType: "arm", partition: 1 });
     expect(intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado" })).toMatchObject({ partition: 1 });
     expect(() => intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado", partition: 0 })).toThrow();
+  });
+
+  it("aceita o 401C somente com PGM de 1 a 16 e motivo operacional", () => {
+    expect(validateIntelbrasPgmTarget({ commandType: "activate_pgm", pgmNumber: 1 })).toBeUndefined();
+    expect(validateIntelbrasPgmTarget({ commandType: "deactivate_pgm", pgmNumber: 16 })).toBeUndefined();
+    expect(validateIntelbrasPgmTarget({ commandType: "activate_pgm", pgmNumber: 0 })).toContain("1 e 16");
+    expect(validateIntelbrasPgmTarget({ commandType: "deactivate_pgm", pgmNumber: 17 })).toContain("1 e 16");
+    expect(intelbrasPgmCommandInputSchema.parse({ alarmSystemId: 49, commandType: "activate_pgm", pgmNumber: 1, reason: "Teste físico controlado" })).toMatchObject({ commandType: "activate_pgm", pgmNumber: 1 });
+    expect(intelbrasPgmCommandInputSchema.parse({ alarmSystemId: 49, commandType: "deactivate_pgm", pgmNumber: 16, reason: "Teste físico controlado" })).toMatchObject({ commandType: "deactivate_pgm", pgmNumber: 16 });
+    expect(() => intelbrasPgmCommandInputSchema.parse({ alarmSystemId: 49, commandType: "activate_pgm", pgmNumber: 0, reason: "Teste físico controlado" })).toThrow();
+    expect(() => intelbrasPgmCommandInputSchema.parse({ alarmSystemId: 49, commandType: "activate_pgm", pgmNumber: 17, reason: "Teste físico controlado" })).toThrow();
+    expect(() => intelbrasPgmCommandInputSchema.parse({ alarmSystemId: 49, commandType: "activate_pgm", pgmNumber: 1, reason: "abc" })).toThrow();
   });
 });
