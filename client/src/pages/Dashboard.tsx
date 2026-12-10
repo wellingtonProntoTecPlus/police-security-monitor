@@ -2695,7 +2695,7 @@ export default function Dashboard() {
         setRemoteCommandZoneLocked(false);
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedRemoteSystemId, limit: 8 });
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(getOperatorFacingCommandError(error.message)),
     });
   }
 
@@ -2737,7 +2737,7 @@ export default function Dashboard() {
         setRemoteCommandZoneLocked(false);
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedRemoteSystemId, limit: 8 });
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(getOperatorFacingCommandError(error.message, "Não foi possível alterar o setor. Tente novamente.")),
     });
   }
 
@@ -2912,10 +2912,10 @@ export default function Dashboard() {
     }, {
       onSuccess: (result) => {
         addLog("Consulta de status registrada para a central Compatec de bancada.");
-        toast.success(result.status === "sent" ? "Consulta de configuração enviada. Aguarde a resposta da central." : result.message || "Consulta aguardando a conexão da central.");
+        toast.success(result.status === "sent" ? "Consulta enviada. Aguardando a resposta da central." : "Consulta registrada. Aguardando a conexão da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(getOperatorFacingCommandError(error.message, "Não foi possível consultar a central. Tente novamente.")),
     });
   }
 
@@ -2933,10 +2933,10 @@ export default function Dashboard() {
     }, {
       onSuccess: (result) => {
         addLog("Consulta física de status registrada para a central Vetti de testes.");
-        toast.success(result.message || "Consulta enviada. Aguardando a conexão autenticada da central.");
+        toast.success("Consulta enviada. Aguardando a resposta da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(getOperatorFacingCommandError(error.message, "Não foi possível consultar a central. Tente novamente.")),
     });
   }
 
@@ -2954,10 +2954,10 @@ export default function Dashboard() {
     }, {
       onSuccess: (result) => {
         addLog("Desarme físico registrado para a central Vetti de testes; aguardando confirmação da central.");
-        toast.success(result.message || "Desarme enviado. Aguardando a conexão autenticada da central.");
+        toast.success("Desarme enviado. Aguardando a confirmação da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(getOperatorFacingCommandError(error.message, "Não foi possível desarmar a central. Tente novamente.")),
     });
   }
 
@@ -2975,10 +2975,10 @@ export default function Dashboard() {
     }, {
       onSuccess: (result) => {
         addLog("Consulta de setores registrada para a central Compatec de bancada.");
-        toast.success(result.status === "sent" ? "Consulta de setores enviada. Aguarde a resposta da central." : result.message || "Consulta aguardando a conexão da central.");
+        toast.success(result.status === "sent" ? "Consulta enviada. Aguardando a resposta da central." : "Consulta registrada. Aguardando a conexão da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(getOperatorFacingCommandError(error.message, "Não foi possível consultar a central. Tente novamente.")),
     });
   }
 
@@ -2995,12 +2995,12 @@ export default function Dashboard() {
     }, {
       onSuccess: (result) => {
         addLog("Solicitação de Arme total registrada para a central Compatec.");
-        if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) { const detail = result.message || "Confira o resultado do comando na central."; toast.error(detail.includes("nova tentativa") ? detail : `${detail} Você já pode solicitar novamente.`); }
-        else toast.success(result.status === "sent" ? "Comando de Arme total enviado. Aguarde a confirmação da central." : result.message || "Arme aguardando conexão.");
+        if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) toast.error("Não foi possível armar a central. Tente novamente.");
+        else toast.success(result.status === "sent" ? "Arme enviado. Aguardando a confirmação da central." : "Arme registrado. Aguardando a conexão da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
         void utils.dashboard.armDisarmStatus.invalidate();
         setRemoteCommandOpen(false);
-      }, onError: (error) => toast.error(error.message),
+      }, onError: (error) => toast.error(getOperatorFacingCommandError(error.message, "Não foi possível armar a central. Tente novamente.")),
     });
   }
   function submitCompatecBenchDisarmAll() {
@@ -3017,17 +3017,13 @@ export default function Dashboard() {
     }, {
       onSuccess: (result) => {
         addLog("Desarme físico registrado para a central Compatec.");
-        if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) {
-          const detail = result.message || "Confira o resultado do comando na central.";
-          toast.error(detail.includes("nova tentativa") ? detail : `${detail} Você já pode solicitar novamente.`);
-        } else {
-          toast.success(result.status === "sent" ? "Comando de Desarme enviado. Aguarde a confirmação da central." : result.message || "Desarme aguardando a conexão da central.");
-        }
+        if (["failed", "cancelled", "dispatch_unknown"].includes(result.status)) toast.error("Não foi possível desarmar a central. Tente novamente.");
+        else toast.success(result.status === "sent" ? "Desarme enviado. Aguardando a confirmação da central." : "Desarme registrado. Aguardando a conexão da central.");
         void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
         void utils.dashboard.armDisarmStatus.invalidate();
         setRemoteCommandOpen(false);
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(getOperatorFacingCommandError(error.message, "Não foi possível desarmar a central. Tente novamente.")),
     });
   }
 
@@ -3182,10 +3178,10 @@ export default function Dashboard() {
       setStandaloneArmAuthorizationBasis("");
       void utils.dashboard.armDisarmStatus.invalidate();
       void utils.remoteCommand.list.invalidate({ alarmSystemId: systemId, limit: 8 });
-      if (["failed", "cancelled", "dispatch_unknown"].includes(result?.status)) { const detail = result?.message || "Comando não concluído; confira o relatório e a central."; toast.error(detail.includes("nova tentativa") ? detail : `${detail} Você já pode solicitar novamente.`); }
-      else toast.success(result?.status === "sent" ? `${actionLabel}: solicitação enviada. Aguarde o resultado da central.` : result?.message || `${actionLabel} registrado e aguardando conexão.`);
+      if (["failed", "cancelled", "dispatch_unknown"].includes(result?.status)) toast.error("Não foi possível executar o comando. Tente novamente.");
+      else toast.success(result?.status === "sent" ? "Comando enviado. Aguardando a confirmação da central." : "Comando registrado. Aguardando a conexão da central.");
     };
-    const onError = (error: any) => toast.error(error.message);
+    const onError = (error: any) => toast.error(getOperatorFacingCommandError(error.message));
 
     if (commandType === "arm") {
       armCompatecAllMut.mutate({ alarmSystemId: systemId, incidentId: standaloneRemoteRequest.incidentId, authorizationBasis: standaloneArmAuthorizationBasis as CompatecArmAuthorizationBasis }, { onSuccess, onError });
