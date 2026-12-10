@@ -53,9 +53,10 @@ describe("DVR administrative credentials and port validation", () => {
     }
     await expect(caller.dvr.create({ clientId: 0, brand: "Intelbras" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(caller.dvr.create({ clientId: 101, brand: " " })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(caller.dvr.create({ clientId: 101, brand: "Intelbras", encryption: "x".repeat(101) })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(create).not.toHaveBeenCalled();
-    await caller.dvr.create({ clientId: 101, brand: "Intelbras", tcpPort: 1, udpPort: 65535, httpPort: null });
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ tcpPort: 1, udpPort: 65535, httpPort: null }));
+    await caller.dvr.create({ clientId: 101, brand: "Intelbras", encryption: " AES-256 ", tcpPort: 1, udpPort: 65535, httpPort: null });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ encryption: "AES-256", tcpPort: 1, udpPort: 65535, httpPort: null }));
   });
 
   it("does not report successful registration for a nonexistent customer or DVR", async () => {

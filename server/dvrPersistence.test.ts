@@ -40,9 +40,9 @@ afterEach(() => { setDbForTesting(null); vi.restoreAllMocks(); vi.unstubAllEnvs(
 describe("DVR persistence contract", () => {
   it("stores password encrypted, preserves technical strings, and only decrypts in the allowed projection", async () => {
     const password = " aDM!n password  ";
-    const created = await createClientDvr({ clientId: 101, brand: "iNTELBRAS", username: "admin", serialNumber: "AbC123xy", host: "dvr-client.example", password });
+    const created = await createClientDvr({ clientId: 101, brand: "iNTELBRAS", username: "admin", encryption: "AES-256", serialNumber: "AbC123xy", host: "dvr-client.example", password });
     expect(created).toEqual({ id: 1 });
-    expect(records[0]).toMatchObject({ username: "admin", serialNumber: "AbC123xy", host: "dvr-client.example" });
+    expect(records[0]).toMatchObject({ username: "admin", encryption: "AES-256", serialNumber: "AbC123xy", host: "dvr-client.example" });
     expect(records[0]).not.toHaveProperty("password");
     expect(records[0].encryptedPassword).not.toContain(password);
     expect((await listClientDvrs(101, true))[0]).toMatchObject({ password });

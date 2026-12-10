@@ -22,6 +22,7 @@ const harness = vi.hoisted(() => ({
     brand: "Intelbras",
     model: "MHDX 1232",
     firmwareVersion: "2.0.1",
+    encryption: "AES-128",
     serialNumber: "SN-DVR-42",
     host: "dvr.example.test",
     tcpPort: 37777,
@@ -128,6 +129,7 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
     expect(screen.getByText(/Cadastro informativo; não conecta nem acessa o equipamento/)).toBeTruthy();
     expect(screen.getByText("Intelbras · MHDX 1232")).toBeTruthy();
     expect(screen.getByText(/Versão: 2\.0\.1 · Serial: SN-DVR-42/)).toBeTruthy();
+    expect(screen.getByText(/Criptografia: AES-128/)).toBeTruthy();
     expect(screen.getByText(/IP\/DDNS: dvr\.example\.test · Usuário: admin/)).toBeTruthy();
     for (const [label, port] of [
       ["TCP:", "37777"],
@@ -178,6 +180,7 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
       ["Modelo", "MHDX 1232"],
       ["Versão", "2.0.1"],
       ["Serial", "SN-DVR-42"],
+      ["Criptografia", "AES-256"],
       ["IP/DDNS", "dvr.example.test"],
       ["Porta TCP", "37777"],
       ["Porta UDP", "37778"],
@@ -202,6 +205,7 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
       brand: "Intelbras",
       model: "MHDX 1232",
       firmwareVersion: "2.0.1",
+      encryption: "AES-256",
       serialNumber: "SN-DVR-42",
       host: "dvr.example.test",
       tcpPort: 37777,

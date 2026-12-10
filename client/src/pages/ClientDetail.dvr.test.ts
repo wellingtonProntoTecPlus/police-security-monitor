@@ -7,7 +7,7 @@ describe("ClientDetail DVR registration", () => {
   it("provides an informative DVR tab with each requested registration field and no device connection flow", () => {
     expect(source).toContain('<TabsTrigger value="dvrs">DVR / NVR / IP ({dvrs.length})</TabsTrigger>');
     expect(source).toContain("Cadastro informativo; não conecta nem acessa o equipamento.");
-    for (const label of ["Tipo de equipamento", "Câmeras IP", "Marca", "Modelo", "Versão", "Serial", "IP/DDNS", "Porta TCP", "Porta UDP", "Porta HTTP", "Porta RTSP", "Porta HTTPS", "Porta Servidor", "Usuário", "Senha do equipamento"]) {
+    for (const label of ["Tipo de equipamento", "Câmeras IP", "Marca", "Modelo", "Versão", "Serial", "Criptografia", "IP/DDNS", "Porta TCP", "Porta UDP", "Porta HTTP", "Porta RTSP", "Porta HTTPS", "Porta Servidor", "Usuário", "Senha do equipamento"]) {
       expect(source).toContain(label);
     }
     expect(source).toContain('username: "admin"');

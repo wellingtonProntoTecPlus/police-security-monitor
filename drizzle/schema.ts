@@ -521,6 +521,7 @@ export const clientDvrs = mysqlTable("client_dvrs", {
   brand: varchar("brand", { length: 100 }),
   model: varchar("model", { length: 150 }),
   firmwareVersion: varchar("firmwareVersion", { length: 100 }),
+  encryption: varchar("encryption", { length: 100 }),
   serialNumber: varchar("serialNumber", { length: 150 }),
   host: varchar("host", { length: 255 }),
   tcpPort: int("tcpPort"),

@@ -1510,6 +1510,7 @@ CREATE TABLE IF NOT EXISTS client_dvrs (
   brand VARCHAR(100),
   model VARCHAR(150),
   firmwareVersion VARCHAR(100),
+  encryption VARCHAR(100),
   serialNumber VARCHAR(150),
   host VARCHAR(255),
   tcpPort INT,

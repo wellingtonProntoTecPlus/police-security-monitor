@@ -12,6 +12,19 @@ PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
+-- Criptografia informada no cadastro do DVR, NVR ou conjunto de câmeras IP.
+SET @sql = (
+  SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE client_dvrs ADD COLUMN encryption VARCHAR(100) AFTER firmwareVersion',
+    'SELECT 1'
+  )
+  FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'client_dvrs' AND column_name = 'encryption'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 -- Credenciais da câmera RTSP, com senha cifrada em AES-256-GCM.
 SET @sql = (
   SELECT IF(COUNT(*) = 0,

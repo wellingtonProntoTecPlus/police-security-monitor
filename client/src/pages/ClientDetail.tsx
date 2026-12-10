@@ -36,7 +36,7 @@ const INITIAL_SYSTEM_FORM = {
 
 const INITIAL_DVR_FORM = {
   equipmentType: "dvr" as "dvr" | "nvr" | "ip_cameras",
-  brand: "", model: "", firmwareVersion: "", serialNumber: "", host: "",
+  brand: "", model: "", firmwareVersion: "", encryption: "", serialNumber: "", host: "",
   tcpPort: "", udpPort: "", httpPort: "", rtspPort: "", httpsPort: "", serverPort: "",
   username: "admin", password: "",
 };
@@ -895,6 +895,7 @@ export default function ClientDetail() {
                     <div><Label>Modelo</Label><Input value={dvrForm.model} onChange={(event) => setDvrForm({ ...dvrForm, model: event.target.value })} /></div>
                     <div><Label>Versão</Label><Input value={dvrForm.firmwareVersion} onChange={(event) => setDvrForm({ ...dvrForm, firmwareVersion: event.target.value })} /></div>
                     <div><Label>Serial</Label><Input value={dvrForm.serialNumber} onChange={(event) => setDvrForm({ ...dvrForm, serialNumber: event.target.value })} /></div>
+                    <div className="sm:col-span-2"><Label>Criptografia</Label><Input value={dvrForm.encryption} onChange={(event) => setDvrForm({ ...dvrForm, encryption: event.target.value })} placeholder="Ex.: AES-128, TLS 1.2 ou Nenhuma" /></div>
                     <div className="sm:col-span-2"><Label>IP/DDNS</Label><Input value={dvrForm.host} onChange={(event) => setDvrForm({ ...dvrForm, host: event.target.value })} placeholder="Endereço IP ou nome DDNS" /></div>
                     {([
                       ["tcpPort", "Porta TCP"], ["udpPort", "Porta UDP"], ["httpPort", "Porta HTTP"],
@@ -909,7 +910,7 @@ export default function ClientDetail() {
                     const portValue = (value: string) => value.trim() ? Number(value) : null;
                     const common = {
                       equipmentType: dvrForm.equipmentType,
-                      brand: dvrForm.brand.trim(), model: dvrForm.model.trim(), firmwareVersion: dvrForm.firmwareVersion.trim(),
+                      brand: dvrForm.brand.trim(), model: dvrForm.model.trim(), firmwareVersion: dvrForm.firmwareVersion.trim(), encryption: dvrForm.encryption.trim(),
                       serialNumber: dvrForm.serialNumber.trim(), host: dvrForm.host.trim(),
                       tcpPort: portValue(dvrForm.tcpPort), udpPort: portValue(dvrForm.udpPort), httpPort: portValue(dvrForm.httpPort),
                       rtspPort: portValue(dvrForm.rtspPort), httpsPort: portValue(dvrForm.httpsPort), serverPort: portValue(dvrForm.serverPort),
@@ -937,6 +938,7 @@ export default function ClientDetail() {
                             <Badge variant="outline" className="text-[11px]">{equipmentTypeLabel(dvr.equipmentType)}</Badge>
                           </div>
                           <p className="text-xs text-muted-foreground">Versão: {dvr.firmwareVersion || "—"} · Serial: {dvr.serialNumber || "—"}</p>
+                          <p className="text-xs text-muted-foreground">Criptografia: {dvr.encryption || "—"}</p>
                           <p className="text-xs text-muted-foreground">IP/DDNS: {dvr.host || "—"} · Usuário: {dvr.username || "admin"}</p>
                         </div>
                       </div>
@@ -945,7 +947,7 @@ export default function ClientDetail() {
                           setEditingDvr(dvr);
                           setDvrForm({
                             equipmentType: dvr.equipmentType === "nvr" || dvr.equipmentType === "ip_cameras" ? dvr.equipmentType : "dvr",
-                            brand: dvr.brand || "", model: dvr.model || "", firmwareVersion: dvr.firmwareVersion || "", serialNumber: dvr.serialNumber || "", host: dvr.host || "",
+                            brand: dvr.brand || "", model: dvr.model || "", firmwareVersion: dvr.firmwareVersion || "", encryption: dvr.encryption || "", serialNumber: dvr.serialNumber || "", host: dvr.host || "",
                             tcpPort: dvr.tcpPort ? String(dvr.tcpPort) : "", udpPort: dvr.udpPort ? String(dvr.udpPort) : "", httpPort: dvr.httpPort ? String(dvr.httpPort) : "",
                             rtspPort: dvr.rtspPort ? String(dvr.rtspPort) : "", httpsPort: dvr.httpsPort ? String(dvr.httpsPort) : "", serverPort: dvr.serverPort ? String(dvr.serverPort) : "",
                             username: dvr.username || "admin", password: canSeeDvrPassword ? dvr.password || "" : "",
