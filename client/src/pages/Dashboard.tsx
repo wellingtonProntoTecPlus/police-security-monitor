@@ -791,6 +791,7 @@ export default function Dashboard() {
   const [supervisorOpen, setSupervisorOpen] = useState(false);
   const [collapsedWaitingAccounts, setCollapsedWaitingAccounts] = useState<Set<string>>(() => new Set());
   const [remoteCommandOpen, setRemoteCommandOpen] = useState(false);
+  const [armChoiceOpen, setArmChoiceOpen] = useState(false);
   const [remoteCommandType, setRemoteCommandType] = useState<RemoteCommandType>("arm");
   const [remoteCommandReason, setRemoteCommandReason] = useState("");
   const [remoteCommandArmAuthorizationBasis, setRemoteCommandArmAuthorizationBasis] = useState<CompatecArmAuthorizationBasis | "">("");
@@ -2091,27 +2092,23 @@ export default function Dashboard() {
     commandBlockedReason,
     armToggleBlockedReason,
   ].filter(Boolean).join(" ") || `${armToggleAction === "disarm" ? "Desarmar" : "Armar"} central ${selectedRemoteBrand || ""}`.trim();
-  const armToggleVisual = selectedArmDisarmMode === "partial"
-    ? "purple"
-    : selectedArmDisarmMode === "stay"
-      ? "amber"
-      : selectedArmDisarmState === "armed"
-        ? "red"
-        : selectedArmDisarmState === "disarmed"
-          ? "green"
-          : "unknown";
+  // O botão principal mantém o padrão verde (desarmado) e vermelho (armado).
+  // O modo Stay/Parcial é indicado na etiqueta, sem substituir o botão.
+  const armToggleVisual = selectedArmDisarmState === "armed"
+    ? "red"
+    : selectedArmDisarmState === "disarmed"
+      ? "green"
+      : "unknown";
   const armToggleButtonClass = armToggleVisual === "green"
     ? "border-emerald-600 bg-emerald-600 text-white hover:border-emerald-700 hover:bg-emerald-700"
     : armToggleVisual === "red"
       ? "border-red-600 bg-red-600 text-white hover:border-red-700 hover:bg-red-700"
-      : armToggleVisual === "amber"
-        ? "border-amber-400 bg-amber-400 text-amber-950 hover:border-amber-500 hover:bg-amber-300"
-        : armToggleVisual === "purple"
-          ? "border-purple-600 bg-purple-600 text-white hover:border-purple-700 hover:bg-purple-700"
-          : "border-slate-500 bg-slate-600 text-white hover:bg-slate-700";
-  const armTogglePillClass = armToggleVisual === "amber"
-    ? "bg-amber-950/15 text-amber-950"
-    : "bg-white/20 text-white";
+      : "border-slate-500 bg-slate-600 text-white hover:bg-slate-700";
+  const armTogglePillClass = selectedArmDisarmMode === "stay"
+    ? "bg-amber-300 text-amber-950"
+    : selectedArmDisarmMode === "partial"
+      ? "bg-purple-300 text-purple-950"
+      : "bg-white/20 text-white";
   const zoneDisplay = eventZone
     ? `Setor ${String(eventZone.zoneNumber).padStart(3, "0")} · ${eventZone.name}`
     : eventZoneNumber
@@ -2207,7 +2204,11 @@ export default function Dashboard() {
       return;
     }
     if (selectedRemoteBrand === "INTELBRAS") {
-      submitIntelbrasQuick("arm");
+      if (armToggleBlockedReason) {
+        toast.error(armToggleBlockedReason);
+        return;
+      }
+      setArmChoiceOpen(true);
       return;
     }
     if (selectedRemoteBrand === "VETTI") {
@@ -3408,7 +3409,7 @@ export default function Dashboard() {
             />
             <OccurrenceActionButton
               dark={occurrenceDark}
-              tone={selectedArmDisarmMode === "partial" ? "purpleSolid" : selectedArmDisarmMode === "stay" ? "amberSolid" : selectedArmDisarmState === "armed" ? "redSolid" : selectedArmDisarmState === "disarmed" ? "greenSolid" : "blue"}
+              tone={selectedArmDisarmState === "armed" ? "redSolid" : selectedArmDisarmState === "disarmed" ? "greenSolid" : "blue"}
               icon={<Shield className="h-7 w-7 sm:h-8 sm:w-8" />}
               title={armToggleLabel}
               subtitle={armToggleHint}
@@ -3924,19 +3925,6 @@ export default function Dashboard() {
                               </span>
                             </span>
                           </button>
-                          {selectedRemoteBrand === "INTELBRAS" && selectedArmDisarmState === "disarmed" && INTELBRAS_PHYSICAL_COMMAND_ENABLED && (
-                            <button
-                              type="button"
-                              onClick={() => submitIntelbrasQuick("arm_stay")}
-                              disabled={!canOperateSelected || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason) || armCommandPending}
-                              aria-label="Armar a central em modo Stay"
-                              title="Arme Stay: arma a central com as zonas programadas para Stay"
-                              className="flex h-[64px] w-[260px] shrink-0 items-center justify-center gap-2 rounded-[10px] border-2 border-amber-400 bg-amber-400 px-4 py-2 text-amber-950 transition hover:border-amber-500 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-70"
-                            >
-                              <LockKeyhole className="h-7 w-7 shrink-0" />
-                              <span className="truncate text-[16px] font-extrabold">ARME STAY</span>
-                            </button>
-                          )}
                           {selectedRemoteBrand === "INTELBRAS" && activeRemoteCommandPgms.length > 0 && (
                             <div className="min-w-0 max-w-full overflow-x-auto pb-1">
                               <div className="flex gap-2">
@@ -4866,6 +4854,47 @@ export default function Dashboard() {
           </div>
         </footer>
       </div>
+
+      {/* Escolha do modo de Arme da Intelbras, sem criar um botão separado. */}
+      {armChoiceOpen && selectedEvent && (
+        <div className="fixed inset-0 z-[85] bg-black/70 flex items-center justify-center p-3" onClick={() => setArmChoiceOpen(false)}>
+          <div className="pc-modal bg-card border border-border rounded-lg w-full max-w-[500px] p-5 shadow-2xl" data-theme={theme} onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-lg text-foreground">Como deseja armar?</h3>
+                <p className="text-xs text-muted-foreground">Escolha o modo de arme da central {clientDisplayName}.</p>
+              </div>
+              <button onClick={() => setArmChoiceOpen(false)} aria-label="Fechar escolha de Arme" className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => { setArmChoiceOpen(false); submitIntelbrasQuick("arm"); }}
+                disabled={armCommandPending}
+                className="flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-[10px] border-2 border-emerald-600 bg-emerald-600 px-4 py-3 text-center text-white transition hover:border-emerald-700 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <ShieldCheck className="h-7 w-7" />
+                <strong className="text-base font-extrabold">ARME TOTAL</strong>
+                <span className="text-xs font-medium opacity-90">Arma todos os setores.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setArmChoiceOpen(false); submitIntelbrasQuick("arm_stay"); }}
+                disabled={armCommandPending}
+                className="flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-[10px] border-2 border-sky-600 bg-sky-600 px-4 py-3 text-center text-white transition hover:border-sky-700 hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <LockKeyhole className="h-7 w-7" />
+                <strong className="text-base font-extrabold">ARME STAY</strong>
+                <span className="text-xs font-medium opacity-90">Arma no modo Stay.</span>
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">O comando será registrado na ocorrência e a central confirmará a execução.</p>
+            <div className="mt-4 flex justify-end">
+              <Button variant="outline" onClick={() => setArmChoiceOpen(false)}>Cancelar</Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Observação temporizada: a ocorrência volta ao atendimento ao chegar no prazo. */}
       {observationOpen && selectedEvent && (
