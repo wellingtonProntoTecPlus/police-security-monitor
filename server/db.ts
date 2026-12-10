@@ -4448,7 +4448,7 @@ export async function listAlarmPgms(alarmSystemId: number) {
     pgmNumber: 1,
     name: "PGM 1",
     type: "pulse",
-    isActive: true,
+    isActive: false,
   }).onDuplicateKeyUpdate({ set: { pgmNumber: sql`${alarmPgms.pgmNumber}` } });
   return db.select().from(alarmPgms).where(eq(alarmPgms.alarmSystemId, alarmSystemId)).orderBy(alarmPgms.pgmNumber);
 }

@@ -17,9 +17,10 @@ EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
 -- A PGM 1 é comum a todas as centrais. Cria a saída padrão para os sistemas
--- que ainda não a possuem, preservando as PGMs já configuradas pelo cliente.
+-- que ainda não a possuem, mas deixa o botão fora do painel até o cliente
+-- ativar "Exibir no painel" no cadastro. Preserva as PGMs já configuradas.
 INSERT IGNORE INTO alarm_pgms (alarmSystemId, pgmNumber, name, type, isActive)
-SELECT systems.id, 1, 'PGM 1', 'pulse', 1
+SELECT systems.id, 1, 'PGM 1', 'pulse', 0
 FROM alarm_systems AS systems
 WHERE NOT EXISTS (
   SELECT 1 FROM alarm_pgms AS pgms

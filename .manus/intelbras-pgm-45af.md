@@ -54,3 +54,18 @@ genérico. O ACK confirma recebimento; o efeito físico deve ser conferido.
 - No painel de ocorrência, cada PGM cadastrada vira um botão direto, sem modal:
   vermelho = desligado, verde = ligado/acionado. Em Pulso, o verde volta a
   vermelho após alguns segundos.
+
+## 2026-12-10 14:30 UTC — visibilidade por cliente e layout do painel
+
+- A PGM 1 continua sendo criada automaticamente para todos os sistemas, mas nasce
+  com `isActive = false`. O botão só aparece no painel quando o operador ativa
+  “Exibir no painel” na aba PGM do cadastro do cliente.
+- A aba PGM ganhou a coluna “Painel” com um switch para ligar/desligar a exibição
+  sem excluir a configuração, além do mesmo switch nos diálogos de criar/editar.
+- O painel de atendimento usa somente as PGMs com `isActive !== false`. Cliente
+  sem PGM ativa não vê nenhum botão de PGM.
+- O botão Arme/Desarme e cada botão de PGM usam a mesma base de 260 × 64 px e o
+  grupo fica centralizado. O nome cadastrado na PGM é o rótulo principal; o tipo
+  (Fixo/Pulso) e o número ficam como subtítulo.
+- Quando há mais de uma PGM, a faixa de botões rola horizontalmente sem quebrar
+  o restante do painel.

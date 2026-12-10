@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Switch } from "@/components/ui/switch";
 import { User, Users, Phone, Mail, Shield, Camera, MapPin, Plus, Trash2, Layers, Pencil, Building2, KeyRound, HardDrive, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone } from "@/lib/masks";
@@ -166,7 +167,7 @@ export default function ClientDetail() {
   const [editingDvr, setEditingDvr] = useState<any>(null);
   const [dvrForm, setDvrForm] = useState({ ...INITIAL_DVR_FORM });
   const [zoneForm, setZoneForm] = useState({ zoneNumber: 1, name: "", type: "perimeter" as any, partition: 1 });
-  const [pgmForm, setPgmForm] = useState({ pgmNumber: 2, name: "", type: "pulse" as "fixed" | "pulse" });
+  const [pgmForm, setPgmForm] = useState({ pgmNumber: 2, name: "", type: "pulse" as "fixed" | "pulse", isActive: true });
   const [alarmUserForm, setAlarmUserForm] = useState({ userNumber: 1, name: "", apartmentNumber: "", phone: "", password: "", counterPassword: "", coercionPassword: "" });
   const contactPageCount = Math.max(1, Math.ceil(contacts.length / CONTACTS_PER_PAGE));
   const visibleContactPage = Math.min(contactPage, contactPageCount - 1);
@@ -739,29 +740,33 @@ export default function ClientDetail() {
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3">
                   <div>
                     <p className="font-semibold text-foreground">Saídas programáveis da central</p>
-                    <p className="text-xs text-muted-foreground">A PGM 1 é padrão em todas as centrais. Fixo liga e desliga com um clique; Pulso aciona e desliga automaticamente após alguns segundos.</p>
+                    <p className="text-xs text-muted-foreground">A PGM 1 é padrão em todas as centrais. Fixo liga e desliga com um clique; Pulso aciona e desliga automaticamente após alguns segundos. Ative “Exibir no painel” somente nas saídas usadas pelo cliente.</p>
                   </div>
                   <Button size="sm" onClick={() => {
                     if (!nextAvailablePgmNumber) { toast.error("As 16 PGMs deste sistema já estão cadastradas"); return; }
-                    setPgmForm({ pgmNumber: nextAvailablePgmNumber, name: "", type: "pulse" });
+                    setPgmForm({ pgmNumber: nextAvailablePgmNumber, name: "", type: "pulse", isActive: true });
                     setShowPgmForm(true);
                   }}><Plus className="h-4 w-4 mr-1" /> Adicionar PGM</Button>
                 </div>
                 <div className="bg-card border border-border rounded-lg overflow-hidden">
-                  <div className="grid grid-cols-[60px_1fr_150px_76px] gap-4 px-4 py-2 bg-secondary/50 border-b border-border text-xs font-bold text-muted-foreground uppercase">
+                  <div className="grid grid-cols-[60px_1fr_130px_90px_76px] gap-4 px-4 py-2 bg-secondary/50 border-b border-border text-xs font-bold text-muted-foreground uppercase">
                     <span>PGM</span>
                     <span>Nome</span>
                     <span>Funcionamento</span>
+                    <span>Painel</span>
                     <span>Ações</span>
                   </div>
                   {pgms.length === 0 ? (
                     <p className="text-muted-foreground text-center py-8">Carregando PGM 1...</p>
                   ) : (
                     pgms.map((pgm: any) => (
-                      <div key={pgm.id} className="grid grid-cols-[60px_1fr_150px_76px] gap-4 px-4 py-2 border-b border-border/50 items-center">
+                      <div key={pgm.id} className="grid grid-cols-[60px_1fr_130px_90px_76px] gap-4 px-4 py-2 border-b border-border/50 items-center">
                         <span className="font-mono font-bold text-primary">{String(pgm.pgmNumber).padStart(2, '0')}</span>
                         <span className="text-foreground flex items-center gap-2"><Zap className="h-4 w-4 text-amber-500" />{pgm.name}</span>
                         <Badge variant="outline" className="text-xs justify-center">{pgm.type === "fixed" ? "Fixo" : "Pulso"}</Badge>
+                        <div className="flex justify-center">
+                          <Switch checked={pgm.isActive !== false} disabled={updatePgm.isPending} onCheckedChange={(checked) => updatePgm.mutate({ id: pgm.id, isActive: checked })} aria-label={`Exibir ${pgm.name} no painel do atendimento`} />
+                        </div>
                         <div className="flex gap-1">
                           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-600 dark:text-blue-400" onClick={() => setEditingPgm({ ...pgm })} title="Editar PGM"><Pencil className="h-3.5 w-3.5" /></Button>
                           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-600 dark:text-red-400" disabled={pgm.pgmNumber === 1} onClick={() => { if (confirm(`Excluir a PGM ${pgm.pgmNumber}?`)) deletePgm.mutate({ id: pgm.id }); }} title={pgm.pgmNumber === 1 ? "A PGM 1 é padrão e não pode ser excluída" : "Excluir PGM"}><Trash2 className="h-3.5 w-3.5" /></Button>
@@ -785,10 +790,14 @@ export default function ClientDetail() {
                           </SelectContent>
                         </Select>
                       </div>
+                      <div className="col-span-2 flex items-center justify-between rounded-md border border-border px-3 py-2">
+                        <div><Label>Exibir no painel</Label><p className="text-xs text-muted-foreground">Mostra esta PGM no painel de atendimento.</p></div>
+                        <Switch checked={pgmForm.isActive} onCheckedChange={(checked) => setPgmForm({ ...pgmForm, isActive: checked })} aria-label="Exibir esta PGM no painel do atendimento" />
+                      </div>
                     </div>
                     <Button className="mt-3" disabled={createPgm.isPending} onClick={() => {
                       if (!pgmForm.name.trim() || !Number.isInteger(pgmForm.pgmNumber) || pgmForm.pgmNumber < 1 || pgmForm.pgmNumber > 16) { toast.error("Informe um número de 1 a 16 e um nome para a PGM"); return; }
-                      createPgm.mutate({ alarmSystemId: activeSystemId, pgmNumber: pgmForm.pgmNumber, name: pgmForm.name.trim(), type: pgmForm.type });
+                      createPgm.mutate({ alarmSystemId: activeSystemId, pgmNumber: pgmForm.pgmNumber, name: pgmForm.name.trim(), type: pgmForm.type, isActive: pgmForm.isActive });
                     }}>Salvar PGM</Button>
                   </DialogContent>
                 </Dialog>
@@ -808,10 +817,14 @@ export default function ClientDetail() {
                             </SelectContent>
                           </Select>
                         </div>
+                        <div className="col-span-2 flex items-center justify-between rounded-md border border-border px-3 py-2">
+                          <div><Label>Exibir no painel</Label><p className="text-xs text-muted-foreground">Mostra esta PGM no painel de atendimento.</p></div>
+                          <Switch checked={editingPgm.isActive !== false} onCheckedChange={(checked) => setEditingPgm({ ...editingPgm, isActive: checked })} aria-label="Exibir esta PGM no painel do atendimento" />
+                        </div>
                       </div>
                       <Button className="mt-3" disabled={updatePgm.isPending} onClick={() => {
                         if (!editingPgm.name?.trim()) { toast.error("Nome é obrigatório"); return; }
-                        updatePgm.mutate({ id: editingPgm.id, name: editingPgm.name.trim(), type: editingPgm.type === "fixed" ? "fixed" : "pulse" });
+                        updatePgm.mutate({ id: editingPgm.id, name: editingPgm.name.trim(), type: editingPgm.type === "fixed" ? "fixed" : "pulse", isActive: editingPgm.isActive !== false });
                       }}>Salvar Alterações</Button>
                     </DialogContent>
                   </Dialog>

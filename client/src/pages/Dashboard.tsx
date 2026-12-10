@@ -1180,6 +1180,7 @@ export default function Dashboard() {
   const selectedRemoteSystemId = selectedRemoteIdentity.systemId;
   const selectedRemoteBrand = selectedRemoteIdentity.brand;
   const { data: remoteCommandPgms = [] } = trpc.alarmPgm.list.useQuery({ alarmSystemId: selectedRemoteSystemId || 0 }, { enabled: Boolean(selectedRemoteSystemId) });
+  const activeRemoteCommandPgms = remoteCommandPgms.filter((pgm: any) => pgm.isActive !== false);
   const { data: remoteCompatecZones = [], isLoading: remoteCompatecZonesLoading } = trpc.alarmZone.list.useQuery(
     { alarmSystemId: selectedRemoteSystemId || 0 },
     { enabled: Boolean(selectedRemoteSystemId) && selectedRemoteBrand === "COMPATEC" },
@@ -3844,14 +3845,14 @@ export default function Dashboard() {
                         <span className="absolute left-16 top-0 h-[220%] w-10 -translate-y-10 -skew-x-12 bg-sky-300/10" />
                         <span className="absolute right-0 top-0 h-[220%] w-28 -translate-y-10 -skew-x-12 bg-sky-400/10" />
                         <span className="absolute right-20 top-0 h-[220%] w-12 -translate-y-10 -skew-x-12 bg-sky-300/10" />
-                        <div className="relative z-10 flex flex-wrap items-center justify-center gap-2">
+                        <div className="relative z-10 flex w-full flex-wrap items-center justify-center gap-2">
                           <button
                             type="button"
                             onClick={armToggleAction === "disarm" ? openQuickDisarm : armToggleAction === "arm" ? openQuickArm : () => toast.info("O estado da central ainda não foi confirmado. Consulte o painel antes de enviar o comando.")}
                             disabled={!canOperateSelected || !armToggleAction || Boolean(commandBlockedReason) || Boolean(armToggleBlockedReason) || armCommandPending}
                             aria-label={armToggleAction === "disarm" ? "Desarmar central pelo ícone do painel" : armToggleAction === "arm" ? "Armar central pelo ícone do painel" : "Estado da central não confirmado"}
                             title={armToggleAction === "disarm" ? "Clique para desarmar a central" : armToggleAction === "arm" ? "Clique para armar a central" : "Consulte o painel para confirmar o estado da central"}
-                            className={`relative flex items-center gap-2 rounded-[10px] border-2 px-4 py-2 transition disabled:cursor-not-allowed disabled:opacity-70 ${occurrenceDark ? "border-emerald-400/50 bg-[#071e38] hover:border-emerald-300 hover:bg-[#0a2b4a]" : "border-emerald-500 bg-white hover:border-emerald-600 hover:bg-emerald-50"}`}
+                            className={`relative flex h-[64px] w-[260px] shrink-0 items-center gap-2 rounded-[10px] border-2 px-4 py-2 transition disabled:cursor-not-allowed disabled:opacity-70 ${occurrenceDark ? "border-emerald-400/50 bg-[#071e38] hover:border-emerald-300 hover:bg-[#0a2b4a]" : "border-emerald-500 bg-white hover:border-emerald-600 hover:bg-emerald-50"}`}
                           >
                             <LockKeyhole className={`h-7 w-7 shrink-0 ${selectedArmDisarmState === "armed" ? "text-amber-500" : occurrenceDark ? "text-emerald-400" : "text-emerald-600"}`} />
                             <span className={`h-7 w-px ${occurrenceDark ? "bg-sky-400/30" : "bg-emerald-200"}`} />
@@ -3862,26 +3863,36 @@ export default function Dashboard() {
                               </span>
                             </span>
                           </button>
-                          {selectedRemoteBrand === "INTELBRAS" && (remoteCommandPgms.length > 0 ? remoteCommandPgms : [{ id: "default-pgm-1", pgmNumber: 1, name: "PGM 1", type: "pulse" }]).map((pgm: any) => {
-                            const pgmNumber = Number(pgm.pgmNumber);
-                            const active = Boolean(pgmActiveStates[pgmNumber]);
-                            const pending = pendingPgmNumber === pgmNumber;
-                            const typeLabel = pgm.type === "fixed" ? "Fixo" : "Pulso";
-                            return (
-                              <button
-                                key={pgm.id}
-                                type="button"
-                                onClick={() => submitIntelbrasPgmDirect(pgm)}
-                                disabled={!canOperateSelected || armCommandPending || pendingPgmNumber !== null || sendIntelbrasPgmMut.isPending}
-                                aria-label={`${active ? "Desacionar" : "Acionar"} PGM ${pgmNumber}`}
-                                title={`${pgm.name || `PGM ${pgmNumber}`} · ${typeLabel} · ${active ? "Clique para desacionar" : "Clique para acionar"}`}
-                                className={`flex items-center gap-2 rounded-[10px] border-2 px-3 py-2 text-white transition disabled:cursor-not-allowed disabled:opacity-70 ${active ? "border-emerald-300 bg-emerald-600 hover:bg-emerald-700" : "border-red-300 bg-red-600 hover:bg-red-700"}`}
-                              >
-                                <Power className="h-5 w-5 shrink-0" />
-                                <span className="text-[14px] font-extrabold">{pending ? "..." : `PGM ${pgmNumber}`}</span>
-                              </button>
-                            );
-                          })}
+                          {selectedRemoteBrand === "INTELBRAS" && activeRemoteCommandPgms.length > 0 && (
+                            <div className="min-w-0 max-w-full overflow-x-auto pb-1">
+                              <div className="flex gap-2">
+                                {activeRemoteCommandPgms.map((pgm: any) => {
+                                  const pgmNumber = Number(pgm.pgmNumber);
+                                  const active = Boolean(pgmActiveStates[pgmNumber]);
+                                  const pending = pendingPgmNumber === pgmNumber;
+                                  const typeLabel = pgm.type === "fixed" ? "Fixo" : "Pulso";
+                                  const pgmName = pgm.name || `PGM ${pgmNumber}`;
+                                  return (
+                                    <button
+                                      key={pgm.id}
+                                      type="button"
+                                      onClick={() => submitIntelbrasPgmDirect(pgm)}
+                                      disabled={!canOperateSelected || armCommandPending || pendingPgmNumber !== null || sendIntelbrasPgmMut.isPending}
+                                      aria-label={`${active ? "Desacionar" : "Acionar"} ${pgmName}`}
+                                      title={`${pgmName} · ${typeLabel} · ${active ? "Clique para desacionar" : "Clique para acionar"}`}
+                                      className={`flex h-[64px] w-[260px] shrink-0 items-center gap-2 rounded-[10px] border-2 px-4 py-2 text-white transition disabled:cursor-not-allowed disabled:opacity-70 ${active ? "border-emerald-300 bg-emerald-600 hover:bg-emerald-700" : "border-red-300 bg-red-600 hover:bg-red-700"}`}
+                                    >
+                                      <Power className="h-6 w-6 shrink-0" />
+                                      <span className="min-w-0 text-left">
+                                        <strong className="block truncate text-[16px] font-extrabold">{pending ? "Aguarde..." : pgmName}</strong>
+                                        <span className="mt-0.5 inline-flex rounded-full bg-white/15 px-2.5 py-0.5 text-[12px] font-bold text-white">{typeLabel} · PGM {pgmNumber}</span>
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>

@@ -2097,6 +2097,7 @@ export const appRouter = router({
       pgmNumber: z.number().int().min(1, "A PGM deve estar entre 1 e 16").max(16, "A PGM deve estar entre 1 e 16"),
       name: z.string().trim().min(1, "Informe um nome para a PGM").max(255),
       type: z.enum(["fixed", "pulse"]).default("pulse"),
+      isActive: z.boolean().default(true),
     })).mutation(async ({ input, ctx }) => {
       await assertPartnerSystemScope(ctx, input.alarmSystemId);
       const existing = await db.listAlarmPgms(input.alarmSystemId);

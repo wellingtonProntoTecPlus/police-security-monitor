@@ -140,3 +140,11 @@ Quinta rodada (10/12/2026, ~05:00-06:10 UTC) — implementação do 401C (PGM):
 - Painel de ocorrência agora mostra um botão direto por PGM: vermelho desligado, verde ligado; Pulso volta a vermelho após 3 s.
 - Comando de PGM não depende de a central estar armada ou desarmada.
 - Pendente: teste físico da PGM 1 na bancada 0049 e registro do quadro F0F0 → 45AF → F0F1.
+
+Sexta rodada (10/12/2026, ~14:30 UTC) — visibilidade e layout dos botões de PGM:
+- PGM 1 auto-criada passa a nascer com isActive=false; botão só aparece após ativar "Exibir no painel" no cadastro.
+- Aba PGM ganhou coluna Painel com switch, e os diálogos de criar/editar ganharam o mesmo switch.
+- Painel usa activeRemoteCommandPgms, sem fallback; cliente sem PGM ativa não mostra botão.
+- Botões Arme/Desarme e PGM padronizados em 260x64 px, centralizados; rótulo principal é o nome cadastrado e o subtítulo mostra tipo e número.
+- Faixa de PGMs rola horizontalmente quando há mais de uma.
+- Testes: pnpm check passou; suíte 995 passou/122 skipped; build pendente; deploy e ajuste único do isActive pendentes.
