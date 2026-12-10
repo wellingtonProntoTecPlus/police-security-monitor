@@ -14,14 +14,15 @@ function sourceBetween(source: string, start: string, end: string) {
 }
 
 describe("relatório de Arme/Desarme remoto Compatec", () => {
-  it("compõe notas persistidas dentro da transação ao finalizar, sem depender do cache do cliente", () => {
+  it("grava somente a finalização do operador, sem copiar notas automáticas do incidente", () => {
     const finalize = sourceBetween(
       dbSource,
       "export async function createOccurrenceAndCloseIncident",
       "export async function listOccurrences",
     );
     expect(finalize).toContain("await assertActivePanelLease(tx, incidentId");
-    expect(finalize).toContain("current.notes?.trim()");
+    expect(finalize).toContain("buildOccurrenceFinalObservations(occurrence.observations)");
+    expect(finalize).not.toContain("persistedNotes");
     expect(finalize).toContain("observations: finalObservations");
     expect(finalize).toContain("resolution: finalObservations");
     expect(finalize).toContain("note: finalObservations");

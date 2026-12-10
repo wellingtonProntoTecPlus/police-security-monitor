@@ -6,6 +6,7 @@ import { loadClientPartnerReportRaw } from "./clientPartnerReportDb";
 import { buildClientPartnerReport } from "./clientPartnerReport";
 import { clientPartnerReportTitle } from "./clientPartnerReportPdf";
 import { getSystemHomologation } from "@shared/systemHomologation";
+import { stripAutomaticOccurrenceNotes } from "./occurrenceFinalization";
 import {
   COMPLETENESS_LABEL,
   COMMUNICATION_TYPE_LABEL,
@@ -323,7 +324,7 @@ export async function buildOccurrencesTable(opts: OccurrencesTableOptions = {}):
     description: occurrence.description || "-",
     status: OCCURRENCE_STATUS_LABEL[occurrence.status] ?? occurrence.status ?? "-",
     operatorName: occurrence.operatorName || "-",
-    observations: occurrence.resolution || occurrence.notes || "-",
+    observations: stripAutomaticOccurrenceNotes(occurrence.resolution || occurrence.notes) || "-",
   }));
   return table("occurrences", "Relatório de Ocorrências", [
     OCCURRENCE_GROUP_LABEL[opts.statusGroup ?? "all"],

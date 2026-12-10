@@ -4081,7 +4081,7 @@ export default function Dashboard() {
                                         <p><span className="font-semibold">Finalizado:</span> {formatOccurrenceDateTime(row.finalizedAt).date} {formatOccurrenceDateTime(row.finalizedAt).time}</p>
                                         <p><span className="font-semibold">Tempo:</span> {row.attendingTimeMs ? `${Math.floor(row.attendingTimeMs / 3600000)}h ${Math.floor((row.attendingTimeMs % 3600000) / 60000)}m` : "—"}</p>
                                       </div>
-                                      {row.observations && <p className="mt-2 whitespace-pre-wrap"><span className="font-semibold">Observações:</span> {row.observations}</p>}
+                                      {row.observations && <p className="mt-2 whitespace-pre-wrap"><span className="font-semibold">Finalização:</span> {row.observations}</p>}
                                     </td>
                                   </tr>
                                 )}

@@ -12,6 +12,7 @@ import {
 import { getDb } from "./db";
 import { friendlySmtpError, isValidReportEmail, sendPlainEmailWithConfig } from "./reportEmail";
 import { getEffectiveSmtpConfig } from "./smtpSettingsDb";
+import { stripAutomaticOccurrenceNotes } from "./occurrenceFinalization";
 
 /**
  * Aviso de ocorrência finalizada para a empresa parceira.
@@ -338,7 +339,7 @@ export function buildOccurrenceNotificationEmail(
   const first = ordered[0];
   const account = first?.account || "";
   const displayClient = clientName?.trim() || first?.clientName?.trim() || "Cliente";
-  const observations = first?.observations?.trim() || "Sem providências registradas.";
+  const observations = stripAutomaticOccurrenceNotes(first?.observations) || "Sem providências registradas.";
   const operatorName = first?.operatorName?.trim() || "Equipe de monitoramento";
   const central = first?.brand?.trim() || "Central não identificada";
   const bulk = ordered.length > 1;

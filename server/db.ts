@@ -70,6 +70,7 @@ import { decryptDvrPassword, encryptDvrPassword } from "./dvrPasswordEncryption"
 import { deriveVettiCommandUser } from "@shared/remoteCommandCredentialProfiles";
 import { INTELBRAS_AMT8000_TRANSPORT_MODE } from "./receiver/intelbrasAmt8000Protocol";
 import { buildRemoteCommandIncidentNotes, buildRemoteCommandRequestNote, getRemoteCommandActionLabel, isConfirmedRemoteCommandEventMatch, isIntelbrasBypassAckResponse } from "./remoteCommandEventCorrelation";
+import { buildOccurrenceFinalObservations, stripAutomaticOccurrenceNotes } from "./occurrenceFinalization";
 import { resolveExistingActiveChildAction, resolveIncidentOwnershipAction, type IncidentOwnershipStatus } from "./incidentOwnershipPolicy";
 import { canBulkFinalizeIncident } from "@shared/incidentBulkFinalization";
 import { isClientMonitoringBlocked } from "@shared/clientMonitoringStatus";
@@ -5000,17 +5001,11 @@ export async function createOccurrenceAndCloseIncident(incidentId: number, occur
     if (current.status === "closed") throw new Error("Ocorrência já está finalizada");
     if (current.operatorId !== actingOperatorId) throw new Error("Este atendimento está atribuído a outro operador. Assuma o atendimento quando estiver em observação antes de finalizá-lo.");
     await assertActivePanelLease(tx, incidentId, { operatorId: actingOperatorId, authSessionId: authSessionId!, leaseToken: leaseToken || "" });
-    const submittedObservations = occurrence.observations?.trim() || "";
-    const persistedNotes = current.notes?.trim() || "";
-    const persistedLines = new Set(persistedNotes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
-    const submittedOnlyLines: string[] = [];
-    for (const line of submittedObservations.split(/\r?\n/)) {
-      const normalizedLine = line.trim();
-      if (!normalizedLine || persistedLines.has(normalizedLine)) continue;
-      persistedLines.add(normalizedLine);
-      submittedOnlyLines.push(line);
-    }
-    const finalObservations = compactRemoteCommandAuditNotes([persistedNotes, submittedOnlyLines.join("\n")].filter(Boolean).join("\n\n")) || "Finalizada pelo operador";
+    // O relatório do cliente guarda somente o texto da finalização escrito
+    // ou selecionado pelo operador. As notas automáticas e de auditoria do
+    // incidente permanecem em `incidents.notes`/`incidentHistory`; misturá-las
+    // aqui fazia todas as ocorrências exibirem a mesma "finalização" fake.
+    const finalObservations = buildOccurrenceFinalObservations(occurrence.observations);
     const reportResult = await tx.insert(occurrences).values({
       ...occurrence,
       observations: finalObservations,
@@ -5123,6 +5118,10 @@ export async function listOccurrencesWithDb(db: any, opts?: { limit?: number; of
       clientId: row.clientId ?? joined.linkedClientId ?? null,
       clientName: row.clientName || joined.linkedFantasyName || joined.linkedClientName || null,
       partnerCompanyId: row.partnerCompanyId ?? joined.linkedPartnerCompanyId ?? null,
+      // Registros antigos foram gravados com a nota automática do incidente
+      // no início. Ela não foi digitada pelo operador e não deve aparecer
+      // como finalização; a limpeza é feita na leitura, sem apagar dados.
+      observations: stripAutomaticOccurrenceNotes(row.observations) || null,
     };
   });
 }
@@ -5131,7 +5130,12 @@ export async function getOccurrenceById(id: number) {
   const db = await getDb();
   if (!db) return null;
   const result = await db.select().from(occurrences).where(eq(occurrences.id, id)).limit(1);
-  return result.length > 0 ? result[0] : null;
+  if (!result.length) return null;
+  const occurrence = result[0];
+  return {
+    ...occurrence,
+    observations: stripAutomaticOccurrenceNotes(occurrence.observations) || null,
+  };
 }
 
 // ===== FERIADOS DA EMPRESA GESTORA =====
