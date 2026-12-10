@@ -209,6 +209,74 @@ describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
     }));
   });
 
+  it("tenta 0xFF e 0x00 após NACK 0x26 de sistema não particionado, sem reenviar indefinidamente", async () => {
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+
+    // 401E da partição 1 recusado: deve tentar 0xFF, ainda sem F0F1.
+    const firstNack = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0FD26C3", "hex"));
+    expect(firstNack).toBe(true);
+    expect(socket.writes).toHaveLength(3);
+    expect(socket.writes[2]).toEqual(Buffer.from("000001150004401EFF004E", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      status: "sent",
+      partition: 0xFF,
+      responsePayload: expect.stringContaining("0xFF"),
+    }));
+
+    // 0xFF também recusado: deve tentar 0x00 uma única vez.
+    const secondNack = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0FD26C3", "hex"));
+    expect(secondNack).toBe(true);
+    expect(socket.writes).toHaveLength(4);
+    expect(socket.writes[3]).toEqual(Buffer.from("000001150004401E0000B1", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      status: "sent",
+      partition: 0x00,
+      responsePayload: expect.stringContaining("0x00"),
+    }));
+
+    // 0x00 também recusado: encerra com F0F1 e não reenvia o 401E.
+    const thirdNack = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0FD26C3", "hex"));
+    expect(thirdNack).toBe(true);
+    expect(socket.writes).toHaveLength(5);
+    expect(socket.writes[4]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenLastCalledWith(7001, expect.objectContaining({
+      status: "sent",
+      responsePayload: expect.stringContaining("F0F1"),
+    }));
+
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000002F0FEE7", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenLastCalledWith(7001, expect.objectContaining({
+      status: "failed",
+      responsePayload: expect.stringContaining("F0F1 confirmado"),
+    }));
+    expect(socket.writes).toHaveLength(5);
+  });
+
+  it("confirma o Desarme quando a tentativa 0xFF é aceita e a central responde a partição 1", async () => {
+    const confirmationEmitter = vi.fn();
+    setIntelbrasPhysicalConfirmationEmitter(confirmationEmitter);
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0FD26C3", "hex"));
+
+    const actionConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000004401E0100B0", "hex"));
+
+    expect(actionConsumed).toBe(true);
+    expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      commandId: 7001,
+      responsePayload: expect.stringContaining("estado desejado confirmado"),
+    }));
+    expect(confirmationEmitter).toHaveBeenCalledWith(expect.objectContaining({
+      commandId: 7001,
+      commandType: "disarm",
+    }));
+    expect(socket.writes).toHaveLength(4);
+    expect(socket.writes[3]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
+  });
+
   it("mantém a ação confirmada quando o NACK chega apenas no encerramento F0F1", async () => {
     rememberActiveIntelbrasSession(asSocket(socket), system);
     await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });

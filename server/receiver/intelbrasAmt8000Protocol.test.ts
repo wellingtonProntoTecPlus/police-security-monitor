@@ -62,8 +62,14 @@ describe("ISECnet V2 da AMT-8000", () => {
   it("monta o 401E de Arme e Desarme da partição 1 conforme o exemplo oficial", () => {
     expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 1, commandType: "arm" })).toEqual(Buffer.from("000001150004401E0101B1", "hex"));
     expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 1, commandType: "disarm" })).toEqual(Buffer.from("000001150004401E0100B0", "hex"));
-    expect(() => buildIntelbrasAmt8000ArmDisarmFrame({ partition: 0, commandType: "arm" })).toThrow("entre 1 e 16");
-    expect(() => buildIntelbrasAmt8000ArmDisarmFrame({ partition: 17, commandType: "arm" })).toThrow("entre 1 e 16");
+    expect(() => buildIntelbrasAmt8000ArmDisarmFrame({ partition: 17, commandType: "arm" })).toThrow("0x00");
+  });
+
+  it("monta o 401E para todas as partições (0xFF) e para o sistema/P00 (0x00)", () => {
+    expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 0xFF, commandType: "arm" })).toEqual(Buffer.from("000001150004401EFF014F", "hex"));
+    expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 0xFF, commandType: "disarm" })).toEqual(Buffer.from("000001150004401EFF004E", "hex"));
+    expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 0x00, commandType: "arm" })).toEqual(Buffer.from("000001150004401E0001B0", "hex"));
+    expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 0x00, commandType: "disarm" })).toEqual(Buffer.from("000001150004401E0000B1", "hex"));
   });
 
   it("reconhece a resposta 401E de partição armada, pronta e habilitada", () => {
@@ -85,6 +91,20 @@ describe("ISECnet V2 da AMT-8000", () => {
     expect(response?.status.armed).toBe(false);
     expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "disarm", partition: 1, response: response!.status })).toBe(true);
     expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "arm", partition: 1, response: response!.status })).toBe(false);
+  });
+
+  it("confirma Arme/Desarme em 0xFF/0x00 aceitando a partição concreta devolvida pela central", () => {
+    const armedPartitionOne = parseIntelbrasAmt8000ArmDisarmResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401E019121", "hex"))!);
+    const disarmedPartitionOne = parseIntelbrasAmt8000ArmDisarmResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401E0100B0", "hex"))!);
+    expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "arm", partition: 0xFF, response: armedPartitionOne!.status })).toBe(true);
+    expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "disarm", partition: 0xFF, response: disarmedPartitionOne!.status })).toBe(true);
+    expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "arm", partition: 0x00, response: armedPartitionOne!.status })).toBe(true);
+    expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "disarm", partition: 0x00, response: disarmedPartitionOne!.status })).toBe(true);
+    // Uma resposta genérica não confirma uma partição específica.
+    const armedAll = parseIntelbrasAmt8000ArmDisarmResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401EFF91DF", "hex"))!);
+    expect(armedAll?.partition).toBe(0xFF);
+    expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "arm", partition: 1, response: armedAll!.status })).toBe(false);
+    expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "arm", partition: 0xFF, response: armedAll!.status })).toBe(true);
   });
 
   it("lê o NACK 0x22 de usuário sem partições definidas e o F0FE de encerramento", () => {

@@ -177,8 +177,8 @@ export function buildIntelbrasAmt8000ArmDisarmFrame(input: {
   commandType: IntelbrasAmt8000CommandType;
   sourceId?: number;
 }): Buffer {
-  if (!Number.isInteger(input.partition) || input.partition < 1 || input.partition > 0x10) {
-    throw new Error("A partição da AMT-8000 deve estar entre 1 e 16");
+  if (!isIntelbrasAmt8000PartitionAddress(input.partition)) {
+    throw new Error("A partição da AMT-8000 deve estar entre 1 e 16, 0x00 (sistema) ou 0xFF (todas)");
   }
   return buildIntelbrasAmt8000Frame({
     command: INTELBRAS_AMT8000_COMMAND_ARM_DISARM,
@@ -262,11 +262,26 @@ export function parseIntelbrasAmt8000ArmDisarmResponse(frame: IntelbrasAmt8000Fr
 } | undefined {
   if (frame.command !== INTELBRAS_AMT8000_COMMAND_ARM_DISARM || frame.data.length !== 2) return undefined;
   const partition = frame.data[0]!;
-  if (partition < 1 || partition > 0x10) return undefined;
+  if (!isIntelbrasAmt8000PartitionAddress(partition)) return undefined;
   return {
     partition,
     status: { partition, ...parseIntelbrasAmt8000PartitionStatus(frame.data[1]!) },
   };
+}
+
+/**
+ * O 401E documenta 0x01-0x10 e 0xFF (todas as partições). Em uma AMT-8000
+ * configurada como sistema não particionado, a central recusa a partição 1
+ * com NACK 0x26; por isso o transporte também testa 0x00 (partição do
+ * sistema/P00) como alternativa.
+ */
+export function isIntelbrasAmt8000PartitionAddress(partition: number) {
+  return Number.isInteger(partition)
+    && (partition === 0x00 || partition === 0xFF || (partition >= 0x01 && partition <= 0x10));
+}
+
+export function isIntelbrasAmt8000AllPartitions(partition: number) {
+  return partition === 0x00 || partition === 0xFF;
 }
 
 export function isIntelbrasAmt8000ArmDisarmConfirmed(input: {
@@ -274,7 +289,15 @@ export function isIntelbrasAmt8000ArmDisarmConfirmed(input: {
   partition: number;
   response: IntelbrasAmt8000PartitionStatus;
 }) {
-  if (input.response.partition !== input.partition) return false;
+  if (!isIntelbrasAmt8000PartitionAddress(input.partition) || !isIntelbrasAmt8000PartitionAddress(input.response.partition)) {
+    return false;
+  }
+  // Para uma partição específica, a resposta precisa apontar para a mesma
+  // partição. Para 0x00/0xFF (sistema/todas), a central pode responder com o
+  // endereço genérico ou com uma partição concreta que foi alterada.
+  if (!isIntelbrasAmt8000AllPartitions(input.partition) && input.response.partition !== input.partition) {
+    return false;
+  }
   if (input.commandType === "disarm") return !input.response.armed;
   if (input.commandType === "arm") return input.response.armed && !input.response.stay;
   return input.response.armed && input.response.stay;

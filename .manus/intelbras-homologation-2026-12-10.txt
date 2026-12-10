@@ -78,3 +78,27 @@ Pendências:
 6. Em seguida, JFL, Vetti, ViaWeb e Radioenge. A Vetti já tem Desarme de bancada homologado; Arme/Stay/Zona ainda precisam de validação.
 
 O primeiro comando físico foi transmitido em 10/12/2026 e recebeu NACK 0x1F; a correção com SRC 0115 ainda precisa ser publicada e testada.
+
+Segundo teste real (10/12/2026, 03:27 UTC) — comando 273, Arme:
+- F0F0 com SRC 0115 foi aceito: `01 15 00 00 00 03 F0 F0 00 E8`.
+- 401E de Arme da partição 1 foi enviado: `00 00 01 15 00 04 40 1E 01 01 B1`.
+- A central respondeu `01 15 00 00 00 03 F0 FD 26 C3` = NACK 0x26, "sistema não particionado".
+- F0F1 foi confirmado com `01 15 00 00 00 02 F0 FE E7`.
+- O comando terminou failed; nenhuma ação foi executada. O NACK veio da central, não da suspensão comercial da conta 0049.
+- O NACK 0x1F do teste anterior não voltou; a correção do SRC 0115 funcionou para autenticar.
+
+Leitura do NACK 0x26:
+- A planilha da AMT-8000 e o SDK Intelbras definem 0x26 como ERRO_SISTEMA_NAO_PARTICIONADO.
+- O manual da AMT-8000 confirma que a central pode operar sem particionamento e que, nesse modo, a partição 01 é usada para temporizações. Não há instrução específica para o 401E em sistema não particionado.
+- O 401E documenta partição 0x01-0x10 ou 0xFF (todas as partições que o usuário pode acessar). A partição 0x00 é a partição comum/P00 mostrada no manual.
+
+Implementação desta rodada:
+- `buildIntelbrasAmt8000ArmDisarmFrame` aceita 0x01-0x10, 0xFF e 0x00.
+- `parseIntelbrasAmt8000ArmDisarmResponse` aceita os mesmos endereços.
+- `isIntelbrasAmt8000ArmDisarmConfirmed` aceita resposta de partição concreta quando o comando foi 0xFF/0x00; para partição específica, exige o mesmo endereço.
+- O transporte, ao receber NACK 0x26 na etapa action, tenta 0xFF e depois 0x00 na mesma sessão F0F0, uma única vez cada, sem reenviar o mesmo 401E. Cada tentativa atualiza o campo partition e o responsePayload do comando.
+- Se as três tentativas falharem, envia F0F1 uma única vez e marca failed.
+- Testes: 30 passaram (17 do protocolo + 11 do transporte, com os novos cenários de 0xFF/0x00, NACK 0x26 e confirmação da partição concreta). `pnpm check` e `pnpm build` passaram.
+
+Próximo passo:
+- Publicar na VPS e pedir um novo Arme na bancada 0049. O log deve mostrar F0F0 aceito, 401E partição 1 recusado com 0x26, 401E 0xFF (e 0x00 se necessário), resposta 401E de status e F0FE. Se 0xFF funcionar, o botão deve refletir o estado e o evento Contact ID 401 R deve chegar.

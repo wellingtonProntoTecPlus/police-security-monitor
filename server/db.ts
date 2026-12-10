@@ -2015,6 +2015,7 @@ export async function createExclusiveIntelbrasPhysicalCommand(data: InsertAlarmR
 
 export async function updateAlarmRemoteCommandDelivery(id: number, data: {
   status: string;
+  partition?: number;
   responsePayload?: string | null;
   appendResponsePayload?: boolean;
   executedAt?: Date | null;

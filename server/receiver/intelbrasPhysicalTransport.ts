@@ -39,6 +39,7 @@ type PendingPhysicalCommand = {
   commandId: number;
   commandType: IntelbrasAmt8000CommandType;
   partition: number;
+  partitionFallbacks: number[];
   stage: "auth" | "action" | "finish";
   sourceId: number;
   actionFrame?: Buffer;
@@ -203,6 +204,12 @@ function currentStateAllowsCommand(commandType: IntelbrasAmt8000CommandType, qua
   return qualifier === "E";
 }
 
+function describeIntelbrasPartition(partition: number) {
+  if (partition === 0xFF) return "0xFF (todas as partições)";
+  if (partition === 0x00) return "0x00 (partição do sistema/P00)";
+  return String(partition);
+}
+
 async function finishWithFailure(socket: net.Socket, pending: PendingPhysicalCommand, message: string) {
   pending.stage = "finish";
   pending.finalizationFailure = message;
@@ -303,6 +310,12 @@ export async function deliverPendingIntelbrasPhysicalCommand(system: { id: numbe
     commandId: pending.id,
     commandType,
     partition,
+    // A AMT-8000 pode estar configurada como sistema não particionado e
+    // recusar a partição 1 com NACK 0x26. Nesse caso o transporte tenta, na
+    // mesma sessão F0F0 já autenticada, os endereços genéricos documentados
+    // (0xFF = todas) e o endereço do sistema/P00 (0x00). Cada tentativa é um
+    // 401E distinto; um NACK é rejeição definitiva e nunca é reenviado.
+    partitionFallbacks: [0xFF, 0x00].filter((candidate) => candidate !== partition),
     stage: "auth",
     sourceId: INTELBRAS_AMT8000_SOURCE_ID,
     confirmationRecorded: false,
@@ -382,6 +395,30 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
       return true;
     }
 
+    // Sistema não particionado: a central recusa a partição 1 com NACK 0x26.
+    // Antes de encerrar, tenta uma única vez cada endereço alternativo
+    // (0xFF e depois 0x00) na mesma sessão autenticada. A ação não foi
+    // executada no NACK, portanto não existe risco de alternância duplicada.
+    if (pending.stage === "action" && nackCode === 0x26 && pending.partitionFallbacks.length > 0) {
+      const previousPartition = pending.partition;
+      const nextPartition = pending.partitionFallbacks.shift()!;
+      pending.partition = nextPartition;
+      pending.actionFrame = buildIntelbrasAmt8000ArmDisarmFrame({
+        partition: nextPartition,
+        commandType: pending.commandType,
+        sourceId: pending.sourceId,
+      });
+      socket.write(pending.actionFrame);
+      scheduleCommandTimeout(socket);
+      await updateAlarmRemoteCommandDelivery(pending.commandId, {
+        status: "sent",
+        partition: nextPartition,
+        responsePayload: `A AMT-8000 recusou a partição ${describeIntelbrasPartition(previousPartition)} com NACK 0x26 (sistema não particionado). Tentando ${describeIntelbrasPartition(nextPartition)} na mesma sessão autenticada.`,
+      });
+      console.warn(`[ISEC-V2] INTELBRAS NACK 0x26 na partição ${previousPartition}; tentando ${nextPartition} | comando ${pending.commandId}`);
+      return true;
+    }
+
     // NACK do 401E: envia o F0F1 uma única vez e aguarda o encerramento.
     await finishWithFailure(socket, pending, `A AMT-8000 recusou o comando: ${description}.`);
     console.warn(`[ISEC-V2] INTELBRAS NACK 0x${nackCode.toString(16).toUpperCase().padStart(2, "0")} | comando ${pending.commandId}`);
@@ -446,7 +483,7 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
       partition: pending.partition,
       response: response.status,
     });
-    pending.actionResponse = `Resposta 401E: partição ${response.partition}, status 0x${response.status.raw.toString(16).toUpperCase().padStart(2, "0")} (${response.status.armed ? "armada" : "desarmada"}${response.status.stay ? ", stay" : ""}${response.status.readyToArm ? ", pronta" : ""}${response.status.enabled ? ", habilitada" : ""}); ${confirmed ? "estado desejado confirmado" : "estado desejado não confirmado"}.`;
+    pending.actionResponse = `Resposta 401E: partição ${describeIntelbrasPartition(response.partition)}, status 0x${response.status.raw.toString(16).toUpperCase().padStart(2, "0")} (${response.status.armed ? "armada" : "desarmada"}${response.status.stay ? ", stay" : ""}${response.status.readyToArm ? ", pronta" : ""}${response.status.enabled ? ", habilitada" : ""}); ${confirmed ? "estado desejado confirmado" : "estado desejado não confirmado"}.`;
     if (confirmed) {
       const recorded = await recordRemoteCommandConfirmation({
         commandId: pending.commandId,

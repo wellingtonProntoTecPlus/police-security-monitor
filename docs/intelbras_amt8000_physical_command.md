@@ -49,7 +49,7 @@ Depois do F0F0 aceito, o servidor revalida o estado da central e envia:
 DST = 0000 | SRC = 0115 | 401E | Partição (1 byte) | Operação (1 byte)
 ```
 
-- Partição 1–16 (`0xFF` não é usado nesta etapa).
+- Partição 1–16 no comando inicial. Quando a central é um sistema não particionado e recusa a partição 1 com `NACK 0x26`, o transporte tenta `0xFF` (todas as partições) e depois `0x00` (partição do sistema/P00), na mesma sessão F0F0 já autenticada.
 - Operações: `0x00` desarmar, `0x01` armar, `0x02` Arme Stay, `0x03` armar forçado. Nesta etapa a interface envia somente `0x00` e `0x01`.
 - A resposta de sucesso é um `401E` com partição e byte de status. Um `F0FD` com um byte é NACK.
 
@@ -134,6 +134,15 @@ Correções aplicadas antes do novo teste:
 - um NACK em resposta ao `F0F1` encerra o comando sem novo reenvio;
 - o log `[ISEC-V2] RX ...` registra os quadros recebidos, sem imprimir a senha do F0F0 de saída.
 
+O segundo teste real, com o comando 273 (Arme, 10/12/2026 03:27 UTC), confirmou a correção da autenticação: o F0F0 com `SRC 0115` foi aceito (`01 15 00 00 00 03 F0 F0 00 E8`) e o `401E` de Arme chegou à central. A AMT-8000, porém, respondeu `01 15 00 00 00 03 F0 FD 26 C3`, ou seja, **NACK 0x26 — sistema não particionado**. O `F0F1` foi confirmado com `F0FE`; o comando terminou como `failed` e nenhuma ação foi executada.
+
+O NACK 0x26 não é falha de senha nem de permissão: a central está programada como sistema não particionado e recusou o endereço de partição 1. Para esse caso, o transporte passou a tentar, na mesma sessão F0F0 já autenticada, os endereços alternativos documentados:
+
+- `0xFF` — todas as partições que o usuário pode acessar;
+- `0x00` — partição do sistema/P00.
+
+Cada alternativa é um `401E` distinto. Um NACK é rejeição definitiva e nunca é reenviado; a primeira resposta de status que confirmar o estado desejado encerra a sequência com `F0F1`. Se as três tentativas forem recusadas, o comando é marcado como `failed` e o histórico registra cada endereço testado.
+
 ## NACKs mapeados
 
 | Código | Mensagem operacional |
@@ -144,6 +153,7 @@ Correções aplicadas antes do novo teste:
 | `0x20` | Partição sem zonas habilitadas |
 | `0x21` | Sem permissão para o comando |
 | `0x22` | Usuário sem partições definidas |
+| `0x26` | Sistema não particionado |
 | `0x27` | Zonas abertas; a central não armou |
 | `0x2E` | Falha ao ativar/desativar a central |
 | `0x2F` | Sem permissão de Arme Stay |
@@ -169,11 +179,10 @@ Correções aplicadas antes do novo teste:
 
 ## O que ainda falta validar na bancada
 
-1. Se a AMT-8000 aceita o F0F0 com `SRC 0115`, `device type 02` e versão `01 00` e passa a aceitar o `401E` sem `NACK 0x1F`.
-2. Se o `401E` retorna o status coerente com o estado real da partição 1.
-3. Se o `F0F1` recebe `F0FE` sem derrubar o socket de monitoramento.
-4. Se o evento Contact ID `401 R/E` chega depois do comando e atualiza o botão da ocorrência.
-5. Se a Senha Master cadastrada tem permissão para a partição 1; caso contrário, ler o NACK e ajustar a credencial ou a programação da central.
-6. Se o `NACK 0x1F` persistir mesmo com `SRC 0115`, testar `device type 01` (software de programação) e confirmar no teclado/app oficial qual usuário/senha tem permissão de Arme/Desarme.
+1. Se a AMT-8000 aceita o `401E` com `0xFF` ou `0x00` e retorna o status coerente com o estado real do sistema.
+2. Se o `F0F1` recebe `F0FE` sem derrubar o socket de monitoramento.
+3. Se o evento Contact ID `401 R/E` chega depois do comando e atualiza o botão da ocorrência.
+4. Se a Senha Master cadastrada tem permissão para o sistema/partição; caso contrário, ler o NACK e ajustar a credencial ou a programação da central.
+5. Se `0xFF` e `0x00` também retornarem NACK 0x26, confirmar no teclado/app oficial se o particionamento está desabilitado e qual usuário/senha tem permissão de Arme/Desarme; testar `device type 01` se necessário.
 
 Depois da homologação de Arme/Desarme, a próxima etapa é validar `401F` (bypass) e `0B4A` (status completo). Arme Stay (`401E` operação `0x02`) fica para depois, conforme orientação do usuário para esta central.
