@@ -145,6 +145,8 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
 
     await user.click(screen.getByRole("button", { name: /Adicionar equipamento/i }));
     const dialog = await screen.findByRole("dialog");
+    const brands = Array.from(dialog.querySelectorAll("datalist option")).map((option) => option.getAttribute("value"));
+    expect(brands).toEqual(expect.arrayContaining(["Hilook", "Ezviz", "JFL", "TP-Link", "Dahua", "Geovision", "Ekasa", "Ubiquiti"]));
     expect(within(dialog).getByText("Senha do equipamento")).toBeTruthy();
     expect(within(dialog).getByText(/cifrada no banco/)).toBeTruthy();
   });
@@ -158,6 +160,16 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByText("Senha do equipamento")).toBeNull();
     expect(within(dialog).queryByDisplayValue("DVR-secret-42")).toBeNull();
+  });
+
+  it("sugere as mesmas marcas no cadastro de câmera RTSP", async () => {
+    const user = userEvent.setup();
+    render(<ClientDetail />);
+    await user.click(screen.getByRole("tab", { name: /Câmeras RTSP/i }));
+    await user.click(screen.getByRole("button", { name: /Adicionar Câmera RTSP/i }));
+    const dialog = await screen.findByRole("dialog");
+    const brands = Array.from(dialog.querySelectorAll("datalist option")).map((option) => option.getAttribute("value"));
+    expect(brands).toEqual(expect.arrayContaining(["Hilook", "Ezviz", "JFL", "TP-Link", "Dahua", "Geovision", "Ekasa", "Ubiquiti"]));
   });
 
   it("não inclui password no mutation de cadastro enviado por operador", async () => {

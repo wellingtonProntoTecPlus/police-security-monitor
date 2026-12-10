@@ -11,6 +11,11 @@ describe("ClientDetail DVR registration", () => {
       expect(source).toContain(label);
     }
     expect(source).toContain('username: "admin"');
+    expect(source).toContain("VIDEO_EQUIPMENT_BRANDS.map");
+    expect(source).toContain('id="dvr-brand" required');
+    expect(source).toContain('id="camera-brand"');
+    expect(source).toContain('id="camera-edit-brand"');
+    expect(source).toContain("Selecione ou digite a marca");
     expect(source).toContain("trpc.dvr.list.useQuery({ clientId }");
     expect(source).toContain('toast.success("Equipamento de vídeo cadastrado com sucesso!")');
   });

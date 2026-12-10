@@ -21,6 +21,7 @@ import { getEffectiveClientMonitoringStatus } from "@shared/clientMonitoringStat
 import { applyAlarmSystemBrandProfile, getAlarmSystemIdentifierValidationError, getAlarmSystemProfile, isJflVersion5OrLater, type AlarmSystemBrand } from "@shared/alarmSystemProfiles";
 import { buildAlarmSystemDeletionConfirmation } from "@shared/alarmSystemDeletionConfirmation";
 import { getRemoteCommandCredentialProfiles, INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE, INTELBRAS_PHYSICAL_COMMAND_ENABLED } from "@shared/remoteCommandCredentialProfiles";
+import { VIDEO_EQUIPMENT_BRANDS } from "@shared/videoEquipmentBrands";
 import AlarmScheduleEditor from "@/components/AlarmScheduleEditor";
 import ClientProcedureEditor from "@/components/ClientProcedureEditor";
 
@@ -54,6 +55,31 @@ const EQUIPMENT_TYPE_LABELS: Record<string, string> = {
 
 function equipmentTypeLabel(type?: string | null) {
   return EQUIPMENT_TYPE_LABELS[type || "dvr"] || "DVR";
+}
+
+function VideoBrandField({ id, value, onChange, required = false }: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+}) {
+  const listId = `${id}-options`;
+  return (
+    <div>
+      <Label htmlFor={id}>{required ? "Marca *" : "Marca"}</Label>
+      <Input
+        id={id}
+        list={listId}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Selecione ou digite a marca"
+        autoComplete="off"
+      />
+      <datalist id={listId}>
+        {VIDEO_EQUIPMENT_BRANDS.map((brand) => <option key={brand} value={brand} />)}
+      </datalist>
+    </div>
+  );
 }
 
 function formatVersionDate(value?: string | null) {
@@ -891,7 +917,7 @@ export default function ClientDetail() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div><Label htmlFor="dvr-brand">Marca *</Label><Input id="dvr-brand" value={dvrForm.brand} onChange={(event) => setDvrForm({ ...dvrForm, brand: event.target.value })} placeholder="Ex.: Intelbras" /></div>
+                    <VideoBrandField id="dvr-brand" required value={dvrForm.brand} onChange={(brand) => setDvrForm({ ...dvrForm, brand })} />
                     <div><Label>Modelo</Label><Input value={dvrForm.model} onChange={(event) => setDvrForm({ ...dvrForm, model: event.target.value })} /></div>
                     <div><Label>Versão</Label><Input value={dvrForm.firmwareVersion} onChange={(event) => setDvrForm({ ...dvrForm, firmwareVersion: event.target.value })} /></div>
                     <div><Label>Serial</Label><Input value={dvrForm.serialNumber} onChange={(event) => setDvrForm({ ...dvrForm, serialNumber: event.target.value })} /></div>
@@ -988,7 +1014,7 @@ export default function ClientDetail() {
                     <div className="sm:col-span-4"><Label>URL RTSP *</Label><Input placeholder="rtsp://..." value={cameraForm.rtspUrl} onChange={(e) => setCameraForm({ ...cameraForm, rtspUrl: e.target.value })} /></div>
                     <div className={canSeeCameraPassword ? "sm:col-span-2" : "sm:col-span-4"}><Label>Usuário</Label><Input placeholder="admin" value={cameraForm.username} onChange={(e) => setCameraForm({ ...cameraForm, username: e.target.value })} /></div>
                     {canSeeCameraPassword && <div className="sm:col-span-2"><Label>Senha</Label><Input type="text" autoComplete="new-password" value={cameraForm.password} onChange={(e) => setCameraForm({ ...cameraForm, password: e.target.value })} /></div>}
-                    <div><Label>Marca</Label><Input placeholder="Ex: Intelbras" value={cameraForm.brand} onChange={(e) => setCameraForm({ ...cameraForm, brand: e.target.value })} /></div>
+                    <VideoBrandField id="camera-brand" value={cameraForm.brand} onChange={(brand) => setCameraForm({ ...cameraForm, brand })} />
                     <div><Label>Modelo</Label><Input placeholder="Ex: VIP 1230" value={cameraForm.model} onChange={(e) => setCameraForm({ ...cameraForm, model: e.target.value })} /></div>
                     <div><Label>Versão</Label><Input placeholder="Ex: 2.800" value={cameraForm.firmwareVersion} onChange={(e) => setCameraForm({ ...cameraForm, firmwareVersion: e.target.value })} /></div>
                     <div><Label>Data da versão</Label><Input type="date" value={cameraForm.firmwareVersionDate} onChange={(e) => setCameraForm({ ...cameraForm, firmwareVersionDate: e.target.value })} /></div>
@@ -1055,7 +1081,7 @@ export default function ClientDetail() {
                     <div className="sm:col-span-4"><Label>URL HLS/RTSP *</Label><Input value={editingCamera.rtspUrl} onChange={(e) => setEditingCamera({ ...editingCamera, rtspUrl: e.target.value })} /></div>
                     <div className={canSeeCameraPassword ? "sm:col-span-2" : "sm:col-span-4"}><Label>Usuário</Label><Input value={editingCamera.username || "admin"} onChange={(e) => setEditingCamera({ ...editingCamera, username: e.target.value })} /></div>
                     {canSeeCameraPassword && <div className="sm:col-span-2"><Label>Senha</Label><Input type="text" autoComplete="new-password" value={editingCamera.password || ""} onChange={(e) => setEditingCamera({ ...editingCamera, password: e.target.value })} placeholder={editingCamera.passwordUnavailable ? "Senha protegida; cadastre uma nova" : "Deixe em branco para manter"} /></div>}
-                    <div><Label>Marca</Label><Input value={editingCamera.brand || ""} onChange={(e) => setEditingCamera({ ...editingCamera, brand: e.target.value })} /></div>
+                    <VideoBrandField id="camera-edit-brand" value={editingCamera.brand || ""} onChange={(brand) => setEditingCamera({ ...editingCamera, brand })} />
                     <div><Label>Modelo</Label><Input value={editingCamera.model || ""} onChange={(e) => setEditingCamera({ ...editingCamera, model: e.target.value })} /></div>
                     <div><Label>Versão</Label><Input value={editingCamera.firmwareVersion || ""} onChange={(e) => setEditingCamera({ ...editingCamera, firmwareVersion: e.target.value })} /></div>
                     <div><Label>Data da versão</Label><Input type="date" value={editingCamera.firmwareVersionDate || ""} onChange={(e) => setEditingCamera({ ...editingCamera, firmwareVersionDate: e.target.value })} /></div>
