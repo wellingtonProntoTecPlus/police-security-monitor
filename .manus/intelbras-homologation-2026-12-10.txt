@@ -130,3 +130,13 @@ Quinta rodada (10/12/2026, ~05:00-06:10 UTC) — implementação do 401C (PGM):
 - Dashboard: tipo/rótulo deactivate_pgm, mutation sendIntelbrasPgm, handler com confirmação e motivo, botão PGM no painel de Comandos, seletor de PGM e botões ACIONAR PGM/DESACIONAR PGM no modal; histórico mostra pgmNumber.
 - Testes: 62 direcionados passaram (protocolo 24, transporte 19, autorização 19); suíte completa 994 passaram/122 skipped; pnpm check e pnpm build passaram.
 - Pendente: commit, deploy na VPS e teste real da PGM 1 na bancada 0049.
+
+## 2026-12-10 13:45 UTC — 45AF e botão direto de PGM publicados
+
+- Commit `6cd0fec` publicado na VPS; PM2 online, portas 3000/9271 ativas, HTTPS 200.
+- O `401C` foi substituído pelo `45AF` (índice da PGM com base zero; PGM 1 = 0x00).
+- PGM 1 criada para todos os 113 sistemas; conta 0049 ficou com PGM 1 `pulse`.
+- Cadastro do cliente agora tem a aba PGM (criar/editar/excluir; PGM 1 protegida).
+- Painel de ocorrência agora mostra um botão direto por PGM: vermelho desligado, verde ligado; Pulso volta a vermelho após 3 s.
+- Comando de PGM não depende de a central estar armada ou desarmada.
+- Pendente: teste físico da PGM 1 na bancada 0049 e registro do quadro F0F0 → 45AF → F0F1.
