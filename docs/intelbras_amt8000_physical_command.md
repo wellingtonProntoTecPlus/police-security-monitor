@@ -2,7 +2,7 @@
 
 ## Situação atual
 
-O Arme/Desarme físico da AMT-8000 está **implementado e habilitado para a bancada identificada**, mas ainda **não foi homologado em campo**. O fluxo antigo `E7/0x11 → 0x16 → 0x15`, que usava a Senha de Acesso Remoto/Configuração, foi aposentado para esta finalidade: ele é programação, não Arme/Desarme.
+O Arme/Desarme físico da AMT-8000 está **implementado, habilitado e homologado na bancada 0049**; ainda falta validar em campo. O fluxo antigo `E7/0x11 → 0x16 → 0x15`, que usava a Senha de Acesso Remoto/Configuração, foi aposentado para esta finalidade: ele é programação, não Arme/Desarme.
 
 A rota `remoteCommand.sendIntelbrasPhysical` só cria e transmite um comando quando todas as condições abaixo são verdadeiras:
 
@@ -143,6 +143,8 @@ O NACK 0x26 não é falha de senha nem de permissão: a central está programada
 
 Cada alternativa é um `401E` distinto. Um NACK é rejeição definitiva e nunca é reenviado; a primeira resposta de status que confirmar o estado desejado encerra a sequência com `F0F1`. Se as três tentativas forem recusadas, o comando é marcado como `failed` e o histórico registra cada endereço testado.
 
+O terceiro teste real, em 10/12/2026 às 04:18–04:19 UTC, homologou o Arme/Desarme na bancada 0049. O comando 275 (Arme) recebeu `Resposta 401E: partição 0xFF, status 0x91 (armada, pronta, habilitada)` e o comando 276 (Desarme) recebeu `Resposta 401E: partição 0xFF, status 0x90 (desarmada, pronta, habilitada)`. Os dois terminaram `responded` com `F0F1 confirmado`. A central também enviou `407 R` (“Armado por aplicativo Usuário 100”) às 04:18:46 e `407 E` (“Desarmado por aplicativo Usuário 100”) às 04:19:37, confirmando o estado no Contact ID. O endereço `0xFF` foi o aceito; o `0x00` não precisou ser usado.
+
 ## NACKs mapeados
 
 | Código | Mensagem operacional |
@@ -179,10 +181,10 @@ Cada alternativa é um `401E` distinto. Um NACK é rejeição definitiva e nunca
 
 ## O que ainda falta validar na bancada
 
-1. Se a AMT-8000 aceita o `401E` com `0xFF` ou `0x00` e retorna o status coerente com o estado real do sistema.
-2. Se o `F0F1` recebe `F0FE` sem derrubar o socket de monitoramento.
-3. Se o evento Contact ID `401 R/E` chega depois do comando e atualiza o botão da ocorrência.
-4. Se a Senha Master cadastrada tem permissão para o sistema/partição; caso contrário, ler o NACK e ajustar a credencial ou a programação da central.
-5. Se `0xFF` e `0x00` também retornarem NACK 0x26, confirmar no teclado/app oficial se o particionamento está desabilitado e qual usuário/senha tem permissão de Arme/Desarme; testar `device type 01` se necessário.
+1. **Concluído na bancada:** o `401E` com `0xFF` foi aceito e retornou o status coerente (`0x91` armado, `0x90` desarmado).
+2. **Concluído na bancada:** o `F0F1` recebeu `F0FE` sem derrubar o socket de monitoramento.
+3. **Concluído na bancada:** o evento Contact ID `407 R/E` chegou depois de cada comando e atualiza o estado do painel.
+4. **Pendente:** validar o mesmo fluxo em uma AMT-8000 de cliente, fora da bancada, com a Senha Master real e a programação de particionamento do local.
+5. **Pendente:** se `0xFF` não estiver disponível em outra versão/firmware, testar `0x00` como alternativa e registrar o NACK retornado.
 
 Depois da homologação de Arme/Desarme, a próxima etapa é validar `401F` (bypass) e `0B4A` (status completo). Arme Stay (`401E` operação `0x02`) fica para depois, conforme orientação do usuário para esta central.

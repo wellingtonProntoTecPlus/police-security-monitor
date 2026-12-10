@@ -102,3 +102,12 @@ Implementação desta rodada:
 
 Próximo passo:
 - Publicar na VPS e pedir um novo Arme na bancada 0049. O log deve mostrar F0F0 aceito, 401E partição 1 recusado com 0x26, 401E 0xFF (e 0x00 se necessário), resposta 401E de status e F0FE. Se 0xFF funcionar, o botão deve refletir o estado e o evento Contact ID 401 R deve chegar.
+
+Terceiro teste real (10/12/2026, 04:18-04:19 UTC) — comandos 275 e 276:
+- O comando 275 (Arme) terminou `responded`, partição 255 (0xFF), resposta 401E status 0x91 (armada, pronta, habilitada), F0F1 confirmado.
+- O comando 276 (Desarme) terminou `responded`, partição 255 (0xFF), resposta 401E status 0x90 (desarmada, pronta, habilitada), F0F1 confirmado.
+- A central enviou `407 R` ("Armado por aplicativo Usuário 100") às 04:18:46 e `407 E` ("Desarmado por aplicativo Usuário 100") às 04:19:37.
+- O endereço 0xFF foi o aceito; o 0x00 não precisou ser usado.
+- O usuário confirmou: "perfeito o comando de desarmar e armar funcionou".
+
+Conclusão: Arme/Desarme da AMT-8000 homologado na bancada 0049. A captura de log iniciada às 03:44 expirou às 04:14, antes do teste; os resultados foram confirmados pelo banco (alarm_remote_commands e alarm_events). Próxima etapa: 401F (inibição de zonas) e 0B4A (status completo), depois JFL, Vetti, ViaWeb e Radioenge.
