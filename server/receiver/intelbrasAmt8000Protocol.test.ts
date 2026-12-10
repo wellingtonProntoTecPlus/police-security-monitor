@@ -184,43 +184,43 @@ describe("ISECnet V2 da AMT-8000", () => {
     });
   });
 
-  it("monta o 401C de acionamento e desacionamento das PGMs 1 e 16", () => {
-    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 1, commandType: "activate_pgm" })).toEqual(Buffer.from("000001150004401C0101B3", "hex"));
-    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 1, commandType: "deactivate_pgm" })).toEqual(Buffer.from("000001150004401C0100B2", "hex"));
-    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 16, commandType: "activate_pgm" })).toEqual(Buffer.from("000001150004401C1001A2", "hex"));
-    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 16, commandType: "deactivate_pgm" })).toEqual(Buffer.from("000001150004401C1000A3", "hex"));
+  it("monta o 45AF de acionamento e desacionamento das PGMs 1 e 16", () => {
+    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 1, commandType: "activate_pgm" })).toEqual(Buffer.from("00000115000445AF000104", "hex"));
+    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 1, commandType: "deactivate_pgm" })).toEqual(Buffer.from("00000115000445AF000005", "hex"));
+    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 16, commandType: "activate_pgm" })).toEqual(Buffer.from("00000115000445AF0F010B", "hex"));
+    expect(buildIntelbrasAmt8000PgmFrame({ pgmNumber: 16, commandType: "deactivate_pgm" })).toEqual(Buffer.from("00000115000445AF0F000A", "hex"));
     expect(() => buildIntelbrasAmt8000PgmFrame({ pgmNumber: 0, commandType: "activate_pgm" })).toThrow("1 e 16");
     expect(() => buildIntelbrasAmt8000PgmFrame({ pgmNumber: 17, commandType: "activate_pgm" })).toThrow("1 e 16");
   });
 
-  it("aceita ACK 401C vazio, eco de PGM/estado e rejeita eco divergente", () => {
-    const emptyAck = parseIntelbrasAmt8000Frame(Buffer.from("011500000002401CB5", "hex"));
+  it("aceita ACK 45AF vazio, eco de PGM/estado e rejeita eco divergente", () => {
+    const emptyAck = parseIntelbrasAmt8000Frame(Buffer.from("01150000000245AF03", "hex"));
     expect(emptyAck?.command).toBe(INTELBRAS_AMT8000_COMMAND_PGM);
     const emptyResponse = parseIntelbrasAmt8000PgmResponse(emptyAck!);
     expect(emptyResponse).toMatchObject({ acknowledged: true, rawData: Buffer.alloc(0) });
     expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 1, commandType: "activate_pgm", response: emptyResponse! })).toBe(true);
 
-    const echo = parseIntelbrasAmt8000PgmResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401C0101B3", "hex"))!);
+    const echo = parseIntelbrasAmt8000PgmResponse(parseIntelbrasAmt8000Frame(Buffer.from("01150000000445AF000104", "hex"))!);
     expect(echo).toMatchObject({ pgmNumber: 1, active: true });
     expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 1, commandType: "activate_pgm", response: echo! })).toBe(true);
     expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 2, commandType: "activate_pgm", response: echo! })).toBe(false);
     expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 1, commandType: "deactivate_pgm", response: echo! })).toBe(false);
 
-    const offEcho = parseIntelbrasAmt8000PgmResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401C1000A3", "hex"))!);
+    const offEcho = parseIntelbrasAmt8000PgmResponse(parseIntelbrasAmt8000Frame(Buffer.from("01150000000445AF0F000A", "hex"))!);
     expect(isIntelbrasAmt8000PgmConfirmed({ pgmNumber: 16, commandType: "deactivate_pgm", response: offEcho! })).toBe(true);
   });
 
-  it("persiste o 401C no payload auditável sem a senha", () => {
+  it("persiste o 45AF no payload auditável sem a senha", () => {
     const payload = buildIntelbrasAmt8000PgmPayload({ commandType: "activate_pgm", pgmNumber: 16 });
     expect(payload).not.toContain("password");
     expect(JSON.parse(payload)).toMatchObject({
       protocol: "Intelbras ISECnet V2 / AMT-8000",
       mode: "physical",
-      command: "401C",
+      command: "45AF",
       commandType: "activate_pgm",
       pgmNumber: 16,
       pgmState: "activated",
-      frames: ["00 00 01 15 00 04 40 1C 10 01 A2"],
+      frames: ["00 00 01 15 00 04 45 AF 0F 01 0B"],
     });
   });
 

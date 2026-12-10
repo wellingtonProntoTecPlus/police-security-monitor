@@ -18,6 +18,8 @@ mysql police_monitor < deploy/upgrade_smtp_settings.sql
 mysql police_monitor < deploy/upgrade_user_avatar.sql
 # Coluna isActive das PGMs, já usada pelo schema Drizzle.
 mysql police_monitor < deploy/upgrade_alarm_pgms_isactive.sql
+# PGM 1 padrão por sistema e unicidade do número da PGM.
+mysql police_monitor < deploy/upgrade_alarm_pgms_unique.sql
 # Logos e demais arquivos enviados ficam fora do Git, nesta pasta persistente.
 mkdir -p storage/company-logos storage/user-avatars
 pnpm build

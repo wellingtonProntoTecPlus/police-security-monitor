@@ -449,9 +449,9 @@ describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
     const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
     expect(result.sent).toBe(true);
     await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
-    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401C0101B3", "hex"));
+    expect(socket.writes[1]).toEqual(Buffer.from("00000115000445AF000104", "hex"));
     expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
-      responsePayload: expect.stringContaining("401C enviado"),
+      responsePayload: expect.stringContaining("45AF enviado"),
     }));
 
     const ackConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000002F0FEE7", "hex"));
@@ -492,9 +492,9 @@ describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
 
     await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
     await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
-    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401C1000A3", "hex"));
+    expect(socket.writes[1]).toEqual(Buffer.from("00000115000445AF0F000A", "hex"));
 
-    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000004401C1000A3", "hex"));
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("01150000000445AF0F000A", "hex"));
     expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
       responsePayload: expect.stringContaining("PGM 16 desacionada"),
     }));

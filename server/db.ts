@@ -2642,7 +2642,7 @@ export async function recordRemoteCommandConfirmation(input: {
     if (command.incidentId) {
       const incident = lockedIncident;
       if (incident && incident.status !== "closed") {
-        const marker = `[COMANDO REMOTO #${command.id} ${isIntelbrasBypassAckResponse(command.commandType, input.responsePayload) ? "RESPOSTA 401F RECEBIDA" : isIntelbrasPgmAckResponse(command.commandType, input.responsePayload) ? "RESPOSTA 401C RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`;
+        const marker = `[COMANDO REMOTO #${command.id} ${isIntelbrasBypassAckResponse(command.commandType, input.responsePayload) ? "RESPOSTA 401F RECEBIDA" : isIntelbrasPgmAckResponse(command.commandType, input.responsePayload) ? "RESPOSTA 45AF RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`;
         if (!incident.notes?.includes(marker)) {
           await tx.update(incidents).set({
             notes: sql`CONCAT(COALESCE(${incidents.notes}, ''), ${`\n${incidentNote}`})`,
@@ -4439,6 +4439,17 @@ export async function getDashboardStats() {
 export async function listAlarmPgms(alarmSystemId: number) {
   const db = await getDb();
   if (!db) return [];
+  const rows = await db.select().from(alarmPgms).where(eq(alarmPgms.alarmSystemId, alarmSystemId)).orderBy(alarmPgms.pgmNumber);
+  if (rows.some((pgm) => pgm.pgmNumber === 1)) return rows;
+  // A PGM 1 é comum a todas as centrais. Cria a saída padrão de forma
+  // idempotente na primeira consulta de cada sistema que ainda não a tiver.
+  await db.insert(alarmPgms).values({
+    alarmSystemId,
+    pgmNumber: 1,
+    name: "PGM 1",
+    type: "pulse",
+    isActive: true,
+  }).onDuplicateKeyUpdate({ set: { pgmNumber: sql`${alarmPgms.pgmNumber}` } });
   return db.select().from(alarmPgms).where(eq(alarmPgms.alarmSystemId, alarmSystemId)).orderBy(alarmPgms.pgmNumber);
 }
 
@@ -4447,6 +4458,18 @@ export async function createAlarmPgm(data: InsertAlarmPgm) {
   if (!db) throw new Error("Database not available");
   const result = await db.insert(alarmPgms).values(formatRegistrationFields(data, ["name"]));
   return { id: result[0].insertId };
+}
+
+export async function updateAlarmPgm(id: number, data: Partial<Pick<InsertAlarmPgm, "name" | "type" | "isActive">>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(alarmPgms).set(formatRegistrationFields(data, ["name"])).where(eq(alarmPgms.id, id));
+}
+
+export async function deleteAlarmPgm(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(alarmPgms).where(eq(alarmPgms.id, id));
 }
 
 // ============================================================

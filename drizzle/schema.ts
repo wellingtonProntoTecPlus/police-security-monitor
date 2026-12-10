@@ -688,7 +688,9 @@ export const alarmPgms = mysqlTable("alarm_pgms", {
   type: varchar("type", { length: 100 }),
   isActive: boolean("isActive").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex("alarm_pgms_system_number_unique").on(table.alarmSystemId, table.pgmNumber),
+]);
 
 export type AlarmPgm = typeof alarmPgms.$inferSelect;
 export type InsertAlarmPgm = typeof alarmPgms.$inferInsert;

@@ -177,7 +177,7 @@ export function isIntelbrasBypassAckResponse(commandType?: string | null, respon
 
 export function isIntelbrasPgmAckResponse(commandType?: string | null, response?: string | null) {
   return (commandType === "activate_pgm" || commandType === "deactivate_pgm")
-    && /Resposta 401C/.test(response || "");
+    && /Resposta 45AF/.test(response || "");
 }
 
 export function buildRemoteCommandIncidentNotes(input: {
@@ -199,7 +199,7 @@ export function buildRemoteCommandIncidentNotes(input: {
   const isCompatecArmDisarmAck = (input.commandType === "arm" || input.commandType === "disarm")
     && /(?:^|\n)MB=KA4(?:\[[^\]\r\n]*\])?\r?$/m.test(input.response || "");
   const rows = [
-    `[COMANDO REMOTO #${input.commandId} ${isIntelbrasBypassAck ? "RESPOSTA 401F RECEBIDA" : isIntelbrasPgmAck ? "RESPOSTA 401C RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`,
+    `[COMANDO REMOTO #${input.commandId} ${isIntelbrasBypassAck ? "RESPOSTA 401F RECEBIDA" : isIntelbrasPgmAck ? "RESPOSTA 45AF RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`,
     `Ação: ${input.commandLabel}`,
     "Origem: PoliceCentral (Central de Monitoramento)",
     `Operador: ${input.operatorName}`,
@@ -212,7 +212,7 @@ export function buildRemoteCommandIncidentNotes(input: {
     : isIntelbrasBypassAck
     ? "Resultado: resposta 401F recebida; indica que a AMT-8000 recebeu o comando, não confirma o estado final do bypass. O evento Contact ID 570/571 confirma a inibição/restauração."
     : isIntelbrasPgmAck
-    ? "Resultado: resposta 401C recebida; indica que a AMT-8000 recebeu o comando, não confirma o acionamento físico da saída. Confira a PGM na central."
+    ? "Resultado: resposta 45AF recebida; indica que a AMT-8000 recebeu o comando, não confirma o acionamento físico da saída. Confira a PGM na central."
     : isZoneBypassCommand
     ? "Resultado: resposta KA1 recebida; indica que a central recebeu o comando, não confirma o estado final do bypass."
     : isCompatecArmDisarmAck

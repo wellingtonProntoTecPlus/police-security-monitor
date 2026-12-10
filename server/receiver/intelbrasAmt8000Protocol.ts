@@ -23,7 +23,10 @@ export const INTELBRAS_AMT8000_COMMAND_AUTH = 0xf0f0;
 export const INTELBRAS_AMT8000_COMMAND_DISCONNECT = 0xf0f1;
 export const INTELBRAS_AMT8000_COMMAND_ARM_DISARM = 0x401e;
 export const INTELBRAS_AMT8000_COMMAND_BYPASS = 0x401f;
-export const INTELBRAS_AMT8000_COMMAND_PGM = 0x401c;
+// O 401C não faz parte da lista V2 documentada e foi recusado pela AMT-8000
+// da bancada com NACK 0xFE. O app Guardian controla a PGM com 45AF, usando o
+// índice da saída com base zero.
+export const INTELBRAS_AMT8000_COMMAND_PGM = 0x45af;
 export const INTELBRAS_AMT8000_COMMAND_NACK = 0xf0fd;
 export const INTELBRAS_AMT8000_COMMAND_DISCONNECT_ACK = 0xf0fe;
 
@@ -214,8 +217,9 @@ export function buildIntelbrasAmt8000BypassFrame(input: {
 }
 
 /**
- * 401C — aciona ou desaciona uma saída PGM. A AMT-8000 trabalha com PGM 1–16;
- * o campo Data é o par <PGM><Estado>, com 0x01 para ligar e 0x00 para desligar.
+ * 45AF — aciona ou desaciona uma saída PGM. A AMT-8000 trabalha com PGM 1–16,
+ * mas o protocolo do app Guardian envia o índice da saída com base zero
+ * (PGM 1 = 0x00). O segundo byte é 0x01 para ligar e 0x00 para desligar.
  * Diferentemente do Arme/Desarme e do bypass, o acionamento de PGM não depende
  * do estado armado/desarmado da central.
  */
@@ -230,7 +234,7 @@ export function buildIntelbrasAmt8000PgmFrame(input: {
   return buildIntelbrasAmt8000Frame({
     command: INTELBRAS_AMT8000_COMMAND_PGM,
     sourceId: input.sourceId ?? INTELBRAS_AMT8000_SOURCE_ID,
-    data: [input.pgmNumber, input.commandType === "activate_pgm" ? 0x01 : 0x00],
+    data: [input.pgmNumber - 1, input.commandType === "activate_pgm" ? 0x01 : 0x00],
   });
 }
 
@@ -376,13 +380,13 @@ export type IntelbrasAmt8000PgmResponse = {
 };
 
 /**
- * O 401C pode ser respondido com um ACK vazio, com o eco <PGM><Estado> ou com
- * um F0FE genérico. O parser cobre o eco; o F0FE é tratado no transporte.
+ * O 45AF pode ser respondido com um ACK vazio, com o eco <Índice><Estado> ou
+ * com um F0FE genérico. O parser cobre o eco; o F0FE é tratado no transporte.
  * Um ACK de recebimento não substitui a conferência física da saída.
  */
 export function parseIntelbrasAmt8000PgmResponse(frame: IntelbrasAmt8000Frame): IntelbrasAmt8000PgmResponse | undefined {
   if (frame.command !== INTELBRAS_AMT8000_COMMAND_PGM) return undefined;
-  const pgmNumber = frame.data.length >= 2 ? frame.data[0]! : undefined;
+  const pgmNumber = frame.data.length >= 2 ? frame.data[0]! + 1 : undefined;
   const active = frame.data.length >= 2 ? frame.data[1] === 0x01 : undefined;
   return { acknowledged: true, pgmNumber, active, rawData: Buffer.from(frame.data) };
 }
@@ -511,11 +515,11 @@ export function buildIntelbrasAmt8000PgmPayload(input: {
     protocol: "Intelbras ISECnet V2 / AMT-8000",
     mode: "physical",
     transport: "isecnet_v2",
-    command: "401C",
+    command: "45AF",
     commandType: input.commandType,
     pgmNumber: input.pgmNumber,
     pgmState: input.commandType === "activate_pgm" ? "activated" : "deactivated",
     frames: [actionFrame.toString("hex").match(/../g)?.join(" ").toUpperCase() || ""],
-    note: "Acionamento de PGM preparado para o fluxo autenticado F0F0 → 401C → F0F1; a senha nunca é persistida no payload.",
+    note: "Acionamento de PGM preparado para o fluxo autenticado F0F0 → 45AF → F0F1; a senha nunca é persistida no payload.",
   });
 }

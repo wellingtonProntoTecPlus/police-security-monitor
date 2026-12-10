@@ -136,7 +136,7 @@ describe("contrato de comandos remotos Compatec", () => {
     expect(() => intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado", partition: 0 })).toThrow();
   });
 
-  it("aceita o 401C somente com PGM de 1 a 16 e motivo operacional", () => {
+  it("aceita o 45AF somente com PGM de 1 a 16 e motivo operacional", () => {
     expect(validateIntelbrasPgmTarget({ commandType: "activate_pgm", pgmNumber: 1 })).toBeUndefined();
     expect(validateIntelbrasPgmTarget({ commandType: "deactivate_pgm", pgmNumber: 16 })).toBeUndefined();
     expect(validateIntelbrasPgmTarget({ commandType: "activate_pgm", pgmNumber: 0 })).toContain("1 e 16");

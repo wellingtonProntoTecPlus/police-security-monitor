@@ -137,6 +137,14 @@ async function assertPartnerZoneScope(ctx: any, zoneId: number) {
   return zone;
 }
 
+async function assertPartnerPgmScope(ctx: any, pgmId: number) {
+  if (ctx.user?.role !== "partner") return undefined;
+  const pgm = await db.getAlarmPgm(pgmId);
+  if (!pgm) throw new TRPCError({ code: "NOT_FOUND", message: "PGM não encontrada" });
+  await assertPartnerSystemScope(ctx, pgm.alarmSystemId);
+  return pgm;
+}
+
 async function assertPartnerAlarmUserScope(ctx: any, alarmUserId: number) {
   if (ctx.user?.role !== "partner") return undefined;
   const user = await db.getAlarmUser(alarmUserId);
@@ -1730,7 +1738,7 @@ export const appRouter = router({
         pgmNumber: input.pgmNumber,
         reason: input.reason,
         commandPayload,
-        responsePayload: "Comando 401C autorizado; aguardando o início da autenticação F0F0 na sessão identificada da AMT-8000.",
+        responsePayload: "Comando 45AF autorizado; aguardando o início da autenticação F0F0 na sessão identificada da AMT-8000.",
         executedAt: null,
       });
       if (!reservation.created) {
@@ -2084,12 +2092,38 @@ export const appRouter = router({
       await assertPartnerSystemScope(ctx, input.alarmSystemId);
       return db.listAlarmPgms(input.alarmSystemId);
     }),
-    create: operatorProcedure.input(z.object({
+    create: partnerDataProcedure.input(z.object({
       alarmSystemId: z.number(),
-      pgmNumber: z.number().min(1).max(16),
-      name: z.string().min(1),
-      type: z.string().optional(),
-    })).mutation(({ input }) => db.createAlarmPgm(input)),
+      pgmNumber: z.number().int().min(1, "A PGM deve estar entre 1 e 16").max(16, "A PGM deve estar entre 1 e 16"),
+      name: z.string().trim().min(1, "Informe um nome para a PGM").max(255),
+      type: z.enum(["fixed", "pulse"]).default("pulse"),
+    })).mutation(async ({ input, ctx }) => {
+      await assertPartnerSystemScope(ctx, input.alarmSystemId);
+      const existing = await db.listAlarmPgms(input.alarmSystemId);
+      if (existing.some((pgm) => pgm.pgmNumber === input.pgmNumber)) {
+        throw new TRPCError({ code: "CONFLICT", message: `A PGM ${input.pgmNumber} já está cadastrada neste sistema.` });
+      }
+      return db.createAlarmPgm({ ...input, name: input.name.trim() });
+    }),
+    update: partnerDataProcedure.input(z.object({
+      id: z.number(),
+      name: z.string().trim().min(1, "Informe um nome para a PGM").max(255).optional(),
+      type: z.enum(["fixed", "pulse"]).optional(),
+      isActive: z.boolean().optional(),
+    })).mutation(async ({ input, ctx }) => {
+      await assertPartnerPgmScope(ctx, input.id);
+      const { id, ...data } = input;
+      return db.updateAlarmPgm(id, data);
+    }),
+    delete: partnerDataProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }) => {
+      const pgm = await assertPartnerPgmScope(ctx, input.id);
+      const target = pgm || await db.getAlarmPgm(input.id);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "PGM não encontrada" });
+      if (target.pgmNumber === 1) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "A PGM 1 é a saída padrão da central e não pode ser excluída." });
+      }
+      return db.deleteAlarmPgm(input.id);
+    }),
   }),
   alarmSchedule: router({
     list: partnerDataProcedure.input(z.object({ alarmSystemId: z.number() })).query(async ({ input, ctx }) => {

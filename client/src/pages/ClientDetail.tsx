@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { User, Users, Phone, Mail, Shield, Camera, MapPin, Plus, Trash2, Layers, Pencil, Building2, KeyRound, HardDrive } from "lucide-react";
+import { User, Users, Phone, Mail, Shield, Camera, MapPin, Plus, Trash2, Layers, Pencil, Building2, KeyRound, HardDrive, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { maskPhone } from "@/lib/masks";
 import { getEffectiveClientMonitoringStatus } from "@shared/clientMonitoringStatus";
@@ -69,6 +69,7 @@ export default function ClientDetail() {
   const activeSystem = systems.find((system: any) => system.id === activeSystemId);
   const { data: contacts = [], refetch: refetchContacts } = trpc.clientContact.list.useQuery({ clientId, alarmSystemId: activeSystemId }, { enabled: !!clientId && !!activeSystemId });
   const { data: zones = [], refetch: refetchZones } = trpc.alarmZone.list.useQuery({ alarmSystemId: activeSystemId || 0 }, { enabled: !!activeSystemId });
+  const { data: pgms = [], refetch: refetchPgms } = trpc.alarmPgm.list.useQuery({ alarmSystemId: activeSystemId || 0 }, { enabled: !!activeSystemId });
   const { data: alarmUsers = [], refetch: refetchAlarmUsers } = trpc.alarmUser.list.useQuery({ alarmSystemId: activeSystemId || 0 }, { enabled: !!activeSystemId });
   const [credentialSystem, setCredentialSystem] = useState<any>(null);
   const [intelbrasBenchReason, setIntelbrasBenchReason] = useState("");
@@ -126,6 +127,9 @@ export default function ClientDetail() {
   const createZone = trpc.alarmZone.create.useMutation({ onSuccess: () => { refetchZones(); toast.success("Zona adicionada!"); } });
   const deleteZone = trpc.alarmZone.delete.useMutation({ onSuccess: () => { refetchZones(); toast.success("Zona excluída!"); } });
   const updateZone = trpc.alarmZone.update.useMutation({ onSuccess: () => { refetchZones(); setEditingZone(null); toast.success("Zona atualizada!"); } });
+  const createPgm = trpc.alarmPgm.create.useMutation({ onSuccess: () => { refetchPgms(); setShowPgmForm(false); toast.success("PGM adicionada!"); }, onError: (error) => toast.error(error.message) });
+  const deletePgm = trpc.alarmPgm.delete.useMutation({ onSuccess: () => { refetchPgms(); toast.success("PGM excluída!"); }, onError: (error) => toast.error(error.message) });
+  const updatePgm = trpc.alarmPgm.update.useMutation({ onSuccess: () => { refetchPgms(); setEditingPgm(null); toast.success("PGM atualizada!"); }, onError: (error) => toast.error(error.message) });
   const createAlarmUser = trpc.alarmUser.create.useMutation({
     onSuccess: async () => {
       await refetchAlarmUsers();
@@ -144,10 +148,12 @@ export default function ClientDetail() {
   const [showCameraForm, setShowCameraForm] = useState(false);
   const [showDvrForm, setShowDvrForm] = useState(false);
   const [showZoneForm, setShowZoneForm] = useState(false);
+  const [showPgmForm, setShowPgmForm] = useState(false);
   const [editingContact, setEditingContact] = useState<any>(null);
   const [editingSystem, setEditingSystem] = useState<any>(null);
   const [remoteCredentialValues, setRemoteCredentialValues] = useState<Record<string, string>>({});
   const [editingZone, setEditingZone] = useState<any>(null);
+  const [editingPgm, setEditingPgm] = useState<any>(null);
   const [showAlarmUserForm, setShowAlarmUserForm] = useState(false);
   const [editingAlarmUser, setEditingAlarmUser] = useState<any>(null);
   const [systemPendingDeletion, setSystemPendingDeletion] = useState<any>(null);
@@ -160,10 +166,12 @@ export default function ClientDetail() {
   const [editingDvr, setEditingDvr] = useState<any>(null);
   const [dvrForm, setDvrForm] = useState({ ...INITIAL_DVR_FORM });
   const [zoneForm, setZoneForm] = useState({ zoneNumber: 1, name: "", type: "perimeter" as any, partition: 1 });
+  const [pgmForm, setPgmForm] = useState({ pgmNumber: 2, name: "", type: "pulse" as "fixed" | "pulse" });
   const [alarmUserForm, setAlarmUserForm] = useState({ userNumber: 1, name: "", apartmentNumber: "", phone: "", password: "", counterPassword: "", coercionPassword: "" });
   const contactPageCount = Math.max(1, Math.ceil(contacts.length / CONTACTS_PER_PAGE));
   const visibleContactPage = Math.min(contactPage, contactPageCount - 1);
   const visibleContacts = contacts.slice(visibleContactPage * CONTACTS_PER_PAGE, (visibleContactPage + 1) * CONTACTS_PER_PAGE);
+  const nextAvailablePgmNumber = Array.from({ length: 16 }, (_, index) => index + 1).find((number) => !pgms.some((pgm: any) => pgm.pgmNumber === number));
 
   if (!client) {
     return (
@@ -205,6 +213,7 @@ export default function ClientDetail() {
             <TabsTrigger value="systems">Sistemas ({systems.length})</TabsTrigger>
             <TabsTrigger value="users">Usuários do Painel ({alarmUsers.length})</TabsTrigger>
             <TabsTrigger value="zones">Zonas/Setores ({zones.length})</TabsTrigger>
+            <TabsTrigger value="pgms">PGM ({pgms.length})</TabsTrigger>
             <TabsTrigger value="schedule">Agenda de Arme</TabsTrigger>
             <TabsTrigger value="procedures">Providências</TabsTrigger>
             <TabsTrigger value="dvrs">DVRs ({dvrs.length})</TabsTrigger>
@@ -712,6 +721,97 @@ export default function ClientDetail() {
                       <Button className="mt-3" onClick={() => {
                         if (!editingZone.name?.trim()) { toast.error("Nome é obrigatório"); return; }
                         updateZone.mutate({ id: editingZone.id, zoneNumber: Number(editingZone.zoneNumber), name: editingZone.name, type: editingZone.type, partition: Number(editingZone.partition) || 1 });
+                      }}>Salvar Alterações</Button>
+                    </DialogContent>
+                  </Dialog>
+                )}
+              </>
+            )}
+          </TabsContent>
+
+          {/* PGM — CADASTRO E CONFIGURAÇÃO */}
+          <TabsContent value="pgms" className="mt-4 space-y-4">
+            {!activeSystemId ? (
+              <p className="text-muted-foreground text-center py-8">Cadastre um sistema de alarme primeiro para configurar as PGMs</p>
+            ) : (
+              <>
+                {systems.length > 1 && <div className="flex items-center gap-3 rounded border border-border bg-card p-3"><Label>Sistema para PGM</Label><select className="h-9 rounded border border-border bg-background px-2" value={String(activeSystemId)} onChange={(e) => setOperationalSystemId(Number(e.target.value))}>{systems.map((system: any) => <option key={system.id} value={system.id}>Conta {system.account} — {system.brand}</option>)}</select></div>}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3">
+                  <div>
+                    <p className="font-semibold text-foreground">Saídas programáveis da central</p>
+                    <p className="text-xs text-muted-foreground">A PGM 1 é padrão em todas as centrais. Fixo liga e desliga com um clique; Pulso aciona e desliga automaticamente após alguns segundos.</p>
+                  </div>
+                  <Button size="sm" onClick={() => {
+                    if (!nextAvailablePgmNumber) { toast.error("As 16 PGMs deste sistema já estão cadastradas"); return; }
+                    setPgmForm({ pgmNumber: nextAvailablePgmNumber, name: "", type: "pulse" });
+                    setShowPgmForm(true);
+                  }}><Plus className="h-4 w-4 mr-1" /> Adicionar PGM</Button>
+                </div>
+                <div className="bg-card border border-border rounded-lg overflow-hidden">
+                  <div className="grid grid-cols-[60px_1fr_150px_76px] gap-4 px-4 py-2 bg-secondary/50 border-b border-border text-xs font-bold text-muted-foreground uppercase">
+                    <span>PGM</span>
+                    <span>Nome</span>
+                    <span>Funcionamento</span>
+                    <span>Ações</span>
+                  </div>
+                  {pgms.length === 0 ? (
+                    <p className="text-muted-foreground text-center py-8">Carregando PGM 1...</p>
+                  ) : (
+                    pgms.map((pgm: any) => (
+                      <div key={pgm.id} className="grid grid-cols-[60px_1fr_150px_76px] gap-4 px-4 py-2 border-b border-border/50 items-center">
+                        <span className="font-mono font-bold text-primary">{String(pgm.pgmNumber).padStart(2, '0')}</span>
+                        <span className="text-foreground flex items-center gap-2"><Zap className="h-4 w-4 text-amber-500" />{pgm.name}</span>
+                        <Badge variant="outline" className="text-xs justify-center">{pgm.type === "fixed" ? "Fixo" : "Pulso"}</Badge>
+                        <div className="flex gap-1">
+                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-600 dark:text-blue-400" onClick={() => setEditingPgm({ ...pgm })} title="Editar PGM"><Pencil className="h-3.5 w-3.5" /></Button>
+                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-600 dark:text-red-400" disabled={pgm.pgmNumber === 1} onClick={() => { if (confirm(`Excluir a PGM ${pgm.pgmNumber}?`)) deletePgm.mutate({ id: pgm.id }); }} title={pgm.pgmNumber === 1 ? "A PGM 1 é padrão e não pode ser excluída" : "Excluir PGM"}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <Dialog open={showPgmForm} onOpenChange={setShowPgmForm}>
+                  <DialogContent>
+                    <DialogHeader><DialogTitle>Nova PGM</DialogTitle><DialogDescription>Cadastre a saída programável e o tipo de funcionamento usado no painel de atendimento.</DialogDescription></DialogHeader>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div><Label>Nº da PGM *</Label><Input type="number" min={1} max={16} value={pgmForm.pgmNumber} onChange={(e) => setPgmForm({ ...pgmForm, pgmNumber: Number(e.target.value) })} /></div>
+                      <div><Label>Nome *</Label><Input placeholder="Ex: Portão da garagem" value={pgmForm.name} onChange={(e) => setPgmForm({ ...pgmForm, name: e.target.value })} /></div>
+                      <div className="col-span-2"><Label>Funcionamento *</Label>
+                        <Select value={pgmForm.type} onValueChange={(value: "fixed" | "pulse") => setPgmForm({ ...pgmForm, type: value })}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="pulse">Pulso — aciona e desliga automaticamente</SelectItem>
+                            <SelectItem value="fixed">Fixo — liga e desliga com um clique</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <Button className="mt-3" disabled={createPgm.isPending} onClick={() => {
+                      if (!pgmForm.name.trim() || !Number.isInteger(pgmForm.pgmNumber) || pgmForm.pgmNumber < 1 || pgmForm.pgmNumber > 16) { toast.error("Informe um número de 1 a 16 e um nome para a PGM"); return; }
+                      createPgm.mutate({ alarmSystemId: activeSystemId, pgmNumber: pgmForm.pgmNumber, name: pgmForm.name.trim(), type: pgmForm.type });
+                    }}>Salvar PGM</Button>
+                  </DialogContent>
+                </Dialog>
+                {editingPgm && (
+                  <Dialog open={!!editingPgm} onOpenChange={() => setEditingPgm(null)}>
+                    <DialogContent>
+                      <DialogHeader><DialogTitle>Editar PGM {editingPgm.pgmNumber}</DialogTitle></DialogHeader>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div><Label>Nº da PGM</Label><Input value={editingPgm.pgmNumber} readOnly disabled /></div>
+                        <div><Label>Nome *</Label><Input value={editingPgm.name || ""} onChange={(e) => setEditingPgm({ ...editingPgm, name: e.target.value })} /></div>
+                        <div className="col-span-2"><Label>Funcionamento *</Label>
+                          <Select value={editingPgm.type === "fixed" ? "fixed" : "pulse"} onValueChange={(value: "fixed" | "pulse") => setEditingPgm({ ...editingPgm, type: value })}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="pulse">Pulso — aciona e desliga automaticamente</SelectItem>
+                              <SelectItem value="fixed">Fixo — liga e desliga com um clique</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <Button className="mt-3" disabled={updatePgm.isPending} onClick={() => {
+                        if (!editingPgm.name?.trim()) { toast.error("Nome é obrigatório"); return; }
+                        updatePgm.mutate({ id: editingPgm.id, name: editingPgm.name.trim(), type: editingPgm.type === "fixed" ? "fixed" : "pulse" });
                       }}>Salvar Alterações</Button>
                     </DialogContent>
                   </Dialog>

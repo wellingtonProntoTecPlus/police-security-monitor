@@ -100,7 +100,7 @@ function clearCommandTimeout(socket: net.Socket) {
 
 function describeIntelbrasPendingCommand(pending: PendingPhysicalCommand) {
   if (isIntelbrasZoneCommandType(pending.commandType)) return `401F (setor ${pending.zoneNumber})`;
-  if (isIntelbrasPgmCommandType(pending.commandType)) return `401C (PGM ${pending.pgmNumber})`;
+  if (isIntelbrasPgmCommandType(pending.commandType)) return `45AF (PGM ${pending.pgmNumber})`;
   return "401E";
 }
 
@@ -320,7 +320,7 @@ export async function deliverPendingIntelbrasPhysicalCommand(system: { id: numbe
   if (pgmCommand && (!Number.isInteger(pgmNumber) || !pgmNumber || pgmNumber < 1 || pgmNumber > 16)) {
     await updateAlarmRemoteCommandDelivery(pending.id, {
       status: "failed",
-      responsePayload: "Comando físico Intelbras bloqueado: PGM inválida para o 401C; a saída deve estar entre 1 e 16.",
+      responsePayload: "Comando físico Intelbras bloqueado: PGM inválida para o 45AF; a saída deve estar entre 1 e 16.",
       executedAt: new Date(),
     });
     return { sent: false as const, message: "Comando bloqueado: a PGM deve estar entre 1 e 16." };
@@ -551,7 +551,7 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
         socket,
         pending,
         pgmCommand
-          ? "A autorização da central mudou durante a autenticação; o comando 401C foi bloqueado."
+          ? "A autorização da central mudou durante a autenticação; o comando 45AF foi bloqueado."
           : zoneCommand
             ? "O estado ou a autorização da central mudou durante a autenticação; o comando 401F foi bloqueado."
             : "O estado ou a autorização da central mudou durante a autenticação; o comando 401E foi bloqueado.",
@@ -581,7 +581,7 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
     await updateAlarmRemoteCommandDelivery(pending.commandId, {
       status: "sent",
       responsePayload: pgmCommand
-        ? `Autenticação F0F0 aceita pela AMT-8000; comando 401C enviado para ${pending.commandType === "activate_pgm" ? "acionar" : "desacionar"} a PGM ${pending.pgmNumber}. Aguardando o ACK/NACK da central.`
+        ? `Autenticação F0F0 aceita pela AMT-8000; comando 45AF enviado para ${pending.commandType === "activate_pgm" ? "acionar" : "desacionar"} a PGM ${pending.pgmNumber}. Aguardando o ACK/NACK da central.`
         : zoneCommand
           ? `Autenticação F0F0 aceita pela AMT-8000; comando 401F enviado para ${pending.commandType === "isolate_zone" ? "inibir" : "restaurar"} o setor ${pending.zoneNumber}. Aguardando o ACK/NACK da central.`
           : `Autenticação F0F0 aceita pela AMT-8000; comando 401E enviado para a partição ${pending.partition}. Aguardando o status da partição.`,
@@ -589,7 +589,7 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
     scheduleCommandTimeout(socket);
     console.log(
       pgmCommand
-        ? `[ISEC-V2] INTELBRAS F0F0 aceito; 401C enviado | comando ${pending.commandId} | PGM ${pending.pgmNumber} | ${pending.commandType}`
+        ? `[ISEC-V2] INTELBRAS F0F0 aceito; 45AF enviado | comando ${pending.commandId} | PGM ${pending.pgmNumber} | ${pending.commandType}`
         : zoneCommand
           ? `[ISEC-V2] INTELBRAS F0F0 aceito; 401F enviado | comando ${pending.commandId} | setor ${pending.zoneNumber} | ${pending.commandType}`
           : `[ISEC-V2] INTELBRAS F0F0 aceito; 401E enviado | comando ${pending.commandId} | partição ${pending.partition}`,
@@ -617,7 +617,7 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
         : response.rawData.length > 0
           ? ` eco ${response.rawData.toString("hex").toUpperCase()}`
           : " ACK sem dados";
-      pending.actionResponse = `Resposta 401C (${rawEcho}): PGM ${pending.pgmNumber} ${pgmState}; ${confirmed ? "ACK de recebimento confirmado" : "ACK não confirma a PGM/estado solicitado"}. O acionamento físico deve ser conferido na saída da central.`;
+      pending.actionResponse = `Resposta 45AF (${rawEcho}): PGM ${pending.pgmNumber} ${pgmState}; ${confirmed ? "ACK de recebimento confirmado" : "ACK não confirma a PGM/estado solicitado"}. O acionamento físico deve ser conferido na saída da central.`;
       if (confirmed) {
         const recorded = await recordRemoteCommandConfirmation({
           commandId: pending.commandId,
@@ -641,14 +641,14 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
       }
 
       pending.stage = "finish";
-      pending.finalizationFailure = confirmed ? undefined : `A central respondeu ao 401C sem confirmar o ${pgmAction} da PGM ${pending.pgmNumber}.`;
+      pending.finalizationFailure = confirmed ? undefined : `A central respondeu ao 45AF sem confirmar o ${pgmAction} da PGM ${pending.pgmNumber}.`;
       socket.write(buildIntelbrasAmt8000DisconnectFrame(pending.sourceId));
       scheduleCommandTimeout(socket);
       await updateAlarmRemoteCommandDelivery(pending.commandId, {
         status: pending.confirmationRecorded ? "responded" : "sent",
         responsePayload: `${pending.actionResponse} Enviando F0F1 para encerrar a sessão remota.`,
       });
-      console.log(`[ISEC-V2] INTELBRAS 401C recebido | comando ${pending.commandId} | PGM ${pending.pgmNumber} | ${confirmed ? "ACK confirmado" : "não confirmado"}`);
+      console.log(`[ISEC-V2] INTELBRAS 45AF recebido | comando ${pending.commandId} | PGM ${pending.pgmNumber} | ${confirmed ? "ACK confirmado" : "não confirmado"}`);
       return true;
     }
 
