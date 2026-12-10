@@ -458,6 +458,7 @@ export const INTELBRAS_AMT8000_NACK_MESSAGES: Record<number, string> = {
   0x2f: "Sem permissão de Arme Stay",
   0x30: "Desative a central antes desta operação",
   0x37: "Sem permissão de bypass",
+  0xfe: "Comando não suportado por esta versão da central",
 };
 
 export function describeIntelbrasAmt8000Nack(code: number) {
