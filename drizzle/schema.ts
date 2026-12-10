@@ -501,6 +501,10 @@ export const cameras = mysqlTable("cameras", {
   rtspUrl: text("rtspUrl").notNull(),
   brand: varchar("brand", { length: 100 }),
   model: varchar("model", { length: 100 }),
+  username: varchar("username", { length: 128 }).default("admin").notNull(),
+  encryptedPassword: text("encryptedPassword"),
+  firmwareVersion: varchar("firmwareVersion", { length: 100 }),
+  firmwareVersionDate: varchar("firmwareVersionDate", { length: 10 }),
   location: varchar("location", { length: 255 }), // ex: Frente, Fundos, Garagem
   isActive: boolean("isActive").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -513,6 +517,7 @@ export type InsertCamera = typeof cameras.$inferInsert;
 export const clientDvrs = mysqlTable("client_dvrs", {
   id: int("id").autoincrement().primaryKey(),
   clientId: int("clientId").notNull(),
+  equipmentType: varchar("equipmentType", { length: 20 }).default("dvr").notNull(),
   brand: varchar("brand", { length: 100 }),
   model: varchar("model", { length: 150 }),
   firmwareVersion: varchar("firmwareVersion", { length: 100 }),

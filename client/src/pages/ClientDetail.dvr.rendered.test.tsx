@@ -96,12 +96,12 @@ beforeEach(() => {
 async function renderDvrTab() {
   const user = userEvent.setup();
   render(<ClientDetail />);
-  await user.click(screen.getByRole("tab", { name: /DVRs/i }));
+  await user.click(screen.getByRole("tab", { name: /DVR \/ NVR \/ IP/i }));
   return user;
 }
 
 async function openDvrForm(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: /Adicionar DVR/i }));
+  await user.click(screen.getByRole("button", { name: /Adicionar equipamento/i }));
   return screen.findByRole("dialog");
 }
 
@@ -125,7 +125,7 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
     };
     const user = await renderDvrTab();
 
-    expect(screen.getByText("Cadastro informativo; não conecta nem acessa o equipamento.")).toBeTruthy();
+    expect(screen.getByText(/Cadastro informativo; não conecta nem acessa o equipamento/)).toBeTruthy();
     expect(screen.getByText("Intelbras · MHDX 1232")).toBeTruthy();
     expect(screen.getByText(/Versão: 2\.0\.1 · Serial: SN-DVR-42/)).toBeTruthy();
     expect(screen.getByText(/IP\/DDNS: dvr\.example\.test · Usuário: admin/)).toBeTruthy();
@@ -141,9 +141,9 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
     }
     expect(screen.getByText("DVR-secret-42")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: /Adicionar DVR/i }));
+    await user.click(screen.getByRole("button", { name: /Adicionar equipamento/i }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Senha do DVR")).toBeTruthy();
+    expect(within(dialog).getByText("Senha do equipamento")).toBeTruthy();
     expect(within(dialog).getByText(/cifrada no banco/)).toBeTruthy();
   });
 
@@ -152,9 +152,9 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
 
     expect(screen.queryByText("DVR-secret-42")).toBeNull();
     expect(screen.getByText(/Visível somente ao Administrador e à parceira responsável/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /Adicionar DVR/i }));
+    await user.click(screen.getByRole("button", { name: /Adicionar equipamento/i }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).queryByText("Senha do DVR")).toBeNull();
+    expect(within(dialog).queryByText("Senha do equipamento")).toBeNull();
     expect(within(dialog).queryByDisplayValue("DVR-secret-42")).toBeNull();
   });
 
@@ -162,7 +162,7 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
     const user = await renderDvrTab();
     const dialog = await openDvrForm(user);
     await user.type(inputForLabel(dialog, "Marca"), "Intelbras");
-    await user.click(within(dialog).getByRole("button", { name: "Cadastrar DVR" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cadastrar equipamento" }));
 
     expect(harness.createDvrMutate).toHaveBeenCalledTimes(1);
     expect(harness.createDvrMutate.mock.calls[0][0]).not.toHaveProperty("password");
@@ -186,7 +186,7 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
       ["Porta HTTPS", "443"],
       ["Porta Servidor", "9000"],
       ["Usuário", "security-admin"],
-      ["Senha do DVR", "Vault Secret 123"],
+      ["Senha do equipamento", "Vault Secret 123"],
     ];
     for (const [label, value] of fields) {
       const input = inputForLabel(dialog, label);
@@ -194,10 +194,11 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
       await user.type(input, value);
     }
 
-    await user.click(within(dialog).getByRole("button", { name: "Cadastrar DVR" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cadastrar equipamento" }));
     expect(harness.createDvrMutate).toHaveBeenCalledTimes(1);
     expect(harness.createDvrMutate).toHaveBeenCalledWith({
       clientId: 42,
+      equipmentType: "dvr",
       brand: "Intelbras",
       model: "MHDX 1232",
       firmwareVersion: "2.0.1",
@@ -221,7 +222,7 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
 
     expect(harness.refetchDvrs).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(harness.toast.success).toHaveBeenCalledWith("DVR cadastrado com sucesso!");
+    expect(harness.toast.success).toHaveBeenCalledWith("Equipamento de vídeo cadastrado com sucesso!");
   }, 10000);
 
   it("mantém o formulário aberto e apresenta o erro do mutation quando o cadastro falha", async () => {
@@ -229,13 +230,13 @@ describe("ClientDetail — cadastro informativo de DVRs", () => {
     const user = await renderDvrTab();
     const dialog = await openDvrForm(user);
     await user.type(inputForLabel(dialog, "Marca"), "Intelbras");
-    await user.click(within(dialog).getByRole("button", { name: "Cadastrar DVR" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cadastrar equipamento" }));
 
     expect(harness.createDvrMutate).toHaveBeenCalledTimes(1);
     expect(harness.createDvrOptions?.onError).toBeTypeOf("function");
     act(() => harness.createDvrOptions.onError(new Error("Banco indisponível")));
 
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(harness.toast.error).toHaveBeenCalledWith("Não foi possível cadastrar o DVR: Banco indisponível");
+    expect(harness.toast.error).toHaveBeenCalledWith("Não foi possível cadastrar o equipamento: Banco indisponível");
   });
 });

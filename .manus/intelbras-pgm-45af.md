@@ -65,7 +65,6 @@ genérico. O ACK confirma recebimento; o efeito físico deve ser conferido.
 - O painel de atendimento usa somente as PGMs com `isActive !== false`. Cliente
   sem PGM ativa não vê nenhum botão de PGM.
 - O botão Arme/Desarme e cada botão de PGM usam a mesma base de 260 × 64 px e o
-  grupo fica centralizado. O nome cadastrado na PGM é o rótulo principal; o tipo
-  (Fixo/Pulso) e o número ficam como subtítulo.
+  grupo fica centralizado. O botão PGM mostra somente o nome cadastrado.
 - Quando há mais de uma PGM, a faixa de botões rola horizontalmente sem quebrar
   o restante do painel.

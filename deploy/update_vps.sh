@@ -20,6 +20,8 @@ mysql police_monitor < deploy/upgrade_user_avatar.sql
 mysql police_monitor < deploy/upgrade_alarm_pgms_isactive.sql
 # PGM 1 padrão por sistema e unicidade do número da PGM.
 mysql police_monitor < deploy/upgrade_alarm_pgms_unique.sql
+# Tipo de equipamento de vídeo e credenciais/versão das câmeras RTSP.
+mysql police_monitor < deploy/upgrade_camera_equipment_fields.sql
 # Logos e demais arquivos enviados ficam fora do Git, nesta pasta persistente.
 mkdir -p storage/company-logos storage/user-avatars
 pnpm build

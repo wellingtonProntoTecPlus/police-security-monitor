@@ -35,10 +35,32 @@ const INITIAL_SYSTEM_FORM = {
 };
 
 const INITIAL_DVR_FORM = {
+  equipmentType: "dvr" as "dvr" | "nvr" | "ip_cameras",
   brand: "", model: "", firmwareVersion: "", serialNumber: "", host: "",
   tcpPort: "", udpPort: "", httpPort: "", rtspPort: "", httpsPort: "", serverPort: "",
   username: "admin", password: "",
 };
+
+const INITIAL_CAMERA_FORM = {
+  name: "", rtspUrl: "", brand: "", model: "", username: "admin", password: "",
+  firmwareVersion: "", firmwareVersionDate: "", location: "",
+};
+
+const EQUIPMENT_TYPE_LABELS: Record<string, string> = {
+  dvr: "DVR",
+  nvr: "NVR",
+  ip_cameras: "Câmeras IP",
+};
+
+function equipmentTypeLabel(type?: string | null) {
+  return EQUIPMENT_TYPE_LABELS[type || "dvr"] || "DVR";
+}
+
+function formatVersionDate(value?: string | null) {
+  if (!value) return "—";
+  const [year, month, day] = value.split("-");
+  return year && month && day ? `${day}/${month}/${year}` : value;
+}
 
 function portsForBrand(brand: string) {
   return getAlarmSystemProfile(brand)?.receiverPorts || [];
@@ -55,6 +77,7 @@ export default function ClientDetail() {
 
   const isPartner = user?.role === "partner";
   const canSeeDvrPassword = user?.role === "admin" || isPartner;
+  const canSeeCameraPassword = user?.role === "admin" || isPartner;
   const { data: client } = trpc.monitoredClient.get.useQuery({ id: clientId }, { enabled: !!clientId });
   const { data: systems = [], refetch: refetchSystems } = trpc.alarmSystem.list.useQuery({ clientId }, { enabled: !!clientId });
   const { data: connectionSystems = [] } = trpc.dashboard.connectionStatus.useQuery(undefined, { enabled: !isPartner, refetchInterval: 15000 });
@@ -115,16 +138,16 @@ export default function ClientDetail() {
     setShowDvrForm(false);
     setEditingDvr(null);
     setDvrForm({ ...INITIAL_DVR_FORM });
-    toast.success("DVR cadastrado com sucesso!");
-  }, onError: (error) => toast.error(`Não foi possível cadastrar o DVR: ${error.message}`) });
+    toast.success("Equipamento de vídeo cadastrado com sucesso!");
+  }, onError: (error) => toast.error(`Não foi possível cadastrar o equipamento: ${error.message}`) });
   const updateDvr = trpc.dvr.update.useMutation({ onSuccess: async () => {
     await refetchDvrs();
     setShowDvrForm(false);
     setEditingDvr(null);
     setDvrForm({ ...INITIAL_DVR_FORM });
-    toast.success("Dados do DVR atualizados com sucesso!");
-  }, onError: (error) => toast.error(`Não foi possível atualizar o DVR: ${error.message}`) });
-  const deleteDvr = trpc.dvr.delete.useMutation({ onSuccess: async () => { await refetchDvrs(); toast.success("DVR excluído com sucesso!"); }, onError: (error) => toast.error(`Não foi possível excluir o DVR: ${error.message}`) });
+    toast.success("Dados do equipamento atualizados com sucesso!");
+  }, onError: (error) => toast.error(`Não foi possível atualizar o equipamento: ${error.message}`) });
+  const deleteDvr = trpc.dvr.delete.useMutation({ onSuccess: async () => { await refetchDvrs(); toast.success("Equipamento excluído com sucesso!"); }, onError: (error) => toast.error(`Não foi possível excluir o equipamento: ${error.message}`) });
   const createZone = trpc.alarmZone.create.useMutation({ onSuccess: () => { refetchZones(); toast.success("Zona adicionada!"); } });
   const deleteZone = trpc.alarmZone.delete.useMutation({ onSuccess: () => { refetchZones(); toast.success("Zona excluída!"); } });
   const updateZone = trpc.alarmZone.update.useMutation({ onSuccess: () => { refetchZones(); setEditingZone(null); toast.success("Zona atualizada!"); } });
@@ -162,7 +185,7 @@ export default function ClientDetail() {
   const [contactPage, setContactPage] = useState(0);
   const [contactForm, setContactForm] = useState({ name: "", phone: "", whatsapp: "", email: "", role: "", password: "", counterPassword: "", coercionPassword: "" });
   const [systemForm, setSystemForm] = useState({ ...INITIAL_SYSTEM_FORM });
-  const [cameraForm, setCameraForm] = useState({ name: "", rtspUrl: "", brand: "", location: "" });
+  const [cameraForm, setCameraForm] = useState({ ...INITIAL_CAMERA_FORM });
   const [editingCamera, setEditingCamera] = useState<any>(null);
   const [editingDvr, setEditingDvr] = useState<any>(null);
   const [dvrForm, setDvrForm] = useState({ ...INITIAL_DVR_FORM });
@@ -217,8 +240,8 @@ export default function ClientDetail() {
             <TabsTrigger value="pgms">PGM ({pgms.length})</TabsTrigger>
             <TabsTrigger value="schedule">Agenda de Arme</TabsTrigger>
             <TabsTrigger value="procedures">Providências</TabsTrigger>
-            <TabsTrigger value="dvrs">DVRs ({dvrs.length})</TabsTrigger>
-            <TabsTrigger value="cameras">Câmeras ({cameras.length})</TabsTrigger>
+            <TabsTrigger value="dvrs">DVR / NVR / IP ({dvrs.length})</TabsTrigger>
+            <TabsTrigger value="cameras">Câmeras RTSP ({cameras.length})</TabsTrigger>
           </TabsList>
 
           <TabsContent value="info" className="mt-4">
@@ -844,19 +867,30 @@ export default function ClientDetail() {
           <TabsContent value="dvrs" className="mt-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3">
               <div>
-                <p className="font-semibold">Dados cadastrais dos DVRs</p>
-                <p className="text-xs text-muted-foreground">Cadastro informativo; não conecta nem acessa o equipamento.</p>
+                <p className="font-semibold">DVRs, NVRs e Câmeras IP</p>
+                <p className="text-xs text-muted-foreground">Cadastro informativo; não conecta nem acessa o equipamento. Câmeras IP são tratadas como NVR.</p>
               </div>
               <Dialog open={showDvrForm} onOpenChange={(open) => { setShowDvrForm(open); if (!open) { setEditingDvr(null); setDvrForm({ ...INITIAL_DVR_FORM }); } }}>
                 <DialogTrigger asChild>
-                  <Button size="sm" onClick={() => { setEditingDvr(null); setDvrForm({ ...INITIAL_DVR_FORM }); }}><Plus className="mr-1 h-4 w-4" />Adicionar DVR</Button>
+                  <Button size="sm" onClick={() => { setEditingDvr(null); setDvrForm({ ...INITIAL_DVR_FORM }); }}><Plus className="mr-1 h-4 w-4" />Adicionar equipamento</Button>
                 </DialogTrigger>
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                   <DialogHeader>
-                    <DialogTitle>{editingDvr ? "Editar dados do DVR" : "Cadastrar DVR"}</DialogTitle>
-                    <DialogDescription>Somente cadastro. Não é uma configuração de acesso ou conexão com o DVR.</DialogDescription>
+                    <DialogTitle>{editingDvr ? "Editar equipamento de vídeo" : "Cadastrar equipamento de vídeo"}</DialogTitle>
+                    <DialogDescription>Somente cadastro. Não é uma configuração de acesso ou conexão com o equipamento.</DialogDescription>
                   </DialogHeader>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <Label htmlFor="dvr-equipment-type">Tipo de equipamento *</Label>
+                      <Select value={dvrForm.equipmentType} onValueChange={(value) => setDvrForm({ ...dvrForm, equipmentType: value as "dvr" | "nvr" | "ip_cameras" })}>
+                        <SelectTrigger id="dvr-equipment-type"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="dvr">DVR — gravador analógico/híbrido</SelectItem>
+                          <SelectItem value="nvr">NVR — gravador IP</SelectItem>
+                          <SelectItem value="ip_cameras">Câmeras IP — conjunto sem gravador (tratado como NVR)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div><Label htmlFor="dvr-brand">Marca *</Label><Input id="dvr-brand" value={dvrForm.brand} onChange={(event) => setDvrForm({ ...dvrForm, brand: event.target.value })} placeholder="Ex.: Intelbras" /></div>
                     <div><Label>Modelo</Label><Input value={dvrForm.model} onChange={(event) => setDvrForm({ ...dvrForm, model: event.target.value })} /></div>
                     <div><Label>Versão</Label><Input value={dvrForm.firmwareVersion} onChange={(event) => setDvrForm({ ...dvrForm, firmwareVersion: event.target.value })} /></div>
@@ -867,13 +901,14 @@ export default function ClientDetail() {
                       ["rtspPort", "Porta RTSP"], ["httpsPort", "Porta HTTPS"], ["serverPort", "Porta Servidor"],
                     ] as const).map(([key, label]) => <div key={key}><Label>{label}</Label><Input type="number" min={1} max={65535} value={dvrForm[key]} onChange={(event) => setDvrForm({ ...dvrForm, [key]: event.target.value })} placeholder="1–65535" /></div>)}
                     <div><Label>Usuário</Label><Input value={dvrForm.username} onChange={(event) => setDvrForm({ ...dvrForm, username: event.target.value })} /></div>
-                    {canSeeDvrPassword && <div><Label>Senha do DVR</Label><Input type="text" autoComplete="new-password" value={dvrForm.password} onChange={(event) => setDvrForm({ ...dvrForm, password: event.target.value })} placeholder="Visível ao Administrador e à parceira responsável" /></div>}
+                    {canSeeDvrPassword && <div><Label>Senha do equipamento</Label><Input type="text" autoComplete="new-password" value={dvrForm.password} onChange={(event) => setDvrForm({ ...dvrForm, password: event.target.value })} placeholder="Visível ao Administrador e à parceira responsável" /></div>}
                   </div>
                   {canSeeDvrPassword && <p className="text-xs text-muted-foreground">A senha fica cifrada no banco e é exibida em texto legível somente ao Administrador e à empresa responsável por este cliente.</p>}
                   <Button className="mt-2" disabled={createDvr.isPending || updateDvr.isPending} onClick={() => {
-                    if (!dvrForm.brand.trim()) { toast.error("Informe a marca do DVR"); return; }
+                    if (!dvrForm.brand.trim()) { toast.error("Informe a marca do equipamento"); return; }
                     const portValue = (value: string) => value.trim() ? Number(value) : null;
                     const common = {
+                      equipmentType: dvrForm.equipmentType,
                       brand: dvrForm.brand.trim(), model: dvrForm.model.trim(), firmwareVersion: dvrForm.firmwareVersion.trim(),
                       serialNumber: dvrForm.serialNumber.trim(), host: dvrForm.host.trim(),
                       tcpPort: portValue(dvrForm.tcpPort), udpPort: portValue(dvrForm.udpPort), httpPort: portValue(dvrForm.httpPort),
@@ -883,29 +918,33 @@ export default function ClientDetail() {
                     };
                     if (editingDvr) updateDvr.mutate({ id: editingDvr.id, ...common });
                     else createDvr.mutate({ clientId, ...common });
-                  }}>{editingDvr ? "Salvar alterações" : "Cadastrar DVR"}</Button>
+                  }}>{editingDvr ? "Salvar alterações" : "Cadastrar equipamento"}</Button>
                 </DialogContent>
               </Dialog>
             </div>
             <div className="space-y-3">
-              {isDvrsLoading && <p className="py-8 text-center text-muted-foreground">Carregando DVRs…</p>}
-              {dvrLoadError && <div className="rounded-md border border-destructive/30 p-3 text-sm" role="alert">Não foi possível consultar os DVRs deste cliente. <Button variant="outline" size="sm" onClick={() => refetchDvrs()}>Tentar novamente</Button></div>}
+              {isDvrsLoading && <p className="py-8 text-center text-muted-foreground">Carregando equipamentos de vídeo…</p>}
+              {dvrLoadError && <div className="rounded-md border border-destructive/30 p-3 text-sm" role="alert">Não foi possível consultar os equipamentos de vídeo deste cliente. <Button variant="outline" size="sm" onClick={() => refetchDvrs()}>Tentar novamente</Button></div>}
               {dvrs.map((dvr: any) => (
                 <Card key={dvr.id}>
                   <CardContent className="space-y-3 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex items-start gap-3">
-                        <HardDrive className="mt-0.5 h-5 w-5 text-primary" />
+                        {dvr.equipmentType === "ip_cameras" ? <Camera className="mt-0.5 h-5 w-5 text-primary" /> : <HardDrive className="mt-0.5 h-5 w-5 text-primary" />}
                         <div>
-                          <p className="font-semibold">{dvr.brand || "DVR"}{dvr.model ? ` · ${dvr.model}` : ""}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold">{dvr.brand || equipmentTypeLabel(dvr.equipmentType)}{dvr.model ? ` · ${dvr.model}` : ""}</p>
+                            <Badge variant="outline" className="text-[11px]">{equipmentTypeLabel(dvr.equipmentType)}</Badge>
+                          </div>
                           <p className="text-xs text-muted-foreground">Versão: {dvr.firmwareVersion || "—"} · Serial: {dvr.serialNumber || "—"}</p>
                           <p className="text-xs text-muted-foreground">IP/DDNS: {dvr.host || "—"} · Usuário: {dvr.username || "admin"}</p>
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-600 dark:text-blue-400" title="Editar DVR" onClick={() => {
+                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-600 dark:text-blue-400" title="Editar equipamento" onClick={() => {
                           setEditingDvr(dvr);
                           setDvrForm({
+                            equipmentType: dvr.equipmentType === "nvr" || dvr.equipmentType === "ip_cameras" ? dvr.equipmentType : "dvr",
                             brand: dvr.brand || "", model: dvr.model || "", firmwareVersion: dvr.firmwareVersion || "", serialNumber: dvr.serialNumber || "", host: dvr.host || "",
                             tcpPort: dvr.tcpPort ? String(dvr.tcpPort) : "", udpPort: dvr.udpPort ? String(dvr.udpPort) : "", httpPort: dvr.httpPort ? String(dvr.httpPort) : "",
                             rtspPort: dvr.rtspPort ? String(dvr.rtspPort) : "", httpsPort: dvr.httpsPort ? String(dvr.httpsPort) : "", serverPort: dvr.serverPort ? String(dvr.serverPort) : "",
@@ -913,7 +952,7 @@ export default function ClientDetail() {
                           });
                           setShowDvrForm(true);
                         }}><Pencil className="h-3.5 w-3.5" /></Button>
-                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-600 dark:text-red-400" title="Excluir DVR" onClick={() => { if (confirm("Excluir este cadastro de DVR?")) deleteDvr.mutate({ id: dvr.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-600 dark:text-red-400" title="Excluir equipamento" onClick={() => { if (confirm("Excluir este equipamento de vídeo?")) deleteDvr.mutate({ id: dvr.id }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs text-muted-foreground sm:grid-cols-3">
@@ -928,7 +967,7 @@ export default function ClientDetail() {
                   </CardContent>
                 </Card>
               ))}
-              {!isDvrsLoading && !dvrLoadError && dvrs.length === 0 && <p className="py-8 text-center text-muted-foreground">Nenhum DVR cadastrado para este cliente.</p>}
+              {!isDvrsLoading && !dvrLoadError && dvrs.length === 0 && <p className="py-8 text-center text-muted-foreground">Nenhum DVR, NVR ou câmera IP cadastrado para este cliente.</p>}
             </div>
           </TabsContent>
 
@@ -937,17 +976,38 @@ export default function ClientDetail() {
             <div className="flex justify-end">
               <Dialog open={showCameraForm} onOpenChange={setShowCameraForm}>
                 <DialogTrigger asChild>
-                  <Button size="sm"><Plus className="h-4 w-4 mr-1" /> Adicionar Câmera</Button>
+                  <Button size="sm"><Plus className="h-4 w-4 mr-1" /> Adicionar Câmera RTSP</Button>
                 </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader><DialogTitle>Nova Câmera</DialogTitle></DialogHeader>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div><Label>Nome *</Label><Input placeholder="Ex: Frente" value={cameraForm.name} onChange={(e) => setCameraForm({ ...cameraForm, name: e.target.value })} /></div>
-                    <div><Label>Localização</Label><Input placeholder="Ex: Garagem" value={cameraForm.location} onChange={(e) => setCameraForm({ ...cameraForm, location: e.target.value })} /></div>
-                    <div className="col-span-2"><Label>URL RTSP *</Label><Input placeholder="rtsp://..." value={cameraForm.rtspUrl} onChange={(e) => setCameraForm({ ...cameraForm, rtspUrl: e.target.value })} /></div>
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                  <DialogHeader><DialogTitle>Nova Câmera RTSP</DialogTitle><DialogDescription>Dados cadastrais da câmera. A senha fica cifrada e é exibida somente ao Administrador e à parceira responsável.</DialogDescription></DialogHeader>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                    <div className="sm:col-span-2"><Label>Nome *</Label><Input placeholder="Ex: Frente" value={cameraForm.name} onChange={(e) => setCameraForm({ ...cameraForm, name: e.target.value })} /></div>
+                    <div className="sm:col-span-2"><Label>Localização</Label><Input placeholder="Ex: Garagem" value={cameraForm.location} onChange={(e) => setCameraForm({ ...cameraForm, location: e.target.value })} /></div>
+                    <div className="sm:col-span-4"><Label>URL RTSP *</Label><Input placeholder="rtsp://..." value={cameraForm.rtspUrl} onChange={(e) => setCameraForm({ ...cameraForm, rtspUrl: e.target.value })} /></div>
+                    <div className={canSeeCameraPassword ? "sm:col-span-2" : "sm:col-span-4"}><Label>Usuário</Label><Input placeholder="admin" value={cameraForm.username} onChange={(e) => setCameraForm({ ...cameraForm, username: e.target.value })} /></div>
+                    {canSeeCameraPassword && <div className="sm:col-span-2"><Label>Senha</Label><Input type="text" autoComplete="new-password" value={cameraForm.password} onChange={(e) => setCameraForm({ ...cameraForm, password: e.target.value })} /></div>}
                     <div><Label>Marca</Label><Input placeholder="Ex: Intelbras" value={cameraForm.brand} onChange={(e) => setCameraForm({ ...cameraForm, brand: e.target.value })} /></div>
+                    <div><Label>Modelo</Label><Input placeholder="Ex: VIP 1230" value={cameraForm.model} onChange={(e) => setCameraForm({ ...cameraForm, model: e.target.value })} /></div>
+                    <div><Label>Versão</Label><Input placeholder="Ex: 2.800" value={cameraForm.firmwareVersion} onChange={(e) => setCameraForm({ ...cameraForm, firmwareVersion: e.target.value })} /></div>
+                    <div><Label>Data da versão</Label><Input type="date" value={cameraForm.firmwareVersionDate} onChange={(e) => setCameraForm({ ...cameraForm, firmwareVersionDate: e.target.value })} /></div>
                   </div>
-                  <Button className="mt-3" onClick={() => { if (!cameraForm.name || !cameraForm.rtspUrl) { toast.error("Nome e URL são obrigatórios"); return; } createCamera.mutate({ clientId, ...cameraForm }); setShowCameraForm(false); setCameraForm({ name: "", rtspUrl: "", brand: "", location: "" }); }}>Salvar</Button>
+                  <Button className="mt-3" onClick={() => {
+                    if (!cameraForm.name.trim() || !cameraForm.rtspUrl.trim()) { toast.error("Nome e URL são obrigatórios"); return; }
+                    createCamera.mutate({
+                      clientId,
+                      name: cameraForm.name.trim(),
+                      rtspUrl: cameraForm.rtspUrl.trim(),
+                      brand: cameraForm.brand.trim(),
+                      model: cameraForm.model.trim(),
+                      username: cameraForm.username.trim() || "admin",
+                      firmwareVersion: cameraForm.firmwareVersion.trim(),
+                      firmwareVersionDate: cameraForm.firmwareVersionDate,
+                      location: cameraForm.location.trim(),
+                      ...(canSeeCameraPassword && cameraForm.password.trim() ? { password: cameraForm.password } : {}),
+                    });
+                    setShowCameraForm(false);
+                    setCameraForm({ ...INITIAL_CAMERA_FORM });
+                  }}>Salvar</Button>
                 </DialogContent>
               </Dialog>
             </div>
@@ -955,12 +1015,15 @@ export default function ClientDetail() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {cameras.map((cam: any) => (
                   <Card key={cam.id}>
-                    <CardContent className="p-4 flex items-center justify-between">
+                    <CardContent className="p-4 flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <Camera className="h-5 w-5 text-primary" />
                         <div className="min-w-0">
                           <p className="font-bold text-foreground">{cam.name}</p>
                           <p className="text-sm text-muted-foreground">{cam.location || "Sem localização"} {cam.brand ? `(${cam.brand})` : ""}</p>
+                          <p className="text-xs text-muted-foreground">Modelo: {cam.model || "—"} · Versão: {cam.firmwareVersion || "—"} · Data: {formatVersionDate(cam.firmwareVersionDate)}</p>
+                          <p className="text-xs text-muted-foreground">Usuário: {cam.username || "admin"}</p>
+                          <p className="text-xs text-muted-foreground"><strong>Senha:</strong> {canSeeCameraPassword ? cam.passwordUnavailable ? "Senha protegida indisponível; cadastre uma nova senha." : cam.password || "Não cadastrada" : "Visível somente ao Administrador e à parceira responsável"}</p>
                           <p className="text-xs text-muted-foreground font-mono truncate">{cam.rtspUrl}</p>
                         </div>
                       </div>
@@ -975,24 +1038,40 @@ export default function ClientDetail() {
                     </CardContent>
                   </Card>
                 ))}
-                {cameras.length === 0 && <p className="text-muted-foreground text-center py-8">Nenhuma câmera cadastrada</p>}
+                {cameras.length === 0 && <p className="text-muted-foreground text-center py-8">Nenhuma câmera RTSP cadastrada</p>}
               </div>
             </ScrollArea>
 
             {/* Modal de Edição de Câmera */}
             {editingCamera && (
               <Dialog open={!!editingCamera} onOpenChange={() => setEditingCamera(null)}>
-                <DialogContent>
-                  <DialogHeader><DialogTitle>Editar Câmera</DialogTitle></DialogHeader>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div><Label>Nome *</Label><Input value={editingCamera.name} onChange={(e) => setEditingCamera({ ...editingCamera, name: e.target.value })} /></div>
-                    <div><Label>Localização</Label><Input value={editingCamera.location || ""} onChange={(e) => setEditingCamera({ ...editingCamera, location: e.target.value })} /></div>
-                    <div className="col-span-2"><Label>URL HLS/RTSP *</Label><Input value={editingCamera.rtspUrl} onChange={(e) => setEditingCamera({ ...editingCamera, rtspUrl: e.target.value })} /></div>
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                  <DialogHeader><DialogTitle>Editar Câmera RTSP</DialogTitle></DialogHeader>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                    <div className="sm:col-span-2"><Label>Nome *</Label><Input value={editingCamera.name} onChange={(e) => setEditingCamera({ ...editingCamera, name: e.target.value })} /></div>
+                    <div className="sm:col-span-2"><Label>Localização</Label><Input value={editingCamera.location || ""} onChange={(e) => setEditingCamera({ ...editingCamera, location: e.target.value })} /></div>
+                    <div className="sm:col-span-4"><Label>URL HLS/RTSP *</Label><Input value={editingCamera.rtspUrl} onChange={(e) => setEditingCamera({ ...editingCamera, rtspUrl: e.target.value })} /></div>
+                    <div className={canSeeCameraPassword ? "sm:col-span-2" : "sm:col-span-4"}><Label>Usuário</Label><Input value={editingCamera.username || "admin"} onChange={(e) => setEditingCamera({ ...editingCamera, username: e.target.value })} /></div>
+                    {canSeeCameraPassword && <div className="sm:col-span-2"><Label>Senha</Label><Input type="text" autoComplete="new-password" value={editingCamera.password || ""} onChange={(e) => setEditingCamera({ ...editingCamera, password: e.target.value })} placeholder={editingCamera.passwordUnavailable ? "Senha protegida; cadastre uma nova" : "Deixe em branco para manter"} /></div>}
                     <div><Label>Marca</Label><Input value={editingCamera.brand || ""} onChange={(e) => setEditingCamera({ ...editingCamera, brand: e.target.value })} /></div>
+                    <div><Label>Modelo</Label><Input value={editingCamera.model || ""} onChange={(e) => setEditingCamera({ ...editingCamera, model: e.target.value })} /></div>
+                    <div><Label>Versão</Label><Input value={editingCamera.firmwareVersion || ""} onChange={(e) => setEditingCamera({ ...editingCamera, firmwareVersion: e.target.value })} /></div>
+                    <div><Label>Data da versão</Label><Input type="date" value={editingCamera.firmwareVersionDate || ""} onChange={(e) => setEditingCamera({ ...editingCamera, firmwareVersionDate: e.target.value })} /></div>
                   </div>
                   <Button className="mt-3" onClick={() => {
-                    if (!editingCamera.name || !editingCamera.rtspUrl) { toast.error("Nome e URL são obrigatórios"); return; }
-                    updateCamera.mutate({ id: editingCamera.id, name: editingCamera.name, rtspUrl: editingCamera.rtspUrl, brand: editingCamera.brand || "", location: editingCamera.location || "" });
+                    if (!editingCamera.name?.trim() || !editingCamera.rtspUrl?.trim()) { toast.error("Nome e URL são obrigatórios"); return; }
+                    updateCamera.mutate({
+                      id: editingCamera.id,
+                      name: editingCamera.name.trim(),
+                      rtspUrl: editingCamera.rtspUrl.trim(),
+                      brand: editingCamera.brand?.trim() || "",
+                      model: editingCamera.model?.trim() || "",
+                      username: editingCamera.username?.trim() || "admin",
+                      firmwareVersion: editingCamera.firmwareVersion?.trim() || "",
+                      firmwareVersionDate: editingCamera.firmwareVersionDate || "",
+                      location: editingCamera.location?.trim() || "",
+                      ...(canSeeCameraPassword && editingCamera.password?.trim() ? { password: editingCamera.password } : {}),
+                    });
                   }}>Salvar Alterações</Button>
                 </DialogContent>
               </Dialog>

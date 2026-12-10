@@ -1506,6 +1506,7 @@ DEALLOCATE PREPARE migration_statement;
 CREATE TABLE IF NOT EXISTS client_dvrs (
   id INT AUTO_INCREMENT PRIMARY KEY,
   clientId INT NOT NULL,
+  equipmentType VARCHAR(20) NOT NULL DEFAULT 'dvr',
   brand VARCHAR(100),
   model VARCHAR(150),
   firmwareVersion VARCHAR(100),

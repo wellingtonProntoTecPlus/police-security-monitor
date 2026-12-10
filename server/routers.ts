@@ -181,6 +181,12 @@ function assertDvrPasswordPermission(ctx: any, password: string | undefined) {
   }
 }
 
+function assertCameraPasswordPermission(ctx: any, password: string | undefined) {
+  if (password !== undefined && ctx.user?.role !== "admin" && ctx.user?.role !== "partner") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "A senha da câmera só pode ser consultada ou alterada por um Administrador ou pela empresa responsável pelo cliente" });
+  }
+}
+
 async function assertPartnerHolidayRecordScope(ctx: any, holidayId: number) {
   if (ctx.user?.role !== "partner") return undefined;
   const holiday = await db.getPartnerHoliday(holidayId);
@@ -1138,7 +1144,7 @@ export const appRouter = router({
   camera: router({
     list: partnerDataProcedure.input(z.object({ clientId: z.number() })).query(async ({ input, ctx }) => {
       await assertPartnerClientScope(ctx, input.clientId);
-      return db.listCameras(input.clientId);
+      return db.listCameras(input.clientId, ctx.user.role === "admin" || ctx.user.role === "partner");
     }),
     create: partnerDataProcedure.input(z.object({
       clientId: z.number(),
@@ -1146,17 +1152,34 @@ export const appRouter = router({
       rtspUrl: z.string().min(1),
       brand: z.string().optional(),
       model: z.string().optional(),
+      username: z.string().max(128).optional(),
+      password: z.string().max(500).optional(),
+      firmwareVersion: z.string().max(100).optional(),
+      firmwareVersionDate: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida"), z.literal("")]).optional(),
       location: z.string().optional(),
-    })).mutation(async ({ input, ctx }) => { await assertPartnerClientScope(ctx, input.clientId); return db.createCamera(input); }),
+    })).mutation(async ({ input, ctx }) => {
+      await assertPartnerClientScope(ctx, input.clientId);
+      assertCameraPasswordPermission(ctx, input.password);
+      return db.createCamera(input);
+    }),
     update: partnerDataProcedure.input(z.object({
       id: z.number(),
       name: z.string().optional(),
       rtspUrl: z.string().optional(),
       brand: z.string().optional(),
       model: z.string().optional(),
+      username: z.string().max(128).optional(),
+      password: z.string().max(500).optional(),
+      firmwareVersion: z.string().max(100).optional(),
+      firmwareVersionDate: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida"), z.literal("")]).optional(),
       location: z.string().optional(),
       isActive: z.boolean().optional(),
-    })).mutation(async ({ input, ctx }) => { const { id, ...data } = input; await assertPartnerCameraScope(ctx, id); return db.updateCamera(id, data); }),
+    })).mutation(async ({ input, ctx }) => {
+      const { id, ...data } = input;
+      await assertPartnerCameraScope(ctx, id);
+      assertCameraPasswordPermission(ctx, data.password);
+      return db.updateCamera(id, data);
+    }),
     delete: partnerDataProcedure.input(z.object({ id: z.number() })).mutation(async ({ input, ctx }) => { await assertPartnerCameraScope(ctx, input.id); return db.deleteCamera(input.id); }),
   }),
 
@@ -1170,6 +1193,7 @@ export const appRouter = router({
     }),
     create: partnerDataProcedure.input(z.object({
       clientId: z.number().int().positive(),
+      equipmentType: z.enum(["dvr", "nvr", "ip_cameras"]).default("dvr"),
       brand: z.string().trim().min(1).max(100),
       model: z.string().max(150).optional(),
       firmwareVersion: z.string().max(100).optional(),
@@ -1190,6 +1214,7 @@ export const appRouter = router({
     }),
     update: partnerDataProcedure.input(z.object({
       id: z.number().int().positive(),
+      equipmentType: z.enum(["dvr", "nvr", "ip_cameras"]).optional(),
       brand: z.string().trim().min(1).max(100).optional(),
       model: z.string().max(150).optional(),
       firmwareVersion: z.string().max(100).optional(),

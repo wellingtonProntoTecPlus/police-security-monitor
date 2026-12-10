@@ -3870,7 +3870,6 @@ export default function Dashboard() {
                                   const pgmNumber = Number(pgm.pgmNumber);
                                   const active = Boolean(pgmActiveStates[pgmNumber]);
                                   const pending = pendingPgmNumber === pgmNumber;
-                                  const typeLabel = pgm.type === "fixed" ? "Fixo" : "Pulso";
                                   const pgmName = pgm.name || `PGM ${pgmNumber}`;
                                   return (
                                     <button
@@ -3879,14 +3878,11 @@ export default function Dashboard() {
                                       onClick={() => submitIntelbrasPgmDirect(pgm)}
                                       disabled={!canOperateSelected || armCommandPending || pendingPgmNumber !== null || sendIntelbrasPgmMut.isPending}
                                       aria-label={`${active ? "Desacionar" : "Acionar"} ${pgmName}`}
-                                      title={`${pgmName} · ${typeLabel} · ${active ? "Clique para desacionar" : "Clique para acionar"}`}
+                                      title={`${pgmName} · ${active ? "Clique para desacionar" : "Clique para acionar"}`}
                                       className={`flex h-[64px] w-[260px] shrink-0 items-center gap-2 rounded-[10px] border-2 px-4 py-2 text-white transition disabled:cursor-not-allowed disabled:opacity-70 ${active ? "border-emerald-300 bg-emerald-600 hover:bg-emerald-700" : "border-red-300 bg-red-600 hover:bg-red-700"}`}
                                     >
                                       <Power className="h-6 w-6 shrink-0" />
-                                      <span className="min-w-0 text-left">
-                                        <strong className="block truncate text-[16px] font-extrabold">{pending ? "Aguarde..." : pgmName}</strong>
-                                        <span className="mt-0.5 inline-flex rounded-full bg-white/15 px-2.5 py-0.5 text-[12px] font-bold text-white">{typeLabel} · PGM {pgmNumber}</span>
-                                      </span>
+                                      <span className="min-w-0 truncate text-[16px] font-extrabold">{pending ? "Aguarde..." : pgmName}</span>
                                     </button>
                                   );
                                 })}

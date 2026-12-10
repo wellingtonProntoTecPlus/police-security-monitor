@@ -148,3 +148,11 @@ Sexta rodada (10/12/2026, ~14:30 UTC) — visibilidade e layout dos botões de P
 - Botões Arme/Desarme e PGM padronizados em 260x64 px, centralizados; rótulo principal é o nome cadastrado e o subtítulo mostra tipo e número.
 - Faixa de PGMs rola horizontalmente quando há mais de uma.
 - Testes: pnpm check passou; suíte 995 passou/122 skipped; build pendente; deploy e ajuste único do isActive pendentes.
+
+Sétima rodada (10/12/2026, ~14:55 UTC) — ajustes visuais e cadastro de vídeo:
+- Botão PGM passou a exibir somente o nome; removido o subtítulo "Pulso/Fixo · PGM n".
+- Aba DVR renomeada para "DVR / NVR / IP" e ganhou o tipo de equipamento DVR, NVR ou Câmeras IP (este último tratado como NVR).
+- Cadastro de câmera RTSP ganhou Usuário, Senha cifrada, Modelo, Versão e Data da versão.
+- Senha da câmera segue a mesma regra de visibilidade do DVR; operadores não leem nem alteram.
+- Migração idempotente upgrade_camera_equipment_fields.sql incluída no update_vps.sh.
+- Testes direcionados 16 passaram; suíte completa 999 passou/122 skipped; check passou. Build e deploy pendentes.

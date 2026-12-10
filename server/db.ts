@@ -3178,16 +3178,30 @@ export async function createAlarmUser(data: InsertAlarmUser) {
 // ============================================================
 // CAMERAS
 // ============================================================
-export async function listCameras(clientId: number) {
+export async function listCameras(clientId: number, includeAdminPassword = false) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(cameras).where(eq(cameras.clientId, clientId)).orderBy(cameras.id);
+  const rows = await db.select().from(cameras).where(eq(cameras.clientId, clientId)).orderBy(cameras.id);
+  return rows.map((row: typeof cameras.$inferSelect) => {
+    const { encryptedPassword, ...registrationData } = row;
+    if (!includeAdminPassword) return registrationData;
+    try {
+      return { ...registrationData, password: encryptedPassword ? decryptDvrPassword(encryptedPassword) : "", passwordUnavailable: false };
+    } catch {
+      // Não expõe ciphertext nem impede consultar as demais câmeras.
+      return { ...registrationData, password: "", passwordUnavailable: true };
+    }
+  });
 }
 
-export async function createCamera(data: InsertCamera) {
+export async function createCamera(data: InsertCamera & { password?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const result = await db.insert(cameras).values(formatRegistrationFields(data, ["name", "location"]));
+  const { password, encryptedPassword: _untrustedEncryptedPassword, ...registrationData } = data as InsertCamera & { password?: string };
+  const result = await db.insert(cameras).values({
+    ...formatRegistrationFields(registrationData, ["name", "location"]),
+    encryptedPassword: password?.trim() ? encryptDvrPassword(password) : null,
+  });
   return { id: result[0].insertId };
 }
 
@@ -3195,7 +3209,10 @@ export async function getCamera(id: number) {
   const db = await getDb();
   if (!db) return undefined;
   const rows = await db.select().from(cameras).where(eq(cameras.id, id)).limit(1);
-  return rows[0];
+  const row = rows[0];
+  if (!row) return undefined;
+  const { encryptedPassword: _encryptedPassword, ...registrationData } = row;
+  return registrationData;
 }
 
 export async function listClientDvrs(clientId: number, includeAdminPassword = false) {
@@ -3250,10 +3267,13 @@ export async function deleteClientDvr(id: number) {
   await db.delete(clientDvrs).where(eq(clientDvrs.id, id));
 }
 
-export async function updateCamera(id: number, data: Partial<InsertCamera>) {
+export async function updateCamera(id: number, data: Partial<InsertCamera> & { password?: string }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.update(cameras).set(formatRegistrationFields(data, ["name", "location"])).where(eq(cameras.id, id));
+  const { password, encryptedPassword: _untrustedEncryptedPassword, clientId: _clientId, ...registrationData } = data as Partial<InsertCamera> & { password?: string };
+  const values: Partial<InsertCamera> = formatRegistrationFields(registrationData, ["name", "location"]);
+  if (password?.trim()) values.encryptedPassword = encryptDvrPassword(password);
+  await db.update(cameras).set(values).where(eq(cameras.id, id));
 }
 
 /** Padroniza registros antigos de forma idempotente, sem tocar em códigos e identificadores técnicos. */
