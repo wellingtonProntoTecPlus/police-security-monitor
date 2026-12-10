@@ -13,18 +13,23 @@ import { INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE, INTELBRAS_PHYSICAL_COMMAND
 import {
   buildIntelbrasAmt8000ArmDisarmFrame,
   buildIntelbrasAmt8000AuthFrame,
+  buildIntelbrasAmt8000BypassFrame,
   buildIntelbrasAmt8000DisconnectFrame,
   describeIntelbrasAmt8000AuthResponse,
   describeIntelbrasAmt8000Nack,
   INTELBRAS_AMT8000_COMMAND_ARM_DISARM,
+  INTELBRAS_AMT8000_COMMAND_BYPASS,
   INTELBRAS_AMT8000_SOURCE_ID,
   isIntelbrasAmt8000ArmDisarmConfirmed,
+  isIntelbrasAmt8000BypassConfirmed,
   isIntelbrasAmt8000DisconnectAck,
   parseIntelbrasAmt8000ArmDisarmResponse,
   parseIntelbrasAmt8000AuthResponse,
+  parseIntelbrasAmt8000BypassResponse,
   parseIntelbrasAmt8000Frame,
   parseIntelbrasAmt8000Nack,
   type IntelbrasAmt8000CommandType,
+  type IntelbrasAmt8000ZoneCommandType,
 } from "./intelbrasAmt8000Protocol";
 
 const INTELBRAS_RESPONSE_TIMEOUT_MS = 12_000;
@@ -37,9 +42,11 @@ type IntelbrasSession = {
 
 type PendingPhysicalCommand = {
   commandId: number;
-  commandType: IntelbrasAmt8000CommandType;
+  commandType: IntelbrasAmt8000CommandType | IntelbrasAmt8000ZoneCommandType;
   partition: number;
   partitionFallbacks: number[];
+  zoneNumber?: number;
+  bypassed?: boolean;
   stage: "auth" | "action" | "finish";
   sourceId: number;
   actionFrame?: Buffer;
@@ -54,13 +61,15 @@ const pendingBySocket = new WeakMap<object, PendingPhysicalCommand>();
 const timeoutBySocket = new WeakMap<object, ReturnType<typeof setTimeout>>();
 const cleanupBoundSockets = new WeakSet<object>();
 let confirmationEmitter: ((event: {
-  kind: "remote_command_confirmation";
+  kind: "remote_command_confirmation" | "remote_command_ack";
   alarmSystemId: number;
   incidentId?: number;
   commandId: number;
   commandType: string;
   actionLabel: string;
   responsePayload: string;
+  zoneNumber?: number;
+  bypassed?: boolean;
   timestamp: string;
 }) => void) | undefined;
 
@@ -82,6 +91,12 @@ function clearCommandTimeout(socket: net.Socket) {
   timeoutBySocket.delete(socket);
 }
 
+function describeIntelbrasPendingCommand(pending: PendingPhysicalCommand) {
+  return isIntelbrasZoneCommandType(pending.commandType)
+    ? `401F (setor ${pending.zoneNumber})`
+    : "401E";
+}
+
 function scheduleCommandTimeout(socket: net.Socket) {
   clearCommandTimeout(socket);
   timeoutBySocket.set(socket, setTimeout(() => {
@@ -98,7 +113,7 @@ async function handleCommandTimeout(socket: net.Socket) {
     if (pending.confirmationRecorded) {
       await updateAlarmRemoteCommandDelivery(pending.commandId, {
         status: "responded",
-        responsePayload: `${pending.finalizationFailure || "Comando confirmado pela central."} O comando F0F1 não foi confirmado em 12 segundos; a ação já estava confirmada pelo status 401E.`.trim(),
+        responsePayload: `${pending.finalizationFailure || "Comando confirmado pela central."} O comando F0F1 não foi confirmado em 12 segundos; a ação já estava confirmada pelo status ${describeIntelbrasPendingCommand(pending)}.`.trim(),
         executedAt: new Date(),
       });
     } else {
@@ -115,14 +130,14 @@ async function handleCommandTimeout(socket: net.Socket) {
 
   if (pending.stage === "action" && !socket.destroyed && socket.writable) {
     pending.stage = "finish";
-    pending.finalizationFailure = "A central não respondeu ao comando 401E dentro de 12 segundos.";
+    pending.finalizationFailure = `A central não respondeu ao comando ${describeIntelbrasPendingCommand(pending)} dentro de 12 segundos.`;
     socket.write(buildIntelbrasAmt8000DisconnectFrame(pending.sourceId));
     scheduleCommandTimeout(socket);
     await updateAlarmRemoteCommandDelivery(pending.commandId, {
       status: "sent",
       responsePayload: `${pending.finalizationFailure} F0F1 enviado para encerrar a sessão remota.`,
     });
-    console.warn(`[ISEC-V2] INTELBRAS 401E sem resposta; F0F1 enviado | comando ${pending.commandId}`);
+    console.warn(`[ISEC-V2] INTELBRAS ${describeIntelbrasPendingCommand(pending)} sem resposta; F0F1 enviado | comando ${pending.commandId}`);
     return;
   }
 
@@ -131,7 +146,7 @@ async function handleCommandTimeout(socket: net.Socket) {
   await updateAlarmRemoteCommandDelivery(pending.commandId, {
     status: "failed",
     responsePayload: pending.stage === "auth"
-      ? "A central não respondeu à autenticação F0F0 dentro de 12 segundos. Nenhum comando de Arme/Desarme foi transmitido."
+      ? "A central não respondeu à autenticação F0F0 dentro de 12 segundos. Nenhum comando de Arme/Desarme ou bypass foi transmitido."
       : "A central não concluiu a sessão ISECnet V2 dentro do limite de 12 segundos.",
     panelConfirmedAt: null,
     executedAt: new Date(),
@@ -204,6 +219,18 @@ function currentStateAllowsCommand(commandType: IntelbrasAmt8000CommandType, qua
   return qualifier === "E";
 }
 
+function isIntelbrasZoneCommandType(commandType: string): commandType is IntelbrasAmt8000ZoneCommandType {
+  return commandType === "isolate_zone" || commandType === "restore_zone";
+}
+
+function isIntelbrasArmDisarmCommandType(commandType: string): commandType is IntelbrasAmt8000CommandType {
+  return commandType === "arm" || commandType === "disarm";
+}
+
+function describeIntelbrasZoneAction(commandType: IntelbrasAmt8000ZoneCommandType, zoneNumber: number) {
+  return `${commandType === "isolate_zone" ? "Inibição" : "Restauração"} do setor ${zoneNumber}`;
+}
+
 function describeIntelbrasPartition(partition: number) {
   if (partition === 0xFF) return "0xFF (todas as partições)";
   if (partition === 0x00) return "0x00 (partição do sistema/P00)";
@@ -246,18 +273,19 @@ export async function deliverPendingIntelbrasPhysicalCommand(system: { id: numbe
     return { sent: false as const, message: "Comando bloqueado: confirme a identidade da AMT-8000 e ative o modo de bancada para essa central." };
   }
 
-  const commandType = pending.commandType as IntelbrasAmt8000CommandType;
-  if (commandType !== "arm" && commandType !== "disarm") {
+  const commandType = pending.commandType;
+  const zoneCommand = isIntelbrasZoneCommandType(commandType);
+  if (!zoneCommand && !isIntelbrasArmDisarmCommandType(commandType)) {
     await updateAlarmRemoteCommandDelivery(pending.id, {
       status: "failed",
-      responsePayload: "Comando físico Intelbras bloqueado: nesta etapa somente Arme e Desarme são transmitidos.",
+      responsePayload: "Comando físico Intelbras bloqueado: tipo de comando não transmitido por este transporte.",
       executedAt: new Date(),
     });
-    return { sent: false as const, message: "Comando bloqueado: nesta etapa somente Arme e Desarme são transmitidos." };
+    return { sent: false as const, message: "Comando bloqueado: tipo de comando não transmitido por este transporte." };
   }
 
   const partition = pending.partition ?? 1;
-  if (!Number.isInteger(partition) || partition < 1 || partition > 16) {
+  if (!zoneCommand && (!Number.isInteger(partition) || partition < 1 || partition > 16)) {
     await updateAlarmRemoteCommandDelivery(pending.id, {
       status: "failed",
       responsePayload: "Comando físico Intelbras bloqueado: partição inválida.",
@@ -266,14 +294,36 @@ export async function deliverPendingIntelbrasPhysicalCommand(system: { id: numbe
     return { sent: false as const, message: "Comando bloqueado: a partição deve estar entre 1 e 16." };
   }
 
-  const currentState = await getLatestArmDisarmStatusForSystem(system.id);
-  if (!currentState || !currentStateAllowsCommand(commandType, currentState.qualifier)) {
+  const zoneNumber = pending.zoneNumber;
+  if (zoneCommand && (!Number.isInteger(zoneNumber) || !zoneNumber || zoneNumber < 1 || zoneNumber > 64)) {
     await updateAlarmRemoteCommandDelivery(pending.id, {
       status: "failed",
-      responsePayload: "Comando físico Intelbras bloqueado: o último estado confirmado do painel não permite esta alternância.",
+      responsePayload: "Comando físico Intelbras bloqueado: setor inválido para o 401F; o setor deve estar entre 1 e 64.",
       executedAt: new Date(),
     });
-    return { sent: false as const, message: "Comando bloqueado: aguarde estado Armado/Desarmado confirmado que corresponda à ação desejada." };
+    return { sent: false as const, message: "Comando bloqueado: o setor deve estar entre 1 e 64." };
+  }
+
+  const currentState = await getLatestArmDisarmStatusForSystem(system.id);
+  const stateAllowsCommand = zoneCommand
+    ? currentState?.qualifier === "E"
+    : currentState
+      ? currentStateAllowsCommand(commandType, currentState.qualifier)
+      : false;
+  if (!currentState || !stateAllowsCommand) {
+    await updateAlarmRemoteCommandDelivery(pending.id, {
+      status: "failed",
+      responsePayload: zoneCommand
+        ? "Comando físico Intelbras bloqueado: a central precisa estar desarmada para inibir ou restaurar setores."
+        : "Comando físico Intelbras bloqueado: o último estado confirmado do painel não permite esta alternância.",
+      executedAt: new Date(),
+    });
+    return {
+      sent: false as const,
+      message: zoneCommand
+        ? "Comando bloqueado: desarme a central antes de inibir ou restaurar setores."
+        : "Comando bloqueado: aguarde estado Armado/Desarmado confirmado que corresponda à ação desejada.",
+    };
   }
 
   // Arme/Desarme usa a Senha Master (ou senha de usuário autorizada), nunca a
@@ -315,7 +365,9 @@ export async function deliverPendingIntelbrasPhysicalCommand(system: { id: numbe
     // mesma sessão F0F0 já autenticada, os endereços genéricos documentados
     // (0xFF = todas) e o endereço do sistema/P00 (0x00). Cada tentativa é um
     // 401E distinto; um NACK é rejeição definitiva e nunca é reenviado.
-    partitionFallbacks: [0xFF, 0x00].filter((candidate) => candidate !== partition),
+    partitionFallbacks: zoneCommand ? [] : [0xFF, 0x00].filter((candidate) => candidate !== partition),
+    zoneNumber: zoneCommand ? zoneNumber ?? undefined : undefined,
+    bypassed: zoneCommand ? commandType === "isolate_zone" : undefined,
     stage: "auth",
     sourceId: INTELBRAS_AMT8000_SOURCE_ID,
     confirmationRecorded: false,
@@ -328,7 +380,7 @@ export async function deliverPendingIntelbrasPhysicalCommand(system: { id: numbe
   socket.write(authFrame);
   scheduleCommandTimeout(socket);
   console.log(`[ISEC-V2] INTELBRAS F0F0 enviado | comando ${pending.id} | Conta ${system.account} | partição ${partition}`);
-  return { sent: true as const, message: "Autenticação F0F0 enviada; aguardando o aceite da central antes do comando 401E." };
+  return { sent: true as const, message: "Autenticação F0F0 enviada; aguardando o aceite da central antes do comando de ação." };
 }
 
 export async function sendIntelbrasPhysicalCommand(input: { alarmSystemId: number; commandId: number }) {
@@ -380,7 +432,7 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
       if (pending.confirmationRecorded) {
         await updateAlarmRemoteCommandDelivery(pending.commandId, {
           status: "responded",
-          responsePayload: `${pending.actionResponse || "Estado confirmado pela central."} A central respondeu NACK ${description} ao F0F1; a ação já estava confirmada pelo 401E.`,
+          responsePayload: `${pending.actionResponse || "Estado confirmado pela central."} A central respondeu NACK ${description} ao F0F1; a ação já estava confirmada pelo ${describeIntelbrasPendingCommand(pending)}.`,
           executedAt: new Date(),
         });
       } else {
@@ -399,7 +451,12 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
     // Antes de encerrar, tenta uma única vez cada endereço alternativo
     // (0xFF e depois 0x00) na mesma sessão autenticada. A ação não foi
     // executada no NACK, portanto não existe risco de alternância duplicada.
-    if (pending.stage === "action" && nackCode === 0x26 && pending.partitionFallbacks.length > 0) {
+    if (
+      pending.stage === "action"
+      && nackCode === 0x26
+      && isIntelbrasArmDisarmCommandType(pending.commandType)
+      && pending.partitionFallbacks.length > 0
+    ) {
       const previousPartition = pending.partition;
       const nextPartition = pending.partitionFallbacks.shift()!;
       pending.partition = nextPartition;
@@ -433,7 +490,7 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
       clearCommandTimeout(socket);
       await updateAlarmRemoteCommandDelivery(pending.commandId, {
         status: "failed",
-        responsePayload: `${describeIntelbrasAmt8000AuthResponse(authResponse)}; a autenticação F0F0 não foi aceita. Nenhum comando 401E foi transmitido.`,
+        responsePayload: `${describeIntelbrasAmt8000AuthResponse(authResponse)}; a autenticação F0F0 não foi aceita. Nenhum comando de ação foi transmitido.`,
         panelConfirmedAt: null,
         executedAt: new Date(),
       });
@@ -445,35 +502,107 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
     const session = sessionBySocket.get(socket);
     const currentSystem = session ? await getOperationalAlarmSystem(session.alarmSystemId) : undefined;
     const currentState = session ? await getLatestArmDisarmStatusForSystem(session.alarmSystemId) : undefined;
+    const zoneCommand = isIntelbrasZoneCommandType(pending.commandType);
+    const stateStillAllows = zoneCommand
+      ? currentState?.qualifier === "E"
+      : currentState && isIntelbrasArmDisarmCommandType(pending.commandType)
+        ? currentStateAllowsCommand(pending.commandType, currentState.qualifier)
+        : false;
     if (
       !session
       || !currentSystem
       || !isPhysicalIntelbrasSystem(currentSystem)
       || !currentSystem.remoteCommandLabEnabled
       || !currentState
-      || !currentStateAllowsCommand(pending.commandType, currentState.qualifier)
+      || !stateStillAllows
     ) {
-      await finishWithFailure(socket, pending, "O estado ou a autorização da central mudou durante a autenticação; o comando 401E foi bloqueado.");
+      await finishWithFailure(
+        socket,
+        pending,
+        zoneCommand
+          ? "O estado ou a autorização da central mudou durante a autenticação; o comando 401F foi bloqueado."
+          : "O estado ou a autorização da central mudou durante a autenticação; o comando 401E foi bloqueado.",
+      );
       return true;
     }
 
-    pending.actionFrame = buildIntelbrasAmt8000ArmDisarmFrame({
-      partition: pending.partition,
-      commandType: pending.commandType,
-      sourceId: pending.sourceId,
-    });
+    pending.actionFrame = zoneCommand
+      ? buildIntelbrasAmt8000BypassFrame({
+        zoneNumber: pending.zoneNumber!,
+        commandType: pending.commandType as IntelbrasAmt8000ZoneCommandType,
+        sourceId: pending.sourceId,
+      })
+      : buildIntelbrasAmt8000ArmDisarmFrame({
+        partition: pending.partition,
+        commandType: pending.commandType as IntelbrasAmt8000CommandType,
+        sourceId: pending.sourceId,
+      });
     pending.stage = "action";
     socket.write(pending.actionFrame);
     await updateAlarmRemoteCommandDelivery(pending.commandId, {
       status: "sent",
-      responsePayload: `Autenticação F0F0 aceita pela AMT-8000; comando 401E enviado para a partição ${pending.partition}. Aguardando o status da partição.`,
+      responsePayload: zoneCommand
+        ? `Autenticação F0F0 aceita pela AMT-8000; comando 401F enviado para ${pending.commandType === "isolate_zone" ? "inibir" : "restaurar"} o setor ${pending.zoneNumber}. Aguardando o ACK/NACK da central.`
+        : `Autenticação F0F0 aceita pela AMT-8000; comando 401E enviado para a partição ${pending.partition}. Aguardando o status da partição.`,
     });
     scheduleCommandTimeout(socket);
-    console.log(`[ISEC-V2] INTELBRAS F0F0 aceito; 401E enviado | comando ${pending.commandId} | partição ${pending.partition}`);
+    console.log(
+      zoneCommand
+        ? `[ISEC-V2] INTELBRAS F0F0 aceito; 401F enviado | comando ${pending.commandId} | setor ${pending.zoneNumber} | ${pending.commandType}`
+        : `[ISEC-V2] INTELBRAS F0F0 aceito; 401E enviado | comando ${pending.commandId} | partição ${pending.partition}`,
+    );
     return true;
   }
 
   if (pending.stage === "action") {
+    if (isIntelbrasZoneCommandType(pending.commandType)) {
+      if (parsed.command !== INTELBRAS_AMT8000_COMMAND_BYPASS) return false;
+      const response = parseIntelbrasAmt8000BypassResponse(parsed);
+      if (!response) return false;
+      clearCommandTimeout(socket);
+      const confirmed = isIntelbrasAmt8000BypassConfirmed({
+        zoneNumber: pending.zoneNumber!,
+        commandType: pending.commandType,
+        response,
+      });
+      const zoneAction = pending.commandType === "isolate_zone" ? "inibição" : "restauração";
+      const zoneState = pending.commandType === "isolate_zone" ? "inibido" : "restaurado";
+      const rawEcho = response.rawData.length > 0 ? ` eco ${response.rawData.toString("hex").toUpperCase()}` : " ACK sem dados";
+      pending.actionResponse = `Resposta 401F (${rawEcho}): setor ${pending.zoneNumber} ${zoneState}; ${confirmed ? "ACK de recebimento confirmado" : "ACK não confirma a zona/estado solicitado"}. O estado final será confirmado pelo evento Contact ID 570/571.`;
+      if (confirmed) {
+        const recorded = await recordRemoteCommandConfirmation({
+          commandId: pending.commandId,
+          responsePayload: pending.actionResponse,
+        });
+        pending.confirmationRecorded = recorded.recorded;
+        if (recorded.recorded) {
+          confirmationEmitter?.({
+            kind: "remote_command_ack",
+            alarmSystemId: recorded.alarmSystemId,
+            incidentId: recorded.incidentId || undefined,
+            commandId: recorded.commandId,
+            commandType: recorded.commandType,
+            actionLabel: recorded.actionLabel,
+            responsePayload: pending.actionResponse,
+            zoneNumber: pending.zoneNumber,
+            bypassed: pending.commandType === "isolate_zone",
+            timestamp: new Date().toISOString(),
+          });
+        }
+      }
+
+      pending.stage = "finish";
+      pending.finalizationFailure = confirmed ? undefined : `A central respondeu ao 401F sem confirmar a ${zoneAction} do setor ${pending.zoneNumber}.`;
+      socket.write(buildIntelbrasAmt8000DisconnectFrame(pending.sourceId));
+      scheduleCommandTimeout(socket);
+      await updateAlarmRemoteCommandDelivery(pending.commandId, {
+        status: pending.confirmationRecorded ? "responded" : "sent",
+        responsePayload: `${pending.actionResponse} Enviando F0F1 para encerrar a sessão remota.`,
+      });
+      console.log(`[ISEC-V2] INTELBRAS 401F recebido | comando ${pending.commandId} | setor ${pending.zoneNumber} | ${confirmed ? "ACK confirmado" : "não confirmado"}`);
+      return true;
+    }
+
     if (parsed.command !== INTELBRAS_AMT8000_COMMAND_ARM_DISARM) return false;
     const response = parseIntelbrasAmt8000ArmDisarmResponse(parsed);
     if (!response) return false;

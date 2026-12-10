@@ -32,6 +32,8 @@ export interface AlarmEvent {
   commandType?: string;
   actionLabel?: string;
   responsePayload?: string;
+  zoneNumber?: number;
+  bypassed?: boolean;
   alertType?: "missed_arm" | "unexpected_disarm";
   expectedAt?: string | Date;
   detectedAt?: string | Date;

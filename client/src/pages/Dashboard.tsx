@@ -810,6 +810,7 @@ export default function Dashboard() {
   const disarmBenchAllMut = trpc.remoteCommand.disarmBenchAll.useMutation();
   const configureCompatecZonesMut = trpc.remoteCommand.configureCompatecZones.useMutation();
   const sendIntelbrasPhysicalMut = trpc.remoteCommand.sendIntelbrasPhysical?.useMutation?.() || { isPending: false, mutate: () => undefined };
+  const sendIntelbrasZoneBypassMut = trpc.remoteCommand.sendIntelbrasZoneBypass?.useMutation?.() || { isPending: false, mutate: () => undefined };
   const passwordConfirmationMut = trpc.auth.login.useMutation();
   const { data: finalizacoes = [] } = trpc.finalization.list.useQuery(undefined);
   const [selectedFinalization, setSelectedFinalization] = useState<string>("");
@@ -829,6 +830,7 @@ export default function Dashboard() {
   const [expandedOccurrenceId, setExpandedOccurrenceId] = useState<number | null>(null);
   const occurrenceScrollRef = useRef<HTMLDivElement | null>(null);
   const previousArmDisarmStateRef = useRef<"armed" | "disarmed" | undefined>(undefined);
+  const activeTreatmentZonesRef = useRef<any[]>([]);
 
   useEffect(() => {
     setDetailTab("panel");
@@ -1300,6 +1302,12 @@ export default function Dashboard() {
         } else if (ev.kind === "remote_command_ack") {
           if (ev.alarmSystemId) void utils.remoteCommand.list.invalidate({ alarmSystemId: ev.alarmSystemId, limit: 8 });
           if (ev.incidentId) void utils.incident.openQueue.invalidate();
+          const ackZoneNumber = ev.zoneNumber;
+          const ackBypassed = ev.bypassed;
+          if (typeof ackZoneNumber === "number" && typeof ackBypassed === "boolean") {
+            const zone = activeTreatmentZonesRef.current.find((item: any) => Number(item.zoneNumber) === ackZoneNumber);
+            if (zone) setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: ackBypassed }));
+          }
           const message = ev.commandType === "arm"
             ? "Arme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final."
             : ev.commandType === "disarm"
@@ -1870,6 +1878,7 @@ export default function Dashboard() {
     () => (treatmentZones || []).filter((zone: any) => zone.isActive !== false),
     [treatmentZones],
   );
+  activeTreatmentZonesRef.current = activeTreatmentZones;
   const eventZoneNumber = useMemo(() => {
     if (!selectedEvent || isPanelUserDisplayEvent(selectedEvent)) return null;
     const parsed = Number(selectedEvent?.zoneUser);
@@ -1983,7 +1992,7 @@ export default function Dashboard() {
     : armToggleAction === "arm"
       ? "ARMAR"
       : "ARMAR/DESARMAR";
-  const armCommandPending = armCompatecAllMut.isPending || disarmBenchAllMut.isPending || configureCompatecZonesMut.isPending || sendIntelbrasPhysicalMut.isPending;
+  const armCommandPending = armCompatecAllMut.isPending || disarmBenchAllMut.isPending || configureCompatecZonesMut.isPending || sendIntelbrasPhysicalMut.isPending || sendIntelbrasZoneBypassMut.isPending;
   const armToggleHint = commandBlockedShortReason || (armCommandPending ? "Enviando..." : armToggleAction ? (selectedArmDisarmMode === "partial" ? "Central armada parcialmente" : selectedArmDisarmMode === "stay" ? "Central armada Stay" : `Central ${selectedArmDisarmState === "armed" ? "armada" : "desarmada"}`) : "Estado não confirmado");
   const armToggleTitle = [
     commandBlockedReason,
@@ -2656,6 +2665,51 @@ export default function Dashboard() {
         void utils.dashboard.armDisarmStatus.invalidate();
       },
       onError: (error) => toast.error(error.message),
+    });
+  }
+  function submitIntelbrasZoneBypass(zone: any, isolate: boolean) {
+    if (!INTELBRAS_PHYSICAL_COMMAND_ENABLED) {
+      toast.error(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE);
+      return;
+    }
+    if (!selectedEvent?.alarmSystemId || selectedRemoteBrand !== "INTELBRAS") return;
+    if (selectedArmDisarmState === "armed") {
+      toast.error("Desarme a central antes de inibir ou restaurar setores.");
+      return;
+    }
+    const zoneNumber = Number(zone?.zoneNumber);
+    if (!Number.isInteger(zoneNumber) || zoneNumber < 1 || zoneNumber > 64) {
+      toast.error("O setor da AMT-8000 deve estar entre 1 e 64.");
+      return;
+    }
+    const actionLabel = isolate ? "Inibição" : "Restauração";
+    const reason = `${actionLabel} do setor ${String(zoneNumber).padStart(3, "0")} confirmada pelo operador durante o atendimento da conta ${selectedEvent.account}.`;
+    // O switch responde imediatamente; se a central recusar, o estado volta
+    // ao valor anterior e o operador recebe uma mensagem sem termos técnicos.
+    setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: isolate }));
+    setPendingSectorToggleZoneId(zone.id);
+    sendIntelbrasZoneBypassMut.mutate({
+      alarmSystemId: selectedEvent.alarmSystemId,
+      incidentId: selectedEvent.incidentId,
+      commandType: isolate ? "isolate_zone" : "restore_zone",
+      zoneNumber,
+      reason,
+    }, {
+      onSuccess: (result: { status: string; message?: string }) => {
+        if (result?.status === "failed") {
+          setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: !isolate }));
+          toast.error(result.message || `Não foi possível ${isolate ? "inibir" : "restaurar"} o setor ${zoneNumber}.`);
+          return;
+        }
+        addLog(`Setor ${zoneNumber} ${isolate ? "inibido" : "restaurado"}; aguardando confirmação da central.`);
+        toast.success(`Setor ${String(zoneNumber).padStart(3, "0")} ${isolate ? "inibido" : "restaurado"}.`);
+        void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+      },
+      onError: (error: { message?: string }) => {
+        setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: !isolate }));
+        toast.error(error?.message || `Não foi possível ${isolate ? "inibir" : "restaurar"} o setor ${zoneNumber}.`);
+      },
+      onSettled: () => setPendingSectorToggleZoneId(null),
     });
   }
   function submitCompatecBenchStatusQuery() {
@@ -3603,12 +3657,22 @@ export default function Dashboard() {
                                         <OccurrenceSectorToggle
                                           dark={occurrenceDark}
                                           checked={inhibited}
-                                          disabled={!canOperateSelected || (selectedRemoteBrand === "COMPATEC" && (selectedArmDisarmState === "armed" || configureCompatecZonesMut.isPending))}
+                                          disabled={!canOperateSelected
+                                            || (selectedRemoteBrand === "COMPATEC" && (selectedArmDisarmState === "armed" || configureCompatecZonesMut.isPending))
+                                            || (selectedRemoteBrand === "INTELBRAS" && (selectedArmDisarmState === "armed" || pendingSectorToggleZoneId === zone.id))}
                                           label={`Inibir setor ${zone.zoneNumber}`}
-                                          title={selectedRemoteBrand === "COMPATEC" ? `Inibir o setor ${zone.zoneNumber} ao armar a central` : `Inibir ou restaurar o setor ${zone.zoneNumber}; confirme o estado final na central`}
+                                          title={selectedRemoteBrand === "COMPATEC"
+                                            ? `Inibir o setor ${zone.zoneNumber} ao armar a central`
+                                            : selectedRemoteBrand === "INTELBRAS"
+                                              ? `Inibir ou restaurar o setor ${zone.zoneNumber} na AMT-8000 desarmada`
+                                              : `Inibir ou restaurar o setor ${zone.zoneNumber}; confirme o estado final na central`}
                                           onChange={() => {
                                             if (selectedRemoteBrand === "COMPATEC") {
                                               setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: !current[zone.id] }));
+                                              return;
+                                            }
+                                            if (selectedRemoteBrand === "INTELBRAS") {
+                                              submitIntelbrasZoneBypass(zone, !inhibited);
                                               return;
                                             }
                                             openRemoteCommand(inhibited ? "restore_zone" : "isolate_zone", Number(zone.zoneNumber), Number(zone.id));

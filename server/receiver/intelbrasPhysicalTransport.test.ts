@@ -55,11 +55,16 @@ function asSocket(socket: FakeSocket) {
   return socket as unknown as net.Socket;
 }
 
-function pendingCommand(overrides: Partial<{ commandType: "arm" | "disarm"; partition: number | null }> = {}) {
+function pendingCommand(overrides: Partial<{
+  commandType: "arm" | "disarm" | "isolate_zone" | "restore_zone";
+  partition: number | null;
+  zoneNumber: number | null;
+}> = {}) {
   return {
     id: 7001,
     commandType: "disarm" as const,
     partition: 1,
+    zoneNumber: null,
     commandPayload: JSON.stringify({ protocol: "Intelbras ISECnet V2 / AMT-8000", mode: "physical", command: "401E" }),
     ...overrides,
   };
@@ -305,6 +310,122 @@ describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
     expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
       status: "failed",
       responsePayload: expect.stringContaining("não permite"),
+    }));
+  });
+
+  it("envia 401F para inibir o setor 1 com a central desarmada e emite ACK", async () => {
+    const confirmationEmitter = vi.fn();
+    setIntelbrasPhysicalConfirmationEmitter(confirmationEmitter);
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "E", state: "disarmed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "isolate_zone", zoneNumber: 1 }));
+    db.recordRemoteCommandConfirmation.mockResolvedValue({
+      recorded: true,
+      commandId: 7001,
+      alarmSystemId: system.id,
+      incidentId: 88,
+      commandType: "isolate_zone",
+      actionLabel: "Inibição de setor",
+    });
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    expect(result.sent).toBe(true);
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401F0101B0", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      responsePayload: expect.stringContaining("401F enviado"),
+    }));
+
+    const ackConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000002401FB6", "hex"));
+    expect(ackConsumed).toBe(true);
+    expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      commandId: 7001,
+      responsePayload: expect.stringContaining("ACK de recebimento confirmado"),
+    }));
+    expect(confirmationEmitter).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "remote_command_ack",
+      commandId: 7001,
+      commandType: "isolate_zone",
+      zoneNumber: 1,
+      bypassed: true,
+    }));
+    expect(socket.writes[2]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
+
+    const finishConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000002F0FEE7", "hex"));
+    expect(finishConsumed).toBe(true);
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenLastCalledWith(7001, expect.objectContaining({
+      status: "responded",
+      responsePayload: expect.stringContaining("F0F1 confirmado"),
+    }));
+  });
+
+  it("envia 401F para restaurar o setor 20 e aceita o eco zona/estado", async () => {
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "E", state: "disarmed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "restore_zone", zoneNumber: 20 }));
+    db.recordRemoteCommandConfirmation.mockResolvedValue({
+      recorded: true,
+      commandId: 7001,
+      alarmSystemId: system.id,
+      incidentId: null,
+      commandType: "restore_zone",
+      actionLabel: "Restauração de setor",
+    });
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401F1400A4", "hex"));
+
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000004401F1400A4", "hex"));
+    expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      responsePayload: expect.stringContaining("setor 20 restaurado"),
+    }));
+  });
+
+  it("bloqueia 401F quando a central está armada, sem enviar F0F0", async () => {
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "isolate_zone", zoneNumber: 1 }));
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+
+    expect(result.sent).toBe(false);
+    expect(socket.writes).toHaveLength(0);
+    expect(db.getAlarmRemoteCredentialForTransport).not.toHaveBeenCalled();
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      status: "failed",
+      responsePayload: expect.stringContaining("desarmada"),
+    }));
+  });
+
+  it("rejeita setor fora de 1–64 antes de autenticar", async () => {
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "E", state: "disarmed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "isolate_zone", zoneNumber: 65 }));
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+
+    expect(result.sent).toBe(false);
+    expect(socket.writes).toHaveLength(0);
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      responsePayload: expect.stringContaining("entre 1 e 64"),
+    }));
+  });
+
+  it("trata NACK 0x30 de central armada no 401F sem fallback de partição", async () => {
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "E", state: "disarmed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "isolate_zone", zoneNumber: 1 }));
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+
+    const nackConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0FD30D5", "hex"));
+
+    expect(nackConsumed).toBe(true);
+    expect(db.recordRemoteCommandConfirmation).not.toHaveBeenCalled();
+    expect(socket.writes).toHaveLength(3);
+    expect(socket.writes[2]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
+      responsePayload: expect.stringContaining("Desative a central"),
     }));
   });
 

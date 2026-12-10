@@ -111,3 +111,11 @@ Terceiro teste real (10/12/2026, 04:18-04:19 UTC) — comandos 275 e 276:
 - O usuário confirmou: "perfeito o comando de desarmar e armar funcionou".
 
 Conclusão: Arme/Desarme da AMT-8000 homologado na bancada 0049. A captura de log iniciada às 03:44 expirou às 04:14, antes do teste; os resultados foram confirmados pelo banco (alarm_remote_commands e alarm_events). Próxima etapa: 401F (inibição de zonas) e 0B4A (status completo), depois JFL, Vetti, ViaWeb e Radioenge.
+
+Quarta rodada (10/12/2026, ~04:35-04:41 UTC) — implementação do 401F:
+- Protocolo: builder/parser/confirmação/payload do 401F para setores 1-64, ACK vazio, eco zona/estado ou mapa maior; NACK 0x30 e 0x37 mapeados.
+- Transporte: aceita isolate_zone/restore_zone, exige central desarmada antes do F0F0 e revalida após o aceite; 401F sem fallback de partição; ACK registra responded com panelConfirmedAt nulo e emite remote_command_ack com zoneNumber/bypassed; F0F1 encerra.
+- Rota: remoteCommand.sendIntelbrasZoneBypass com validação de bancada, sessão, Senha Master, estado desarmado, setor 1-64 e reserva exclusiva.
+- Notas da ocorrência: Intelbras passa a usar "RESPOSTA 401F RECEBIDA" em vez de KA1; texto explica que o estado final vem do Contact ID 570/571.
+- Dashboard: switch Intelbras envia direto, otimista com reversão, desabilitado com central armada ou comando pendente; handler de remote_command_ack reconcilia o switch.
+- Testes: 40 passaram (22 do protocolo + 18 do transporte). pnpm check passou. Ainda falta build, commit, deploy e teste real na bancada 0049.

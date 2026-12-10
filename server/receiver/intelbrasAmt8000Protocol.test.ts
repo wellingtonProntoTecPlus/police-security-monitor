@@ -2,15 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   buildIntelbrasAmt8000ArmDisarmFrame,
   buildIntelbrasAmt8000AuthFrame,
+  buildIntelbrasAmt8000BypassFrame,
+  buildIntelbrasAmt8000BypassPayload,
   buildIntelbrasAmt8000CommandPayload,
   buildIntelbrasAmt8000DisconnectFrame,
   describeIntelbrasAmt8000Nack,
   INTELBRAS_AMT8000_COMMAND_ARM_DISARM,
+  INTELBRAS_AMT8000_COMMAND_BYPASS,
   INTELBRAS_AMT8000_DEVICE_TYPE_PROGRAMMING,
   INTELBRAS_AMT8000_SOURCE_ID,
   isIntelbrasAmt8000ArmDisarmConfirmed,
+  isIntelbrasAmt8000BypassConfirmed,
   parseIntelbrasAmt8000ArmDisarmResponse,
   parseIntelbrasAmt8000AuthResponse,
+  parseIntelbrasAmt8000BypassResponse,
   parseIntelbrasAmt8000Frame,
   parseIntelbrasAmt8000Nack,
   parseIntelbrasAmt8000PartitionStatus,
@@ -118,6 +123,60 @@ describe("ISECnet V2 da AMT-8000", () => {
 
   it("monta e valida o F0F1 de encerramento", () => {
     expect(buildIntelbrasAmt8000DisconnectFrame()).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
+  });
+
+  it("monta o 401F de inibição e restauração conforme os pares zona/estado", () => {
+    expect(buildIntelbrasAmt8000BypassFrame({ zoneNumber: 1, commandType: "isolate_zone" })).toEqual(Buffer.from("000001150004401F0101B0", "hex"));
+    expect(buildIntelbrasAmt8000BypassFrame({ zoneNumber: 1, commandType: "restore_zone" })).toEqual(Buffer.from("000001150004401F0100B1", "hex"));
+    expect(buildIntelbrasAmt8000BypassFrame({ zoneNumber: 20, commandType: "isolate_zone" })).toEqual(Buffer.from("000001150004401F1401A5", "hex"));
+    expect(buildIntelbrasAmt8000BypassFrame({ zoneNumber: 20, commandType: "restore_zone" })).toEqual(Buffer.from("000001150004401F1400A4", "hex"));
+    expect(buildIntelbrasAmt8000BypassFrame({ zoneNumber: 64, commandType: "isolate_zone" })).toEqual(Buffer.from("000001150004401F4001F1", "hex"));
+    expect(() => buildIntelbrasAmt8000BypassFrame({ zoneNumber: 0, commandType: "isolate_zone" })).toThrow("1 e 64");
+    expect(() => buildIntelbrasAmt8000BypassFrame({ zoneNumber: 65, commandType: "isolate_zone" })).toThrow("1 e 64");
+  });
+
+  it("aceita ACK 401F vazio ou com eco de zona/estado e preserva os bytes brutos", () => {
+    const emptyAck = parseIntelbrasAmt8000Frame(Buffer.from("011500000002401FB6", "hex"));
+    expect(emptyAck?.command).toBe(INTELBRAS_AMT8000_COMMAND_BYPASS);
+    const emptyResponse = parseIntelbrasAmt8000BypassResponse(emptyAck!);
+    expect(emptyResponse).toMatchObject({ acknowledged: true, rawData: Buffer.alloc(0) });
+    expect(isIntelbrasAmt8000BypassConfirmed({ zoneNumber: 1, commandType: "isolate_zone", response: emptyResponse! })).toBe(true);
+
+    const echo = parseIntelbrasAmt8000BypassResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401F0101B0", "hex"))!);
+    expect(echo).toMatchObject({ zoneNumber: 1, bypassed: true });
+    expect(isIntelbrasAmt8000BypassConfirmed({ zoneNumber: 1, commandType: "isolate_zone", response: echo! })).toBe(true);
+    expect(isIntelbrasAmt8000BypassConfirmed({ zoneNumber: 2, commandType: "isolate_zone", response: echo! })).toBe(false);
+    expect(isIntelbrasAmt8000BypassConfirmed({ zoneNumber: 1, commandType: "restore_zone", response: echo! })).toBe(false);
+
+    const restoreEcho = parseIntelbrasAmt8000BypassResponse(parseIntelbrasAmt8000Frame(Buffer.from("011500000004401F0100B1", "hex"))!);
+    expect(isIntelbrasAmt8000BypassConfirmed({ zoneNumber: 1, commandType: "restore_zone", response: restoreEcho! })).toBe(true);
+  });
+
+  it("trata um mapa 401F maior como ACK de processamento", () => {
+    const mapFrame = parseIntelbrasAmt8000Frame(Buffer.from("011500000006401F01010000B2", "hex"));
+    expect(mapFrame?.command).toBe(INTELBRAS_AMT8000_COMMAND_BYPASS);
+    const map = parseIntelbrasAmt8000BypassResponse(mapFrame!);
+    expect(map?.rawData).toHaveLength(4);
+    expect(isIntelbrasAmt8000BypassConfirmed({ zoneNumber: 1, commandType: "isolate_zone", response: map! })).toBe(true);
+  });
+
+  it("descreve os NACKs de bypass da AMT-8000", () => {
+    expect(describeIntelbrasAmt8000Nack(0x30)).toContain("Desative a central");
+    expect(describeIntelbrasAmt8000Nack(0x37)).toContain("permissão de bypass");
+  });
+
+  it("persiste o 401F no payload auditável sem a senha", () => {
+    const payload = buildIntelbrasAmt8000BypassPayload({ commandType: "isolate_zone", zoneNumber: 20 });
+    expect(payload).not.toContain("password");
+    expect(JSON.parse(payload)).toMatchObject({
+      protocol: "Intelbras ISECnet V2 / AMT-8000",
+      mode: "physical",
+      command: "401F",
+      commandType: "isolate_zone",
+      zoneNumber: 20,
+      bypassState: "annulled",
+      frames: ["00 00 01 15 00 04 40 1F 14 01 A5"],
+    });
   });
 
   it("lê as respostas de autenticação aceita e senha incorreta", () => {

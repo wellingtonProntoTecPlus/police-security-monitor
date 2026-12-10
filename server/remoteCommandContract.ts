@@ -68,6 +68,27 @@ export const intelbrasPhysicalCommandInputSchema = z.object({
 
 export type IntelbrasPhysicalCommandType = "arm" | "disarm";
 
+export const intelbrasZoneBypassInputSchema = z.object({
+  alarmSystemId: z.number(),
+  incidentId: z.number().optional(),
+  commandType: z.enum(["isolate_zone", "restore_zone"]),
+  zoneNumber: z.number().int().min(1, "O setor deve estar entre 1 e 64").max(64, "O setor deve estar entre 1 e 64"),
+  reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
+});
+
+export function validateIntelbrasZoneBypassTarget(input: {
+  commandType: "isolate_zone" | "restore_zone";
+  zoneNumber: number;
+}) {
+  if (input.commandType !== "isolate_zone" && input.commandType !== "restore_zone") {
+    return "A AMT-8000 aceita somente Inibir ou Restaurar setor físico nesta etapa";
+  }
+  if (!Number.isInteger(input.zoneNumber) || input.zoneNumber < 1 || input.zoneNumber > 64) {
+    return "O setor da AMT-8000 deve estar entre 1 e 64";
+  }
+  return undefined;
+}
+
 const COMPATEC_LINE_END = "\r\n";
 const COMPATEC_ALL_SECTORS_MASK = "03FF";
 const COMPATEC_ZONE_ISOLATION_FLAG = "0008";

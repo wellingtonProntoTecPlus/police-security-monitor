@@ -188,3 +188,36 @@ O terceiro teste real, em 10/12/2026 às 04:18–04:19 UTC, homologou o Arme/Des
 5. **Pendente:** se `0xFF` não estiver disponível em outra versão/firmware, testar `0x00` como alternativa e registrar o NACK retornado.
 
 Depois da homologação de Arme/Desarme, a próxima etapa é validar `401F` (bypass) e `0B4A` (status completo). Arme Stay (`401E` operação `0x02`) fica para depois, conforme orientação do usuário para esta central.
+
+## Bypass de setor (`401F`) — implementado, pendente de teste real
+
+O comando `401F` inibe ou restaura um setor quando a AMT-8000 está **desarmada**. A planilha documenta a Data como pares `<Zone Index><Zone State>`, com `0x01` para inibir e `0x00` para restaurar; o firmware da bancada trabalha com setores de 1 a 64.
+
+Vetores usados no transporte e nos testes:
+
+| Ação | Quadro |
+| --- | --- |
+| Inibir setor 1 | `00 00 01 15 00 04 40 1F 01 01 B0` |
+| Restaurar setor 1 | `00 00 01 15 00 04 40 1F 01 00 B1` |
+| Inibir setor 20 | `00 00 01 15 00 04 40 1F 14 01 A5` |
+| Restaurar setor 20 | `00 00 01 15 00 04 40 1F 14 00 A4` |
+| Inibir setor 64 | `00 00 01 15 00 04 40 1F 40 01 F1` |
+| ACK 401F sem dados | `01 15 00 00 00 02 40 1F B6` |
+
+O fluxo é o mesmo do Arme/Desarme: F0F0 com a Senha Master, `401F`, F0F1. A diferença é que o estado é revalidado como desarmado antes do F0F0 e novamente depois do aceite; se a central for armada no meio do caminho, o comando é bloqueado. O `401F` não usa o fallback de partição do `401E` e um NACK é rejeição definitiva.
+
+A planilha não fixa o formato do ACK do `401F`. O parser aceita ACK vazio, eco do par zona/estado ou um mapa maior, sempre preservando os bytes brutos. Um ACK válido confirma apenas o **recebimento**, não o estado final; a confirmação do estado depende do evento Contact ID `570` (inibição) ou `571` (restauração). Por isso o comando fica como `responded` com `panelConfirmedAt` nulo e a nota da ocorrência registra “RESPOSTA 401F RECEBIDA”.
+
+No painel da ocorrência, o switch “Inibir” da Intelbras envia o `401F` direto, sem modal e sem texto técnico. O switch muda de forma otimista, volta ao estado anterior se a central recusar e fica desabilitado enquanto a central estiver armada ou o comando estiver pendente. O evento Socket.IO `remote_command_ack` informa zona e estado para reconciliar o switch; ao desarmar, os switches são limpos como já ocorre na transição armado → desarmado.
+
+A rota `remoteCommand.sendIntelbrasZoneBypass` valida bancada, sessão ativa, Senha Master cadastrada, estado desarmado e zona de 1 a 64, e usa a reserva exclusiva para impedir dois comandos físicos simultâneos. O payload auditável não contém a senha.
+
+### Roteiro de teste na bancada 0049
+
+1. Confirme no aplicativo oficial que a central está desarmada.
+2. Abra uma ocorrência da conta 0049 e ligue o switch “Inibir” do setor 1.
+3. Acompanhe no log `[ISEC-V2]` a sequência F0F0 → `401F` → F0F1 e registre os bytes do ACK ou do NACK.
+4. Confira o evento Contact ID `570` e o estado do setor no aplicativo oficial.
+5. Desligue o switch para restaurar o setor e confira o evento `571`.
+
+Se o ACK real vier em um formato diferente, ajustar `parseIntelbrasAmt8000BypassResponse` com base no quadro observado.

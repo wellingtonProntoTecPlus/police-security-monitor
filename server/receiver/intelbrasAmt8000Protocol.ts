@@ -36,6 +36,7 @@ export const INTELBRAS_AMT8000_OPERATION_ARM_STAY = 0x02;
 export const INTELBRAS_AMT8000_OPERATION_FORCE_ARM = 0x03;
 
 export type IntelbrasAmt8000CommandType = "arm" | "disarm" | "arm_stay";
+export type IntelbrasAmt8000ZoneCommandType = "isolate_zone" | "restore_zone";
 
 export type IntelbrasAmt8000Frame = {
   destinationId: number;
@@ -187,6 +188,28 @@ export function buildIntelbrasAmt8000ArmDisarmFrame(input: {
   });
 }
 
+/**
+ * 401F — altera o bypass de uma zona. A planilha da AMT-8000 documenta o
+ * campo Data como pares <Zone Index><Zone State>; para uma zona, o quadro
+ * tem exatamente dois bytes de dados. O índice 0xFF é reservado ao comando
+ * de todas as zonas, que esta etapa não usa porque a interface opera setor
+ * por setor.
+ */
+export function buildIntelbrasAmt8000BypassFrame(input: {
+  zoneNumber: number;
+  commandType: IntelbrasAmt8000ZoneCommandType;
+  sourceId?: number;
+}): Buffer {
+  if (!Number.isInteger(input.zoneNumber) || input.zoneNumber < 1 || input.zoneNumber > 64) {
+    throw new Error("A zona da AMT-8000 deve estar entre 1 e 64");
+  }
+  return buildIntelbrasAmt8000Frame({
+    command: INTELBRAS_AMT8000_COMMAND_BYPASS,
+    sourceId: input.sourceId ?? INTELBRAS_AMT8000_SOURCE_ID,
+    data: [input.zoneNumber, input.commandType === "isolate_zone" ? 0x01 : 0x00],
+  });
+}
+
 export function buildIntelbrasAmt8000DisconnectFrame(sourceId = INTELBRAS_AMT8000_SOURCE_ID): Buffer {
   return buildIntelbrasAmt8000Frame({
     command: INTELBRAS_AMT8000_COMMAND_DISCONNECT,
@@ -284,6 +307,43 @@ export function isIntelbrasAmt8000AllPartitions(partition: number) {
   return partition === 0x00 || partition === 0xFF;
 }
 
+export type IntelbrasAmt8000BypassResponse = {
+  acknowledged: boolean;
+  zoneNumber?: number;
+  bypassed?: boolean;
+  rawData: Buffer;
+};
+
+/**
+ * O 401F é respondido com ACK/NACK. A planilha não fixa um formato único para
+ * o ACK; algumas versões devolvem um 401F sem dados e outras ecoam o par
+ * zona/estado. O parser aceita os dois formatos e preserva os bytes brutos
+ * para diagnóstico. Um F0FD é tratado antes, como NACK.
+ */
+export function parseIntelbrasAmt8000BypassResponse(frame: IntelbrasAmt8000Frame): IntelbrasAmt8000BypassResponse | undefined {
+  if (frame.command !== INTELBRAS_AMT8000_COMMAND_BYPASS) return undefined;
+  const zoneNumber = frame.data.length >= 2 ? frame.data[0]! : undefined;
+  const bypassed = frame.data.length >= 2 ? frame.data[1] === 0x01 : undefined;
+  return { acknowledged: true, zoneNumber, bypassed, rawData: Buffer.from(frame.data) };
+}
+
+export function isIntelbrasAmt8000BypassConfirmed(input: {
+  zoneNumber: number;
+  commandType: IntelbrasAmt8000ZoneCommandType;
+  response: IntelbrasAmt8000BypassResponse;
+}) {
+  if (!input.response.acknowledged) return false;
+  // Respostas com mais de dois bytes podem ser um mapa de zonas; nesse caso
+  // o ACK confirma o processamento, mas o estado final fica para o evento
+  // Contact ID 570/571.
+  if (input.response.rawData.length > 2) return true;
+  if (input.response.zoneNumber !== undefined && input.response.zoneNumber !== input.zoneNumber) return false;
+  if (input.response.bypassed !== undefined) {
+    return input.response.bypassed === (input.commandType === "isolate_zone");
+  }
+  return true;
+}
+
 export function isIntelbrasAmt8000ArmDisarmConfirmed(input: {
   commandType: IntelbrasAmt8000CommandType;
   partition: number;
@@ -331,6 +391,7 @@ export const INTELBRAS_AMT8000_NACK_MESSAGES: Record<number, string> = {
   0x20: "Partição sem zonas habilitadas",
   0x21: "Sem permissão para o comando",
   0x22: "Usuário sem partições definidas",
+  0x26: "Sistema não particionado",
   0x27: "Zonas abertas; a central não armou",
   0x2e: "Falha ao ativar/desativar a central",
   0x2f: "Sem permissão de Arme Stay",
@@ -363,5 +424,23 @@ export function buildIntelbrasAmt8000CommandPayload(input: {
     partition: input.partition,
     frames: [actionFrame.toString("hex").match(/../g)?.join(" ").toUpperCase() || ""],
     note: "Ação preparada para o fluxo autenticado F0F0 → 401E → F0F1; a senha nunca é persistida no payload.",
+  });
+}
+
+export function buildIntelbrasAmt8000BypassPayload(input: {
+  commandType: IntelbrasAmt8000ZoneCommandType;
+  zoneNumber: number;
+}) {
+  const actionFrame = buildIntelbrasAmt8000BypassFrame(input);
+  return JSON.stringify({
+    protocol: "Intelbras ISECnet V2 / AMT-8000",
+    mode: "physical",
+    transport: "isecnet_v2",
+    command: "401F",
+    commandType: input.commandType,
+    zoneNumber: input.zoneNumber,
+    bypassState: input.commandType === "isolate_zone" ? "annulled" : "restored",
+    frames: [actionFrame.toString("hex").match(/../g)?.join(" ").toUpperCase() || ""],
+    note: "Ação de bypass preparada para o fluxo autenticado F0F0 → 401F → F0F1; a senha nunca é persistida no payload.",
   });
 }

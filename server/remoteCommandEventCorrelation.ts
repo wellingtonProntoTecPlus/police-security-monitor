@@ -166,6 +166,11 @@ export function isConfirmedRemoteCommandEventMatch(
   return Math.abs(event.receivedAt.getTime() - command.panelConfirmedAt.getTime()) <= windowMs;
 }
 
+export function isIntelbrasBypassAckResponse(commandType?: string | null, response?: string | null) {
+  return (commandType === "isolate_zone" || commandType === "restore_zone")
+    && /Resposta 401F/.test(response || "");
+}
+
 export function buildRemoteCommandIncidentNotes(input: {
   commandId: number;
   commandLabel: string;
@@ -180,10 +185,11 @@ export function buildRemoteCommandIncidentNotes(input: {
 }) {
   const isZoneConfiguration = input.commandType === "configure_zones";
   const isZoneBypassCommand = input.commandType === "isolate_zone" || input.commandType === "restore_zone" || isZoneConfiguration;
+  const isIntelbrasBypassAck = isIntelbrasBypassAckResponse(input.commandType, input.response);
   const isCompatecArmDisarmAck = (input.commandType === "arm" || input.commandType === "disarm")
     && /(?:^|\n)MB=KA4(?:\[[^\]\r\n]*\])?\r?$/m.test(input.response || "");
   const rows = [
-    `[COMANDO REMOTO #${input.commandId} ${isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`,
+    `[COMANDO REMOTO #${input.commandId} ${isIntelbrasBypassAck ? "RESPOSTA 401F RECEBIDA" : isZoneBypassCommand ? "RESPOSTA KA1 RECEBIDA" : isCompatecArmDisarmAck ? "RESPOSTA KA4 RECEBIDA" : "CONFIRMADO"}]`,
     `Ação: ${input.commandLabel}`,
     "Origem: PoliceCentral (Central de Monitoramento)",
     `Operador: ${input.operatorName}`,
@@ -193,6 +199,8 @@ export function buildRemoteCommandIncidentNotes(input: {
   if (input.reason) rows.push(`Motivo: ${input.reason}`);
   rows.push(isZoneConfiguration
     ? "Resultado: resposta KA1 recebida; indica que a central recebeu a configuração. Os estados finais dos setores não foram confirmados; nenhum AK4 foi enviado."
+    : isIntelbrasBypassAck
+    ? "Resultado: resposta 401F recebida; indica que a AMT-8000 recebeu o comando, não confirma o estado final do bypass. O evento Contact ID 570/571 confirma a inibição/restauração."
     : isZoneBypassCommand
     ? "Resultado: resposta KA1 recebida; indica que a central recebeu o comando, não confirma o estado final do bypass."
     : isCompatecArmDisarmAck
