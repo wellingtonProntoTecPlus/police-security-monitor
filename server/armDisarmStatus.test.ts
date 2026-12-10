@@ -165,6 +165,52 @@ describe("status operacional de arme e desarme", () => {
     expect(statuses[0].mode).toBeUndefined();
   });
 
+  it("mantém o Arme Stay depois do evento de Arme normal enviado pela central", () => {
+    const statuses = mergeIntelbrasCommandStatuses([
+      { account: "0049", qualifier: "R", receivedAt: new Date("2026-12-10T12:05:05.000Z"), alarmSystemId: 29, brand: "INTELBRAS", eventCode: "407", state: "armed" },
+    ], [{ id: 29, account: "0049" }], [{
+      alarmSystemId: 29,
+      commandId: 505,
+      commandType: "arm_stay",
+      executedAt: new Date("2026-12-10T12:05:00.000Z"),
+    }]);
+
+    expect(statuses[0]).toMatchObject({ state: "armed", mode: "stay", eventCode: "407" });
+  });
+
+  it("não mantém o Arme Stay quando um Desarme aconteceu depois do comando", () => {
+    const statuses = mergeIntelbrasCommandStatuses([
+      { account: "0049", qualifier: "R", receivedAt: new Date("2026-12-10T12:07:00.000Z"), alarmSystemId: 29, brand: "INTELBRAS", eventCode: "407", state: "armed" },
+    ], [{ id: 29, account: "0049" }], [{
+      alarmSystemId: 29,
+      commandId: 505,
+      commandType: "arm_stay",
+      executedAt: new Date("2026-12-10T12:05:00.000Z"),
+    }], new Map([[29, new Date("2026-12-10T12:06:00.000Z")]]));
+
+    expect(statuses[0]).toMatchObject({ state: "armed" });
+    expect(statuses[0].mode).toBeUndefined();
+  });
+
+  it("não mantém o Arme Stay quando um Arme normal foi confirmado depois", () => {
+    const statuses = mergeIntelbrasCommandStatuses([
+      { account: "0049", qualifier: "R", receivedAt: new Date("2026-12-10T12:07:00.000Z"), alarmSystemId: 29, brand: "INTELBRAS", eventCode: "407", state: "armed" },
+    ], [{ id: 29, account: "0049" }], [{
+      alarmSystemId: 29,
+      commandId: 505,
+      commandType: "arm_stay",
+      executedAt: new Date("2026-12-10T12:05:00.000Z"),
+    }, {
+      alarmSystemId: 29,
+      commandId: 506,
+      commandType: "arm",
+      executedAt: new Date("2026-12-10T12:06:00.000Z"),
+    }]);
+
+    expect(statuses[0]).toMatchObject({ state: "armed" });
+    expect(statuses[0].mode).toBeUndefined();
+  });
+
   it("mantém o evento Contact ID posterior ao comando Intelbras", () => {
     const statuses = mergeIntelbrasCommandStatuses([
       { account: "0049", qualifier: "E", receivedAt: new Date("2026-12-10T12:10:00.000Z"), alarmSystemId: 29, brand: "INTELBRAS", eventCode: "401", state: "disarmed" },
@@ -202,6 +248,24 @@ describe("status operacional de arme e desarme", () => {
       { alarmSystemId: 29, commandType: "isolate_zone", zoneNumber: 1, executedAt: new Date("2026-12-10T12:07:00.000Z") },
       { alarmSystemId: 29, commandType: "isolate_zone", zoneNumber: 2, executedAt: new Date("2026-12-10T12:07:00.000Z") },
     ]);
+
+    expect(zones.get(29)).toEqual([2]);
+  });
+
+  it("não considera zonas inibidas antes do último Desarme", () => {
+    const zones = getIntelbrasBypassedZoneNumbers([
+      { alarmSystemId: 29, commandType: "isolate_zone", zoneNumber: 1, executedAt: new Date("2026-12-10T12:07:00.000Z") },
+      { alarmSystemId: 29, commandType: "isolate_zone", zoneNumber: 2, executedAt: new Date("2026-12-10T12:08:00.000Z") },
+    ], new Map([[29, new Date("2026-12-10T12:10:00.000Z")]]));
+
+    expect(zones.get(29)).toBeUndefined();
+  });
+
+  it("considera a zona inibida novamente depois do último Desarme", () => {
+    const zones = getIntelbrasBypassedZoneNumbers([
+      { alarmSystemId: 29, commandType: "isolate_zone", zoneNumber: 1, executedAt: new Date("2026-12-10T12:07:00.000Z") },
+      { alarmSystemId: 29, commandType: "isolate_zone", zoneNumber: 2, executedAt: new Date("2026-12-10T12:11:00.000Z") },
+    ], new Map([[29, new Date("2026-12-10T12:10:00.000Z")]]));
 
     expect(zones.get(29)).toEqual([2]);
   });

@@ -53,12 +53,21 @@ export type IntelbrasZoneCommandStatus = {
   executedAt: Date | null;
 };
 
-/** Retorna as zonas que continuam inibidas, considerando o último comando de cada zona. */
-export function getIntelbrasBypassedZoneNumbers(commands: IntelbrasZoneCommandStatus[]) {
+/**
+ * Retorna as zonas que continuam inibidas, considerando o último comando de
+ * cada zona. O manual da AMT-8000 restaura as zonas inibidas quando a central
+ * é desarmada; por isso, comandos anteriores ao último Desarme são ignorados.
+ */
+export function getIntelbrasBypassedZoneNumbers(
+  commands: IntelbrasZoneCommandStatus[],
+  clearedAtBySystem: ReadonlyMap<number, Date> = new Map(),
+) {
   const latestBySystemZone = new Map<string, IntelbrasZoneCommandStatus>();
   for (const command of commands) {
     const zoneNumber = Number(command.zoneNumber);
     if (!Number.isInteger(zoneNumber) || zoneNumber < 1) continue;
+    const clearedAt = clearedAtBySystem.get(command.alarmSystemId);
+    if (clearedAt && (!command.executedAt || command.executedAt.getTime() <= clearedAt.getTime())) continue;
     const key = `${command.alarmSystemId}:${zoneNumber}`;
     if (!latestBySystemZone.has(key)) latestBySystemZone.set(key, command);
   }
@@ -169,6 +178,7 @@ export function mergeIntelbrasCommandStatuses(
   statuses: LatestArmDisarmStatus[],
   systems: ArmDisarmStatusSystem[],
   commands: IntelbrasArmCommandStatus[],
+  latestDisarmBySystem: ReadonlyMap<number, Date> = new Map(),
 ): LatestArmDisarmStatus[] {
   const systemsById = new Map(systems.map((system) => [system.id, system]));
   const statusBySystem = new Map(statuses.map((status) => [status.alarmSystemId, status]));
@@ -208,6 +218,26 @@ export function mergeIntelbrasCommandStatuses(
       source: "intelbras_command",
       commandId: command.commandId,
     });
+  }
+
+  // O Contact ID de Arme não carrega o modo Stay. Depois do 401E confirmado,
+  // a central envia um evento de Arme normal; ele não pode apagar o amarelo.
+  // O modo permanece até um Desarme posterior (evento ou comando).
+  const latestCommandBySystem = new Map<number, IntelbrasArmCommandStatus>();
+  for (const command of commands) {
+    if (!command.executedAt) continue;
+    const current = latestCommandBySystem.get(command.alarmSystemId);
+    if (!current?.executedAt || current.executedAt.getTime() < command.executedAt.getTime()) {
+      latestCommandBySystem.set(command.alarmSystemId, command);
+    }
+  }
+  for (const [alarmSystemId, command] of Array.from(latestCommandBySystem.entries())) {
+    if (command.commandType !== "arm_stay" || !command.executedAt) continue;
+    const status = statusBySystem.get(alarmSystemId);
+    if (!status || status.state !== "armed" || status.mode === "stay") continue;
+    const lastDisarm = latestDisarmBySystem.get(alarmSystemId);
+    if (lastDisarm && lastDisarm.getTime() > command.executedAt.getTime()) continue;
+    statusBySystem.set(alarmSystemId, { ...status, mode: "stay" as const });
   }
 
   return Array.from(statusBySystem.values());

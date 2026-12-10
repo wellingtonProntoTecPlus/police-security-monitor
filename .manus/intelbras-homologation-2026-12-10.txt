@@ -177,3 +177,13 @@ Sétima rodada (10/12/2026, ~14:55 UTC) — ajustes visuais e cadastro de vídeo
 - Consulta de status do Dashboard reduzida para 5 s quando há ocorrência selecionada; 30 s sem atendimento.
 - Mensagens de rodapé dos comandos Intelbras simplificadas, sem 401E/401F/45AF/F0F0/F0F1/MAC/partição/ACK/NACK.
 - Testes: `pnpm check` passou; suíte completa 1007 passou/122 skipped; build gerado. Deploy pendente.
+
+## 2026-12-10 16:02 UTC — mensagens operacionais e deploy confirmado
+
+- Commit `aa41587` (`fix: simplificar mensagens dos comandos no painel`) publicado na VPS.
+- As mensagens de retorno de Arme, Desarme, consultas de status/setores, inibição/restauração de setores e PGM deixam de repassar texto técnico da central; falhas passam por tradução para linguagem de operador.
+- A simplificação foi aplicada também aos fluxos Compatec e Vetti, sem alterar o envio dos comandos.
+- VPS em `aa41587`; `dist/index.js` gerado às 16:01 UTC; PM2 `police-central` online, 0 unstable restarts; portas 3000/80/443 ativas; HTTPS `/login` e `www` respondendo 200.
+- Bundle publicado contém “ARME STAY”, “Armado Stay”, “Armado Parcial” e a nova mensagem de consulta.
+- Testes: `pnpm check` passou; suíte completa 1007 passou/122 skipped; `pnpm build` passou.
+- Pendente: validação visual e funcional do usuário na bancada 0049 (PGM centralizada, quatro cores, Arme Stay e tempo de atualização do status).

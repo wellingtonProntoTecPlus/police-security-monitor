@@ -5600,6 +5600,16 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
     lastEvents.filter((event) => isArmDisarmStatusEvent(event)),
     systems,
   );
+  // O evento de Arme enviado depois do 401E não informa se foi Stay. Para não
+  // apagar o amarelo, guardamos o Desarme mais recente de cada sistema e só
+  // mantemos o Stay enquanto nenhum Desarme posterior tiver chegado.
+  const latestDisarmBySystem = new Map<number, Date>();
+  for (const event of lastEvents) {
+    if (!event.alarmSystemId || !event.receivedAt || latestDisarmBySystem.has(event.alarmSystemId)) continue;
+    if (classifyContactIdOperationalEvent(event).kind === "disarm") {
+      latestDisarmBySystem.set(event.alarmSystemId, event.receivedAt);
+    }
+  }
   const compatecSystemIds = systems.filter((system) => system.brand === "COMPATEC").map((system) => system.id);
   let mergedStatuses = latestStatuses;
   if (compatecSystemIds.length > 0) {
@@ -5644,6 +5654,14 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
         latestIntelbrasCommandBySystem.set(command.alarmSystemId, command);
       }
     }
+    const bypassClearedAtBySystem = new Map(latestDisarmBySystem);
+    for (const command of Array.from(latestIntelbrasCommandBySystem.values())) {
+      if (command.commandType !== "disarm" || !command.executedAt) continue;
+      const current = bypassClearedAtBySystem.get(command.alarmSystemId);
+      if (!current || command.executedAt.getTime() > current.getTime()) {
+        bypassClearedAtBySystem.set(command.alarmSystemId, command.executedAt);
+      }
+    }
     const intelbrasZoneRows = await db.select({
       alarmSystemId: alarmRemoteCommands.alarmSystemId,
       commandType: alarmRemoteCommands.commandType,
@@ -5655,7 +5673,7 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
       inArray(alarmRemoteCommands.commandType, ["isolate_zone", "restore_zone"]),
       eq(alarmRemoteCommands.status, "responded"),
     )).orderBy(desc(alarmRemoteCommands.executedAt), desc(alarmRemoteCommands.id)).limit(1000);
-    const bypassedZonesBySystem = getIntelbrasBypassedZoneNumbers(intelbrasZoneRows);
+    const bypassedZonesBySystem = getIntelbrasBypassedZoneNumbers(intelbrasZoneRows, bypassClearedAtBySystem);
     mergedStatuses = mergeIntelbrasCommandStatuses(
       mergedStatuses,
       systems,
@@ -5666,6 +5684,7 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
         executedAt: command.executedAt,
         bypassedZoneNumbers: bypassedZonesBySystem.get(command.alarmSystemId) || [],
       })),
+      latestDisarmBySystem,
     );
     mergedStatuses = mergedStatuses.map((status) => {
       const system = systemsById.get(status.alarmSystemId);
