@@ -1308,7 +1308,9 @@ export default function Dashboard() {
             const zone = activeTreatmentZonesRef.current.find((item: any) => Number(item.zoneNumber) === ackZoneNumber);
             if (zone) setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: ackBypassed }));
           }
-          const message = ev.commandType === "arm"
+          const message = typeof ackZoneNumber === "number" && typeof ackBypassed === "boolean"
+            ? `Setor ${String(ackZoneNumber).padStart(3, "0")} ${ackBypassed ? "inibido" : "restaurado"}.`
+            : ev.commandType === "arm"
             ? "Arme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final."
             : ev.commandType === "disarm"
               ? "Desarme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final."
