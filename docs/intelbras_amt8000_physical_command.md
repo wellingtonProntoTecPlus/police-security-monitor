@@ -38,7 +38,7 @@ Device type (1) | Senha (6) | Software version (2)
 - A senha tem 4 ou 6 dígitos; cada byte representa um dígito. O dígito `0` é enviado como `0x0A`.
 - Senha de 4 dígitos completa as duas posições restantes com `0x00`.
 - A versão do software é `0x01 0x00` (versão 1.0), conforme a planilha da AMT-8000. O SDK genérico de fotos chama o mesmo campo de “uso futuro” e usa `00 00`; o builder aceita esse formato para testes históricos, mas o padrão operacional é `01 00`.
-- O F0F0 é enviado com `DST = 0000` e `SRC = 0000`, como nos exemplos oficiais da AMT-8000. O `401E` usa `SRC = 0115`.
+- O F0F0 operacional é enviado com `DST = 0000` e `SRC = 0115`, o mesmo `SRC` do `401E`, para que a central associe a autenticação ao dispositivo que envia o comando. Os vetores históricos do SDK usam `SRC = 0000` e continuam reproduzidos nos testes do builder.
 - A resposta esperada é um F0F0 com um byte: `00` = conexão aceita; `01` = senha incorreta; `02` = versão incorreta; `03` = central retornará chamada; `04` = aguardando permissão.
 
 ### 2. Comando 401E
@@ -72,6 +72,8 @@ A confirmação do comando compara o estado retornado com a operação solicitad
 
 Após o 401E, o servidor envia `F0F1` com `SRC = 0115` e aguarda `F0FE`. Se a central responder `F0FE`, a sessão é considerada encerrada. Se o `F0FE` não chegar em 12 segundos, o comando já confirmado permanece registrado e a auditoria informa que apenas o encerramento não foi confirmado.
 
+Um NACK recebido em resposta ao próprio `F0F1` encerra o comando imediatamente, sem reenviar o `F0F1`. Se o `401E` já tinha confirmado a ação, o comando permanece `responded`; caso contrário, é marcado `failed`. Esse tratamento evita o laço que mantinha o comando preso em `sent` quando a central repetia `NACK 0x1F`.
+
 ## Vetores oficiais conferidos
 
 ```
@@ -90,6 +92,12 @@ F0F0 operacional, device type 02, senha 0236, versão 1.0:
 F0F0 operacional, device type 02, senha 1234, versão 1.0:
 00 00 00 00 00 0B F0 F0 02 01 02 03 04 00 00 01 00 F3
 
+F0F0 operacional com SRC 0115, device type 02, senha 123456, versão 1.0:
+00 00 01 15 00 0B F0 F0 02 01 02 03 04 05 06 01 00 E4
+
+F0F0 operacional com SRC 0115, device type 02, senha 1234, versão 1.0:
+00 00 01 15 00 0B F0 F0 02 01 02 03 04 00 00 01 00 E7
+
 401E armar partição 1:
 00 00 01 15 00 04 40 1E 01 01 B1
 
@@ -105,12 +113,26 @@ Resposta 401E desarmada:
 NACK 0x22 (usuário sem partições definidas):
 01 15 00 00 00 03 F0 FD 22 C7
 
+NACK 0x1F (autenticação necessária):
+01 15 00 00 00 03 F0 FD 1F FA
+
 F0F1:
 00 00 01 15 00 02 F0 F1 E8
 
 F0FE:
 01 15 00 00 00 02 F0 FE E7
 ```
+
+## Resultado da bancada 0049 em 2026-12-10
+
+O primeiro teste real de Desarme enviou o F0F0 com `SRC 0000` e recebeu `00` (conexão aceita). Em seguida, o `401E` de Desarme foi enviado com `SRC 0115` e a central respondeu `NACK 0x1F` (“Autenticação necessária”). O comando 272 não desarmou a central. O tratamento antigo do NACK reenviava `F0F1` a cada NACK recebido, criando um laço e mantendo o comando em `sent`; isso bloqueou uma segunda tentativa na interface.
+
+Correções aplicadas antes do novo teste:
+
+- o F0F0 operacional passou a usar `SRC 0115`, alinhado ao `401E`;
+- o primeiro NACK do `401E` envia um único `F0F1`;
+- um NACK em resposta ao `F0F1` encerra o comando sem novo reenvio;
+- o log `[ISEC-V2] RX ...` registra os quadros recebidos, sem imprimir a senha do F0F0 de saída.
 
 ## NACKs mapeados
 
@@ -147,10 +169,11 @@ F0FE:
 
 ## O que ainda falta validar na bancada
 
-1. Se a AMT-8000 aceita o F0F0 com `SRC 0000`, `device type 02` e versão `01 00`.
+1. Se a AMT-8000 aceita o F0F0 com `SRC 0115`, `device type 02` e versão `01 00` e passa a aceitar o `401E` sem `NACK 0x1F`.
 2. Se o `401E` retorna o status coerente com o estado real da partição 1.
 3. Se o `F0F1` recebe `F0FE` sem derrubar o socket de monitoramento.
 4. Se o evento Contact ID `401 R/E` chega depois do comando e atualiza o botão da ocorrência.
 5. Se a Senha Master cadastrada tem permissão para a partição 1; caso contrário, ler o NACK e ajustar a credencial ou a programação da central.
+6. Se o `NACK 0x1F` persistir mesmo com `SRC 0115`, testar `device type 01` (software de programação) e confirmar no teclado/app oficial qual usuário/senha tem permissão de Arme/Desarme.
 
 Depois da homologação de Arme/Desarme, a próxima etapa é validar `401F` (bypass) e `0B4A` (status completo). Arme Stay (`401E` operação `0x02`) fica para depois, conforme orientação do usuário para esta central.

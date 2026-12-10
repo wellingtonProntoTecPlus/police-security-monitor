@@ -42,6 +42,17 @@ describe("ISECnet V2 da AMT-8000", () => {
     expect(buildIntelbrasAmt8000AuthFrame({ password: "0236" })).toEqual(Buffer.from("00000000000BF0F0020A02030600000100FA", "hex"));
   });
 
+  it("usa SRC 0115 na autenticação operacional para casar com o 401E", () => {
+    expect(buildIntelbrasAmt8000AuthFrame({
+      password: "123456",
+      sourceId: INTELBRAS_AMT8000_SOURCE_ID,
+    })).toEqual(Buffer.from("00000115000BF0F0020102030405060100E4", "hex"));
+    expect(buildIntelbrasAmt8000AuthFrame({
+      password: "1234",
+      sourceId: INTELBRAS_AMT8000_SOURCE_ID,
+    })).toEqual(Buffer.from("00000115000BF0F0020102030400000100E7", "hex"));
+  });
+
   it("completa senha de 4 dígitos com dois bytes zero e rejeita senha fora do padrão", () => {
     expect(buildIntelbrasAmt8000AuthFrame({ password: "1234" })).toEqual(Buffer.from("00000000000BF0F0020102030400000100F3", "hex"));
     expect(() => buildIntelbrasAmt8000AuthFrame({ password: "12345" })).toThrow("4 ou 6");

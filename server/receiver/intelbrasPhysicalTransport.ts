@@ -283,7 +283,13 @@ export async function deliverPendingIntelbrasPhysicalCommand(system: { id: numbe
 
   let authFrame: Buffer;
   try {
-    authFrame = buildIntelbrasAmt8000AuthFrame({ password: masterPassword });
+    // A planilha exemplifica o F0F0 com SRC 0000, mas o 401E é enviado por
+    // 0115. A AMT-8000 autentica o dispositivo de origem; usar o mesmo SRC
+    // evita que a central aceite o F0F0 e depois recuse o 401E com NACK 0x1F.
+    authFrame = buildIntelbrasAmt8000AuthFrame({
+      password: masterPassword,
+      sourceId: INTELBRAS_AMT8000_SOURCE_ID,
+    });
   } catch {
     await updateAlarmRemoteCommandDelivery(pending.id, {
       status: "failed",
@@ -333,6 +339,9 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
   const parsed = parseIntelbrasAmt8000Frame(frame);
   if (!parsed) return false;
   if (parsed.destinationId !== pending.sourceId && parsed.destinationId !== 0) return false;
+  // Diagnóstico de homologação: registra somente os quadros recebidos da
+  // central; o F0F0 de saída (que contém a senha) nunca é impresso.
+  console.log(`[ISEC-V2] RX ${frame.toString("hex").toUpperCase()} | comando ${pending.commandId} | etapa ${pending.stage}`);
 
   const nackCode = parseIntelbrasAmt8000Nack(parsed);
   if (nackCode !== undefined) {
@@ -346,9 +355,35 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
         panelConfirmedAt: null,
         executedAt: new Date(),
       });
-    } else {
-      await finishWithFailure(socket, pending, `A AMT-8000 recusou o comando: ${description}.`);
+      console.warn(`[ISEC-V2] INTELBRAS NACK 0x${nackCode.toString(16).toUpperCase().padStart(2, "0")} | comando ${pending.commandId}`);
+      return true;
     }
+
+    // Um NACK durante o encerramento é a resposta ao F0F1. Não reenviar o
+    // F0F1: isso criava um laço infinito e mantinha o comando preso em "sent".
+    if (pending.stage === "finish") {
+      pendingBySocket.delete(socket);
+      clearCommandTimeout(socket);
+      if (pending.confirmationRecorded) {
+        await updateAlarmRemoteCommandDelivery(pending.commandId, {
+          status: "responded",
+          responsePayload: `${pending.actionResponse || "Estado confirmado pela central."} A central respondeu NACK ${description} ao F0F1; a ação já estava confirmada pelo 401E.`,
+          executedAt: new Date(),
+        });
+      } else {
+        await updateAlarmRemoteCommandDelivery(pending.commandId, {
+          status: "failed",
+          responsePayload: `${pending.finalizationFailure || "A central não confirmou o estado solicitado."} A central respondeu NACK ${description} ao F0F1; sessão encerrada sem novo reenvio.`,
+          panelConfirmedAt: null,
+          executedAt: new Date(),
+        });
+      }
+      console.warn(`[ISEC-V2] INTELBRAS NACK 0x${nackCode.toString(16).toUpperCase().padStart(2, "0")} no encerramento | comando ${pending.commandId} | ${pending.confirmationRecorded ? "ação confirmada" : "falha"}`);
+      return true;
+    }
+
+    // NACK do 401E: envia o F0F1 uma única vez e aguarda o encerramento.
+    await finishWithFailure(socket, pending, `A AMT-8000 recusou o comando: ${description}.`);
     console.warn(`[ISEC-V2] INTELBRAS NACK 0x${nackCode.toString(16).toUpperCase().padStart(2, "0")} | comando ${pending.commandId}`);
     return true;
   }

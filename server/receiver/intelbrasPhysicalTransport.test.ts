@@ -20,7 +20,7 @@ import {
   sendIntelbrasPhysicalCommand,
   setIntelbrasPhysicalConfirmationEmitter,
 } from "./intelbrasPhysicalTransport";
-import { buildIntelbrasAmt8000AuthFrame } from "./intelbrasAmt8000Protocol";
+import { buildIntelbrasAmt8000AuthFrame, INTELBRAS_AMT8000_SOURCE_ID } from "./intelbrasAmt8000Protocol";
 import { INTELBRAS_PHYSICAL_COMMAND_ENABLED } from "@shared/remoteCommandCredentialProfiles";
 
 class FakeSocket extends EventEmitter {
@@ -104,7 +104,10 @@ describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
     expect(db.getAlarmRemoteCredentialForTransport).toHaveBeenCalledWith(system.id, "intelbras_master");
     expect(db.getAlarmRemoteCredentialForTransport).not.toHaveBeenCalledWith(system.id, "intelbras_remote_configuration");
     expect(socket.writes).toHaveLength(1);
-    expect(socket.writes[0]).toEqual(buildIntelbrasAmt8000AuthFrame({ password: "019985" }));
+    expect(socket.writes[0]).toEqual(buildIntelbrasAmt8000AuthFrame({
+      password: "019985",
+      sourceId: INTELBRAS_AMT8000_SOURCE_ID,
+    }));
     expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
       status: "sent",
       responsePayload: expect.stringContaining("F0F0"),
@@ -193,6 +196,32 @@ describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
     expect(socket.writes[2]).toEqual(Buffer.from("000001150002F0F1E8", "hex"));
     expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenCalledWith(7001, expect.objectContaining({
       responsePayload: expect.stringContaining("sem partições definidas"),
+    }));
+
+    // A central também pode responder NACK ao F0F1. O transporte não deve
+    // reenviar o encerramento nem manter o comando preso em "sent".
+    const finishConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0FD1FFA", "hex"));
+    expect(finishConsumed).toBe(true);
+    expect(socket.writes).toHaveLength(3);
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenLastCalledWith(7001, expect.objectContaining({
+      status: "failed",
+      responsePayload: expect.stringContaining("sem novo reenvio"),
+    }));
+  });
+
+  it("mantém a ação confirmada quando o NACK chega apenas no encerramento F0F1", async () => {
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+    await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000004401E0100B0", "hex"));
+
+    const finishConsumed = await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0FD1FFA", "hex"));
+
+    expect(finishConsumed).toBe(true);
+    expect(socket.writes).toHaveLength(3);
+    expect(db.updateAlarmRemoteCommandDelivery).toHaveBeenLastCalledWith(7001, expect.objectContaining({
+      status: "responded",
+      responsePayload: expect.stringContaining("já estava confirmada"),
     }));
   });
 

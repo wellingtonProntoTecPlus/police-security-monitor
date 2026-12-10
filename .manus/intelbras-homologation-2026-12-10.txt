@@ -22,7 +22,7 @@ Implementação atual da Intelbras:
 Decisão de protocolo importante:
 - A planilha específica da AMT-8000 documenta o F0F0 como `Device type (1) | Senha (6) | Software version (2)`, com versão `0x01 0x00`.
 - O SDK genérico de fotos documenta o mesmo campo como "uso futuro" e usa `00 00`.
-- O padrão operacional foi alterado para `device type 02`, `SRC 0000`, versão `01 00`, seguindo a planilha da AMT-8000. O builder aceita `softwareVersion: [0,0]` apenas para reproduzir vetores históricos.
+- O padrão operacional é `device type 02`, versão `01 00`. O F0F0 operacional passou a usar `SRC 0115`, o mesmo `SRC` do `401E`; o builder mantém `SRC 0000` como padrão histórico e aceita `softwareVersion: [0,0]` apenas para reproduzir vetores do SDK.
 - O 401E permanece com `SRC 0115`, partição 1 e operação `0x00`/`0x01`.
 - O F0F1 permanece com `SRC 0115`.
 
@@ -34,30 +34,47 @@ Vetores operacionais:
 - F0F0 senha 123456, device type 02, versão 1.0: `00 00 00 00 00 0B F0 F0 02 01 02 03 04 05 06 01 00 F0`
 - F0F0 senha 0236, device type 02, versão 1.0: `00 00 00 00 00 0B F0 F0 02 0A 02 03 06 00 00 01 00 FA`
 - F0F0 senha 1234, device type 02, versão 1.0: `00 00 00 00 00 0B F0 F0 02 01 02 03 04 00 00 01 00 F3`
+- F0F0 senha 123456, device type 02, versão 1.0, SRC 0115: `00 00 01 15 00 0B F0 F0 02 01 02 03 04 05 06 01 00 E4`
+- F0F0 senha 1234, device type 02, versão 1.0, SRC 0115: `00 00 01 15 00 0B F0 F0 02 01 02 03 04 00 00 01 00 E7`
 - 401E armar partição 1: `00 00 01 15 00 04 40 1E 01 01 B1`
 - 401E desarmar partição 1: `00 00 01 15 00 04 40 1E 01 00 B0`
 - Resposta 401E armada/pronta/habilitada: `01 15 00 00 00 04 40 1E 01 91 21`
 - Resposta 401E desarmada: `01 15 00 00 00 04 40 1E 01 00 B0`
 - NACK 0x22: `01 15 00 00 00 03 F0 FD 22 C7`
+- NACK 0x1F: `01 15 00 00 00 03 F0 FD 1F FA`
 - F0F1: `00 00 01 15 00 02 F0 F1 E8`
 - F0FE: `01 15 00 00 00 02 F0 FE E7`
 
+Resultado do primeiro teste real (10/12/2026, 02:50 UTC):
+- O usuário abriu ocorrência manual da conta 0049 e clicou em DESARMAR.
+- O F0F0 com `SRC 0000` foi aceito: a central respondeu `00 00 00 00 00 03 F0 F0 00 FC`.
+- O 401E de Desarme foi enviado com `SRC 0115`; a central respondeu `NACK 0x1F` ("Autenticação necessária").
+- O comando 272 ficou preso em `sent` porque cada NACK em resposta ao F0F1 chamava novamente `finishWithFailure`, reenviava F0F1 e reiniciava o timeout.
+- O comando não desarmou a central; o usuário confirmou pelo app oficial que ela continuou armada.
+- A conta 0049 está ativa, online, com `remoteCommandLabEnabled=1`; não há suspensão impedindo o teste. O NACK veio da própria AMT-8000.
+
+Correções aplicadas:
+- F0F0 operacional com `SRC 0115`.
+- NACK do 401E: envia F0F1 uma única vez.
+- NACK do F0F1: encerra o comando sem reenvio; se o 401E já confirmou a ação, mantém `responded`; senão marca `failed`.
+- Log `[ISEC-V2] RX ...` dos quadros recebidos, sem registrar a senha do F0F0 de saída.
+
 Testes:
-- `server/receiver/intelbrasAmt8000Protocol.test.ts`: 16 testes com vetores oficiais.
-- `server/receiver/intelbrasPhysicalTransport.test.ts`: 8 testes do fluxo, NACK, timeout e ausência de senha no histórico.
+- `server/receiver/intelbrasAmt8000Protocol.test.ts`: 17 testes com vetores oficiais e o vetor operacional com SRC 0115.
+- `server/receiver/intelbrasPhysicalTransport.test.ts`: 9 testes do fluxo, NACK do 401E, NACK do F0F1 sem laço, ação confirmada e ausência de senha no histórico.
 - `server/remoteCommandContract.test.ts`, `server/remoteCommandAuthorization.test.ts`, `server/remoteCommandCredentialProfiles.test.ts`, `client/src/pages/dashboardTreatmentPanels.test.ts`: atualizados.
 - `pnpm check` passou; testes direcionados passaram; `pnpm build` passou antes dos últimos ajustes de Dashboard e F0F0.
 
 Pendências:
-1. Publicar na VPS e validar o Desarme real na bancada 0049 (o painel está armado; último evento 401 R).
+1. Publicar a correção na VPS, liberar o comando 272 e repetir o Desarme na bancada 0049.
 2. Observar `[ISEC-V2]` e o histórico da central:
-   - F0F0 com SRC 0000, device type 02 e versão 01 00 é aceito?
+   - F0F0 com SRC 0115, device type 02 e versão 01 00 é aceito?
    - 401E retorna status coerente?
    - F0F1 retorna F0FE sem derrubar o socket?
    - o Contact ID 401 R/E chega e atualiza o botão?
 3. Se o F0F0 retornar "versão incorreta" (0x02), testar `softwareVersion: [0,0]`.
-4. Se o F0F0 não responder, testar SRC 0115 no F0F0 (o consume aceita DST 0 ou 0115).
+4. Se o NACK 0x1F persistir com SRC 0115, testar `device type 01` e confirmar no teclado/app oficial qual usuário/senha tem permissão de Arme/Desarme.
 5. Depois: 401F (bypass) e 0B4A (status completo); Arme Stay fica para depois nesta central.
 6. Em seguida, JFL, Vetti, ViaWeb e Radioenge. A Vetti já tem Desarme de bancada homologado; Arme/Stay/Zona ainda precisam de validação.
 
-Nenhum comando físico foi transmitido nesta etapa ainda. Nenhuma atualização da VPS foi realizada nesta retomada.
+O primeiro comando físico foi transmitido em 10/12/2026 e recebeu NACK 0x1F; a correção com SRC 0115 ainda precisa ser publicada e testada.
