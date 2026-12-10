@@ -61,12 +61,12 @@ export const remoteCommandSimulationInputSchema = z.object({
 export const intelbrasPhysicalCommandInputSchema = z.object({
   alarmSystemId: z.number(),
   incidentId: z.number().optional(),
-  commandType: z.enum(["arm", "disarm"]),
+  commandType: z.enum(["arm", "disarm", "arm_stay"]),
   reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
   partition: z.number().int().min(1).max(16).default(1),
 });
 
-export type IntelbrasPhysicalCommandType = "arm" | "disarm";
+export type IntelbrasPhysicalCommandType = "arm" | "disarm" | "arm_stay";
 
 export const intelbrasZoneBypassInputSchema = z.object({
   alarmSystemId: z.number(),
@@ -154,8 +154,8 @@ export function validateIntelbrasPhysicalTarget(input: {
   commandType: IntelbrasPhysicalCommandType;
   partition?: number | null;
 }) {
-  if (input.commandType !== "arm" && input.commandType !== "disarm") {
-    return "A AMT-8000 aceita somente Arme ou Desarme físico nesta etapa";
+  if (input.commandType !== "arm" && input.commandType !== "disarm" && input.commandType !== "arm_stay") {
+    return "A AMT-8000 aceita Arme, Arme Stay ou Desarme físico";
   }
   if (input.partition !== undefined && input.partition !== null && (input.partition < 1 || input.partition > 16)) {
     return "A partição da AMT-8000 deve estar entre 1 e 16";

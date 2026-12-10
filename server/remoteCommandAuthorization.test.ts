@@ -24,7 +24,7 @@ describe("autorização dos comandos MicroBus de bancada", () => {
 
   it("mantém o Arme/Desarme AMT-8000 limitado à bancada, à sessão física e à Senha Master", () => {
     expect(INTELBRAS_PHYSICAL_COMMAND_ENABLED).toBe(true);
-    expect(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE).toContain("ISECnet V2");
+    expect(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE).toContain("Comando indisponível");
     expect(source).toContain("sendIntelbrasPhysical: operatorProcedure");
     const physicalRoute = source.slice(source.indexOf("sendIntelbrasPhysical: operatorProcedure"), source.indexOf("queryVettiBenchStatus: operatorProcedure"));
     expect(physicalRoute).toContain("isPhysicalIntelbrasSystem(system)");
@@ -92,7 +92,7 @@ describe("autorização dos comandos MicroBus de bancada", () => {
     expect(armRoute).toContain("evaluateAlarmSchedule({");
     expect(armRoute).toContain("context?.schedules");
     expect(armRoute).toContain("areCompatecArmScheduleBasesAllowed(input.authorizationBasis, decisions)");
-    expect(armRoute).toContain("getCompatecArmAuditReason(input.authorizationBasis, currentState.id)");
+    expect(armRoute).toContain('getCompatecArmAuditReason(input.authorizationBasis, "id" in currentState ? currentState.id : undefined)');
     const dispatcher = databaseSource.slice(databaseSource.indexOf("export async function dispatchAlarmRemoteCommand"), databaseSource.indexOf("export async function expireStaleRemoteCommandDispatches"));
     expect(dispatcher).toContain("getCompatecArmStateEventIdFromAuditReason(command.reason)");
     expect(dispatcher).toContain("latestState?.id !== sourceStateEventId");
@@ -216,9 +216,9 @@ describe("autorização dos comandos MicroBus de bancada", () => {
     expect(zonePanelSource).not.toContain("Solicitado por");
     expect(zonePanelSource).toContain("Descrição / motivo: ${normalizedReason}");
     expect(zonePanelSource).not.toMatch(/buildCompatecZoneConfigurationFrames|\bAK[124]\b|\bKA1\b|quadros físicos/i);
-    expect(dashboardSource).toContain("Alteração dos setores enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel.");
-    expect(dashboardSource).toContain("Arme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final.");
-    expect(dashboardSource).toContain("Inibição de setor enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel.");
+    expect(dashboardSource).toContain("Setores atualizados com sucesso.");
+    expect(dashboardSource).toContain("Arme enviado com sucesso.");
+    expect(dashboardSource).toContain("Setor inibido com sucesso.");
     expect(dashboardSource).not.toContain("resposta MB=KA4 recebida");
     expect(dashboardSource).not.toContain("A resposta não confirma o estado final; confira o evento/status real do painel.");
     expect(dashboardSource).toContain("disabled>Arme por partição indisponível até homologação Compatec</Button>");

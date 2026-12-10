@@ -235,7 +235,7 @@ function isIntelbrasPgmCommandType(commandType: string): commandType is Intelbra
 }
 
 function isIntelbrasArmDisarmCommandType(commandType: string): commandType is IntelbrasAmt8000CommandType {
-  return commandType === "arm" || commandType === "disarm";
+  return commandType === "arm" || commandType === "disarm" || commandType === "arm_stay";
 }
 
 function describeIntelbrasZoneAction(commandType: IntelbrasAmt8000ZoneCommandType, zoneNumber: number) {
@@ -710,24 +710,13 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
       response: response.status,
     });
     pending.actionResponse = `Resposta 401E: partição ${describeIntelbrasPartition(response.partition)}, status 0x${response.status.raw.toString(16).toUpperCase().padStart(2, "0")} (${response.status.armed ? "armada" : "desarmada"}${response.status.stay ? ", stay" : ""}${response.status.readyToArm ? ", pronta" : ""}${response.status.enabled ? ", habilitada" : ""}); ${confirmed ? "estado desejado confirmado" : "estado desejado não confirmado"}.`;
+    let recorded: Awaited<ReturnType<typeof recordRemoteCommandConfirmation>> | undefined;
     if (confirmed) {
-      const recorded = await recordRemoteCommandConfirmation({
+      recorded = await recordRemoteCommandConfirmation({
         commandId: pending.commandId,
         responsePayload: pending.actionResponse,
       });
       pending.confirmationRecorded = recorded.recorded;
-      if (recorded.recorded) {
-        confirmationEmitter?.({
-          kind: "remote_command_confirmation",
-          alarmSystemId: recorded.alarmSystemId,
-          incidentId: recorded.incidentId || undefined,
-          commandId: recorded.commandId,
-          commandType: recorded.commandType,
-          actionLabel: recorded.actionLabel,
-          responsePayload: pending.actionResponse,
-          timestamp: new Date().toISOString(),
-        });
-      }
     }
 
     pending.stage = "finish";
@@ -737,7 +726,20 @@ export async function consumeIntelbrasPhysicalResponse(socket: net.Socket, frame
     await updateAlarmRemoteCommandDelivery(pending.commandId, {
       status: pending.confirmationRecorded ? "responded" : "sent",
       responsePayload: `${pending.actionResponse} Enviando F0F1 para encerrar a sessão remota.`,
+      executedAt: pending.confirmationRecorded ? new Date() : undefined,
     });
+    if (recorded?.recorded) {
+      confirmationEmitter?.({
+        kind: "remote_command_confirmation",
+        alarmSystemId: recorded.alarmSystemId,
+        incidentId: recorded.incidentId || undefined,
+        commandId: recorded.commandId,
+        commandType: recorded.commandType,
+        actionLabel: recorded.actionLabel,
+        responsePayload: pending.actionResponse,
+        timestamp: new Date().toISOString(),
+      });
+    }
     console.log(`[ISEC-V2] INTELBRAS 401E recebido | comando ${pending.commandId} | status 0x${response.status.raw.toString(16).toUpperCase().padStart(2, "0")} | ${confirmed ? "confirmado" : "não confirmado"}`);
     return true;
   }

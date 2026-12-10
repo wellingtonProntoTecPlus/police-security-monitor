@@ -72,6 +72,7 @@ describe("ISECnet V2 da AMT-8000", () => {
   it("monta o 401E de Arme e Desarme da partição 1 conforme o exemplo oficial", () => {
     expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 1, commandType: "arm" })).toEqual(Buffer.from("000001150004401E0101B1", "hex"));
     expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 1, commandType: "disarm" })).toEqual(Buffer.from("000001150004401E0100B0", "hex"));
+    expect(buildIntelbrasAmt8000ArmDisarmFrame({ partition: 1, commandType: "arm_stay" })).toEqual(Buffer.from("000001150004401E0102B2", "hex"));
     expect(() => buildIntelbrasAmt8000ArmDisarmFrame({ partition: 17, commandType: "arm" })).toThrow("0x00");
   });
 
@@ -101,6 +102,14 @@ describe("ISECnet V2 da AMT-8000", () => {
     expect(response?.status.armed).toBe(false);
     expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "disarm", partition: 1, response: response!.status })).toBe(true);
     expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "arm", partition: 1, response: response!.status })).toBe(false);
+  });
+
+  it("confirma Arme Stay somente quando a partição está armada com o bit Stay", () => {
+    const stayParsed = parseIntelbrasAmt8000Frame(Buffer.from("011500000004401E019323", "hex"));
+    const stayResponse = parseIntelbrasAmt8000ArmDisarmResponse(stayParsed!);
+    expect(stayResponse?.status).toMatchObject({ armed: true, stay: true });
+    expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "arm_stay", partition: 1, response: stayResponse!.status })).toBe(true);
+    expect(isIntelbrasAmt8000ArmDisarmConfirmed({ commandType: "arm", partition: 1, response: stayResponse!.status })).toBe(false);
   });
 
   it("confirma Arme/Desarme em 0xFF/0x00 aceitando a partição concreta devolvida pela central", () => {

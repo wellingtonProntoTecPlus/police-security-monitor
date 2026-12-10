@@ -1942,7 +1942,7 @@ export const appRouter = router({
           });
         }
       }
-      const auditReason = getCompatecArmAuditReason(input.authorizationBasis, currentState.id);
+      const auditReason = getCompatecArmAuditReason(input.authorizationBasis, "id" in currentState ? currentState.id : undefined);
       const payload = "MB=AK4[4]\r\n";
       const reservation = await db.createExclusiveCompatecPhysicalCommand({
         alarmSystemId: system.id, incidentId: input.incidentId ?? null, operatorId: ctx.user.id,
@@ -1990,7 +1990,7 @@ export const appRouter = router({
       }
       const auditReason = stateFromPartialArmCommand
         ? `${input.reason.trim()}; estado armado parcial conferido no comando #${(currentState as any).commandId}`
-        : getCompatecDisarmAuditReason(input.reason, currentState.id);
+        : getCompatecDisarmAuditReason(input.reason, "id" in currentState ? currentState.id : 0);
       const payload = "MB=AK4[12]\r\n";
       const reservation = await db.createExclusiveCompatecPhysicalCommand({
         alarmSystemId: system.id, incidentId: input.incidentId ?? null, operatorId: ctx.user.id,

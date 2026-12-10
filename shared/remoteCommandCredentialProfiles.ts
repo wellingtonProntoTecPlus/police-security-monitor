@@ -17,7 +17,7 @@ export type RemoteCommandCredentialKind = typeof remoteCommandCredentialKinds[nu
  * física identificada por MAC e pela Senha Master cadastrada.
  */
 export const INTELBRAS_PHYSICAL_COMMAND_ENABLED = true;
-export const INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE = "Comando físico AMT-8000 indisponível: o fluxo ISECnet V2 exige modo de bancada ativo, sessão identificada por MAC e Senha Master cadastrada.";
+export const INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE = "Comando indisponível no momento. Verifique a conexão da central e tente novamente.";
 
 export type RemoteCommandCredentialProfile = {
   kind: RemoteCommandCredentialKind;

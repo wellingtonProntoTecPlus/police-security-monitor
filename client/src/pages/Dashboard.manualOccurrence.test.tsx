@@ -327,7 +327,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     mockedRealtimeEvents = [{ kind: "remote_command_ack", alarmSystemId: 6, commandId: 88, commandType: "isolate_zone", actionLabel: "Inibição de Zona", timestamp: "2026-11-12T19:00:00Z" }];
     render(<Dashboard />);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
-      "Inibição de setor enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel.",
+      "Setor inibido com sucesso.",
       { duration: 12_000 },
     ));
     expect(invalidateArmDisarmStatus).not.toHaveBeenCalled();
@@ -339,7 +339,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     mockedRealtimeEvents = [{ kind: "remote_command_ack", alarmSystemId: 6, incidentId: 91, commandId: 89, commandType: "configure_zones", actionLabel: "Configuração de setores via PoliceCentral", responsePayload: "MB=KA1", timestamp: "2026-11-17T14:00:00Z" }];
     render(<Dashboard />);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
-      "Alteração dos setores enviada com sucesso. A central confirmou o recebimento. Confira o estado final no painel.",
+      "Setores atualizados com sucesso.",
       { duration: 12_000 },
     ));
     expect(invalidateArmDisarmStatus).not.toHaveBeenCalled();
@@ -382,14 +382,14 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(screen.queryByText("Falha de Keep Alive")).toBeNull();
   });
 
-  it("informa o Arme enviado em linguagem operacional, sem confirmar o estado final nem invalidar status", async () => {
+  it("informa o Arme enviado e atualiza o status imediatamente", async () => {
     mockedRealtimeEvents = [{ kind: "remote_command_ack", alarmSystemId: 6, commandId: 90, commandType: "arm", actionLabel: "Arme Compatec", responsePayload: "MB=KA4", timestamp: "2026-11-12T19:00:00Z" }];
     render(<Dashboard />);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
-      "Arme enviado com sucesso. A central confirmou o recebimento. Confira o status do painel para validar o estado final.",
+      "Arme enviado com sucesso.",
       { duration: 12_000 },
     ));
-    expect(invalidateArmDisarmStatus).not.toHaveBeenCalled();
+    expect(invalidateArmDisarmStatus).toHaveBeenCalled();
   });
 
   it("pede a senha em confirmação nativa ao desativar o áudio, sem montar um modal React", async () => {

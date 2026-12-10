@@ -56,7 +56,7 @@ describe("painéis operacionais do tratamento", () => {
     expect(dashboardSource).toContain("INTELBRAS_PHYSICAL_COMMAND_ENABLED");
     expect(dashboardSource).toContain("INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE");
     expect(dashboardSource).toContain("A Senha Master é diferente da senha de configuração/acesso remoto");
-    expect(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE).toContain("ISECnet V2");
+    expect(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE).toContain("Comando indisponível");
     expect(dashboardSource).toContain("if (!INTELBRAS_PHYSICAL_COMMAND_ENABLED)");
     expect(dashboardSource).not.toContain("A tela oferece apenas a ação contextual e nenhuma tentativa desconectada será enviada depois.");
   });

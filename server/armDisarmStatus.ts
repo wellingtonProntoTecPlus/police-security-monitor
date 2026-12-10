@@ -25,7 +25,7 @@ export type LatestArmDisarmStatus = {
   eventCode?: string | null;
   state: "armed" | "disarmed";
   mode?: "stay" | "partial";
-  source?: "contact_id" | "compatec_zone_command";
+  source?: "contact_id" | "compatec_zone_command" | "intelbras_command";
   commandId?: number;
   bypassedZoneNumbers?: number[];
 };
@@ -37,6 +37,41 @@ export type CompatecZoneCommandStatus = {
   mode: "armed" | "partial" | "disarmed";
   bypassedZoneNumbers: number[];
 };
+
+export type IntelbrasArmCommandStatus = {
+  alarmSystemId: number;
+  commandId: number;
+  commandType: string;
+  executedAt: Date | null;
+  bypassedZoneNumbers?: number[];
+};
+
+export type IntelbrasZoneCommandStatus = {
+  alarmSystemId: number;
+  commandType: string;
+  zoneNumber: number | null;
+  executedAt: Date | null;
+};
+
+/** Retorna as zonas que continuam inibidas, considerando o último comando de cada zona. */
+export function getIntelbrasBypassedZoneNumbers(commands: IntelbrasZoneCommandStatus[]) {
+  const latestBySystemZone = new Map<string, IntelbrasZoneCommandStatus>();
+  for (const command of commands) {
+    const zoneNumber = Number(command.zoneNumber);
+    if (!Number.isInteger(zoneNumber) || zoneNumber < 1) continue;
+    const key = `${command.alarmSystemId}:${zoneNumber}`;
+    if (!latestBySystemZone.has(key)) latestBySystemZone.set(key, command);
+  }
+  const zonesBySystem = new Map<number, number[]>();
+  for (const command of Array.from(latestBySystemZone.values())) {
+    if (command.commandType !== "isolate_zone") continue;
+    const zones = zonesBySystem.get(command.alarmSystemId) || [];
+    zones.push(Number(command.zoneNumber));
+    zonesBySystem.set(command.alarmSystemId, zones);
+  }
+  for (const zones of Array.from(zonesBySystem.values())) zones.sort((left: number, right: number) => left - right);
+  return zonesBySystem;
+}
 
 export const STANDARD_ARM_DISARM_EVENT_CODES = ["401", "403", "407", "408", "409", "441"] as const;
 
@@ -77,7 +112,7 @@ export function getLatestArmDisarmStatusBySystem(
       brand: event.brand,
       eventCode: event.eventCode,
       state: classification.state as "armed" | "disarmed",
-      ...(classification.mode === "stay" ? { mode: "stay" as const } : {}),
+      ...(classification.mode ? { mode: classification.mode } : {}),
     });
   }
 
@@ -119,6 +154,59 @@ export function mergeCompatecZoneCommandStatuses(
       source: "compatec_zone_command",
       commandId: command.commandId,
       bypassedZoneNumbers: command.bypassedZoneNumbers,
+    });
+  }
+
+  return Array.from(statusBySystem.values());
+}
+
+/**
+ * O 401E da AMT-8000 confirma o estado da partição antes do Contact ID.
+ * O comando respondido é usado como fonte imediata até que um evento real
+ * posterior prevaleça. O Arme Stay é identificado pela operação 0x02.
+ */
+export function mergeIntelbrasCommandStatuses(
+  statuses: LatestArmDisarmStatus[],
+  systems: ArmDisarmStatusSystem[],
+  commands: IntelbrasArmCommandStatus[],
+): LatestArmDisarmStatus[] {
+  const systemsById = new Map(systems.map((system) => [system.id, system]));
+  const statusBySystem = new Map(statuses.map((status) => [status.alarmSystemId, status]));
+
+  for (const command of commands) {
+    const system = systemsById.get(command.alarmSystemId);
+    if (!system || system.isActive === false || !command.executedAt) continue;
+    const canonicalAccount = system.account?.trim();
+    if (!canonicalAccount || canonicalAccount === "0000") continue;
+    const state = command.commandType === "disarm"
+      ? "disarmed" as const
+      : command.commandType === "arm" || command.commandType === "arm_stay"
+        ? "armed" as const
+        : undefined;
+    if (!state) continue;
+    const bypassedZoneNumbers = command.commandType === "arm"
+      ? (command.bypassedZoneNumbers || []).filter((zoneNumber) => Number.isInteger(zoneNumber) && zoneNumber > 0)
+      : [];
+
+    const current = statusBySystem.get(command.alarmSystemId);
+    const currentTime = current?.receivedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+    const commandTime = command.executedAt.getTime();
+    if (current && currentTime >= commandTime) continue;
+
+    statusBySystem.set(command.alarmSystemId, {
+      account: canonicalAccount,
+      qualifier: state === "armed" ? "R" : "E",
+      receivedAt: command.executedAt,
+      alarmSystemId: command.alarmSystemId,
+      brand: "INTELBRAS",
+      state,
+      ...(command.commandType === "arm_stay"
+        ? { mode: "stay" as const }
+        : bypassedZoneNumbers.length > 0
+          ? { mode: "partial" as const, bypassedZoneNumbers }
+          : {}),
+      source: "intelbras_command",
+      commandId: command.commandId,
     });
   }
 

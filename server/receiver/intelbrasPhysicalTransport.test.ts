@@ -56,7 +56,7 @@ function asSocket(socket: FakeSocket) {
 }
 
 function pendingCommand(overrides: Partial<{
-  commandType: "arm" | "disarm" | "isolate_zone" | "restore_zone" | "activate_pgm" | "deactivate_pgm";
+  commandType: "arm" | "disarm" | "arm_stay" | "isolate_zone" | "restore_zone" | "activate_pgm" | "deactivate_pgm";
   partition: number | null;
   zoneNumber: number | null;
   pgmNumber: number | null;
@@ -173,6 +173,23 @@ describe("transporte físico Intelbras AMT-8000 ISECnet V2", () => {
     expect(result.sent).toBe(true);
     await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
     expect(socket.writes[1]).toEqual(Buffer.from("000001150004401E0101B1", "hex"));
+  });
+
+  it("envia Arme Stay quando o último estado é desarmado e confirma o bit Stay", async () => {
+    db.getLatestArmDisarmStatusForSystem.mockResolvedValue({ qualifier: "E", state: "disarmed" });
+    db.getPendingIntelbrasPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "arm_stay" }));
+    rememberActiveIntelbrasSession(asSocket(socket), system);
+
+    const result = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: 7001 });
+    expect(result.sent).toBe(true);
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000003F0F000E8", "hex"));
+    expect(socket.writes[1]).toEqual(Buffer.from("000001150004401E0102B2", "hex"));
+
+    await consumeIntelbrasPhysicalResponse(asSocket(socket), Buffer.from("011500000004401E019323", "hex"));
+    expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      commandId: 7001,
+      responsePayload: expect.stringContaining("stay"),
+    }));
   });
 
   it("recusa autenticação com senha incorreta e não envia 401E", async () => {

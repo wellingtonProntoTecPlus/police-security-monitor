@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLatestArmDisarmStatusBySystem, isArmDisarmStatusEvent, mergeCompatecZoneCommandStatuses } from "./armDisarmStatus";
+import { getIntelbrasBypassedZoneNumbers, getLatestArmDisarmStatusBySystem, isArmDisarmStatusEvent, mergeCompatecZoneCommandStatuses, mergeIntelbrasCommandStatuses } from "./armDisarmStatus";
 
 describe("status operacional de arme e desarme", () => {
   it("usa a conta cadastrada do sistema para normalizar evento Vetti legado", () => {
@@ -126,5 +126,83 @@ describe("status operacional de arme e desarme", () => {
     ]);
 
     expect(statuses).toEqual([]);
+  });
+
+  it("aplica o Arme Stay confirmado pela AMT-8000 como estado imediato", () => {
+    const statuses = mergeIntelbrasCommandStatuses([
+      { account: "0049", qualifier: "E", receivedAt: new Date("2026-12-10T12:00:00.000Z"), alarmSystemId: 29, brand: "INTELBRAS", eventCode: "401", state: "disarmed" },
+    ], [{ id: 29, account: "0049" }], [{
+      alarmSystemId: 29,
+      commandId: 501,
+      commandType: "arm_stay",
+      executedAt: new Date("2026-12-10T12:05:00.000Z"),
+    }]);
+
+    expect(statuses).toEqual([{
+      account: "0049",
+      qualifier: "R",
+      receivedAt: new Date("2026-12-10T12:05:00.000Z"),
+      alarmSystemId: 29,
+      brand: "INTELBRAS",
+      state: "armed",
+      mode: "stay",
+      source: "intelbras_command",
+      commandId: 501,
+    }]);
+  });
+
+  it("aplica o Desarme confirmado pela AMT-8000 como estado imediato", () => {
+    const statuses = mergeIntelbrasCommandStatuses([
+      { account: "0049", qualifier: "R", receivedAt: new Date("2026-12-10T12:00:00.000Z"), alarmSystemId: 29, brand: "INTELBRAS", eventCode: "401", state: "armed" },
+    ], [{ id: 29, account: "0049" }], [{
+      alarmSystemId: 29,
+      commandId: 502,
+      commandType: "disarm",
+      executedAt: new Date("2026-12-10T12:06:00.000Z"),
+    }]);
+
+    expect(statuses[0]).toMatchObject({ state: "disarmed", qualifier: "E", source: "intelbras_command", commandId: 502 });
+    expect(statuses[0].mode).toBeUndefined();
+  });
+
+  it("mantém o evento Contact ID posterior ao comando Intelbras", () => {
+    const statuses = mergeIntelbrasCommandStatuses([
+      { account: "0049", qualifier: "E", receivedAt: new Date("2026-12-10T12:10:00.000Z"), alarmSystemId: 29, brand: "INTELBRAS", eventCode: "401", state: "disarmed" },
+    ], [{ id: 29, account: "0049" }], [{
+      alarmSystemId: 29,
+      commandId: 503,
+      commandType: "arm_stay",
+      executedAt: new Date("2026-12-10T12:05:00.000Z"),
+    }]);
+
+    expect(statuses[0]).toMatchObject({ state: "disarmed", eventCode: "401" });
+    expect(statuses[0].source).toBeUndefined();
+  });
+
+  it("marca como Armado Parcial quando o Arme é confirmado com uma zona inibida", () => {
+    const statuses = mergeIntelbrasCommandStatuses([], [{ id: 29, account: "0049" }], [{
+      alarmSystemId: 29,
+      commandId: 504,
+      commandType: "arm",
+      executedAt: new Date("2026-12-10T12:07:00.000Z"),
+      bypassedZoneNumbers: [1],
+    }]);
+
+    expect(statuses[0]).toMatchObject({
+      state: "armed",
+      mode: "partial",
+      bypassedZoneNumbers: [1],
+      source: "intelbras_command",
+    });
+  });
+
+  it("considera somente a última ação de cada zona ao calcular as zonas inibidas", () => {
+    const zones = getIntelbrasBypassedZoneNumbers([
+      { alarmSystemId: 29, commandType: "restore_zone", zoneNumber: 1, executedAt: new Date("2026-12-10T12:08:00.000Z") },
+      { alarmSystemId: 29, commandType: "isolate_zone", zoneNumber: 1, executedAt: new Date("2026-12-10T12:07:00.000Z") },
+      { alarmSystemId: 29, commandType: "isolate_zone", zoneNumber: 2, executedAt: new Date("2026-12-10T12:07:00.000Z") },
+    ]);
+
+    expect(zones.get(29)).toEqual([2]);
   });
 });

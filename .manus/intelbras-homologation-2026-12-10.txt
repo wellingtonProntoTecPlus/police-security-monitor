@@ -156,3 +156,24 @@ Sétima rodada (10/12/2026, ~14:55 UTC) — ajustes visuais e cadastro de vídeo
 - Senha da câmera segue a mesma regra de visibilidade do DVR; operadores não leem nem alteram.
 - Migração idempotente upgrade_camera_equipment_fields.sql incluída no update_vps.sh.
 - Testes direcionados 16 passaram; suíte completa 999 passou/122 skipped; check passou. Build e deploy pendentes.
+
+## 2026-12-10 15:10 UTC — migração de vídeo confirmada na VPS
+
+- Commit `2b3936a` na VPS; `dist/index.js` gerado às 15:04; PM2 `police-central` online desde 15:04; HTTPS `/login` responde 200.
+- A primeira execução do `update_vps.sh` não criou as colunas (provável troca do próprio script durante a execução); a migração foi reaplicada manualmente e confirmada no banco usado pela aplicação.
+- `client_dvrs.equipmentType`: `varchar(20) NOT NULL DEFAULT 'dvr'`; 28 equipamentos existentes ficaram como DVR.
+- `cameras`: `username varchar(128) NOT NULL DEFAULT 'admin'`, `encryptedPassword text`, `firmwareVersion varchar(100)`, `firmwareVersionDate varchar(10)`.
+- Conta 0049 (`alarm_systems.id=29`) com `remoteCommandLabEnabled=1`; PGM 1 `Grade`, tipo `pulse`, `isActive=1`.
+- Erros antigos de "Unknown column" em `cameras`/`client_dvrs` são anteriores à migração; não há novos erros desses campos no log recente.
+- Pendente: validação visual do botão PGM e dos formulários de DVR/NVR/IP e câmera RTSP pelo usuário; depois teste real do 401F.
+
+## 2026-12-10 15:40 UTC — botão PGM, quatro cores de estado e Arme Stay
+
+- Botão PGM com o nome centralizado; ícone permanece à esquerda sem deslocar o texto. Tamanho mantido em 260x64 px, alinhado ao Arme/Desarme.
+- Botão Arme/Desarme com cores fortes: Desarmado verde, Armado vermelho, Armado Stay amarelo e Armado Parcial roxo. A faixa de ações críticas usa as mesmas cores.
+- Arme Stay implementado na UI e no fluxo físico: botão próprio quando a AMT-8000 está desarmada; comando 401E operação 0x02 (vetor `00 00 01 15 00 04 40 1E 01 02 B2`); confirmação exige `armed && stay`.
+- Status do painel passa a usar o 401E confirmado como fonte imediata (fonte `intelbras_command`), antes do Contact ID. O status também é atualizado ao receber `remote_command_ack` e quando o histórico registra o comando como respondido.
+- Arme Parcial: zonas Intelbras com `isolate_zone` respondido e sem `restore_zone` posterior passam a marcar o estado como `partial`, inclusive depois de um evento Contact ID.
+- Consulta de status do Dashboard reduzida para 5 s quando há ocorrência selecionada; 30 s sem atendimento.
+- Mensagens de rodapé dos comandos Intelbras simplificadas, sem 401E/401F/45AF/F0F0/F0F1/MAC/partição/ACK/NACK.
+- Testes: `pnpm check` passou; suíte completa 1007 passou/122 skipped; build gerado. Deploy pendente.

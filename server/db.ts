@@ -43,7 +43,7 @@ import { finalizations, InsertFinalization } from "../drizzle/schema";
 import { ENV } from './_core/env';
 import { findCapturedPanelCandidates, resolveUniqueCapturedPanelCandidate, type SafeCaptureFrame } from "./receiver/safeCapture";
 import { canCloseIncidentAfterReport } from "./occurrenceClosureContract";
-import { getLatestArmDisarmStatusBySystem, isArmDisarmStatusEvent, mergeCompatecZoneCommandStatuses, STANDARD_ARM_DISARM_EVENT_CODES, type CompatecZoneCommandStatus } from "./armDisarmStatus";
+import { getIntelbrasBypassedZoneNumbers, getLatestArmDisarmStatusBySystem, isArmDisarmStatusEvent, mergeCompatecZoneCommandStatuses, mergeIntelbrasCommandStatuses, STANDARD_ARM_DISARM_EVENT_CODES, type CompatecZoneCommandStatus } from "./armDisarmStatus";
 import { verifyPersistedAlarmUser } from "./alarmUserPersistence";
 import { classifyContactIdOperationalEvent, evaluateAlarmSchedule } from "./alarmSchedulePolicy";
 import { getScheduleOverrideWindow, type ScheduleOverrideDuration } from "./alarmScheduleOverrideWindow";
@@ -5506,6 +5506,43 @@ export async function getLatestArmDisarmStatusForSystem(alarmSystemId: number) {
       bypassedZoneNumbers: commandStatus.bypassedZoneNumbers,
     };
   }
+  const [latestIntelbrasCommand] = await db.select({
+    id: alarmRemoteCommands.id,
+    alarmSystemId: alarmRemoteCommands.alarmSystemId,
+    commandType: alarmRemoteCommands.commandType,
+    executedAt: alarmRemoteCommands.executedAt,
+  }).from(alarmRemoteCommands).where(and(
+    eq(alarmRemoteCommands.alarmSystemId, alarmSystemId),
+    eq(alarmRemoteCommands.brand, "INTELBRAS"),
+    inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "arm_stay"]),
+    eq(alarmRemoteCommands.status, "responded"),
+  )).orderBy(desc(alarmRemoteCommands.executedAt), desc(alarmRemoteCommands.id)).limit(1);
+  if (latestIntelbrasCommand?.executedAt && latestIntelbrasCommand.executedAt.getTime() > eventTime) {
+    const [system] = await db.select({ id: alarmSystems.id, account: alarmSystems.account, isActive: alarmSystems.isActive })
+      .from(alarmSystems).where(eq(alarmSystems.id, alarmSystemId)).limit(1);
+    const zoneRows = await db.select({
+      alarmSystemId: alarmRemoteCommands.alarmSystemId,
+      commandType: alarmRemoteCommands.commandType,
+      zoneNumber: alarmRemoteCommands.zoneNumber,
+      executedAt: alarmRemoteCommands.executedAt,
+    }).from(alarmRemoteCommands).where(and(
+      eq(alarmRemoteCommands.alarmSystemId, alarmSystemId),
+      eq(alarmRemoteCommands.brand, "INTELBRAS"),
+      inArray(alarmRemoteCommands.commandType, ["isolate_zone", "restore_zone"]),
+      eq(alarmRemoteCommands.status, "responded"),
+    )).orderBy(desc(alarmRemoteCommands.executedAt), desc(alarmRemoteCommands.id)).limit(500);
+    const bypassedZoneNumbers = system
+      ? getIntelbrasBypassedZoneNumbers(zoneRows).get(system.id) || []
+      : [];
+    const [intelbrasStatus] = system ? mergeIntelbrasCommandStatuses([], [system], [{
+      alarmSystemId: latestIntelbrasCommand.alarmSystemId,
+      commandId: latestIntelbrasCommand.id,
+      commandType: latestIntelbrasCommand.commandType,
+      executedAt: latestIntelbrasCommand.executedAt,
+      bypassedZoneNumbers,
+    }]) : [];
+    if (intelbrasStatus) return intelbrasStatus;
+  }
   return latestEvent;
 }
 
@@ -5587,6 +5624,57 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
       .map(parseCompatecZoneCommandStatus)
       .filter((status): status is CompatecZoneCommandStatus => Boolean(status));
     mergedStatuses = mergeCompatecZoneCommandStatuses(latestStatuses, systems, zoneCommandStatuses);
+  }
+  const intelbrasSystemIds = systems.filter((system) => system.brand === "INTELBRAS").map((system) => system.id);
+  if (intelbrasSystemIds.length > 0) {
+    const intelbrasCommandRows = await db.select({
+      id: alarmRemoteCommands.id,
+      alarmSystemId: alarmRemoteCommands.alarmSystemId,
+      commandType: alarmRemoteCommands.commandType,
+      executedAt: alarmRemoteCommands.executedAt,
+    }).from(alarmRemoteCommands).where(and(
+      inArray(alarmRemoteCommands.alarmSystemId, intelbrasSystemIds),
+      eq(alarmRemoteCommands.brand, "INTELBRAS"),
+      inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "arm_stay"]),
+      eq(alarmRemoteCommands.status, "responded"),
+    )).orderBy(desc(alarmRemoteCommands.executedAt), desc(alarmRemoteCommands.id)).limit(500);
+    const latestIntelbrasCommandBySystem = new Map<number, (typeof intelbrasCommandRows)[number]>();
+    for (const command of intelbrasCommandRows) {
+      if (!latestIntelbrasCommandBySystem.has(command.alarmSystemId)) {
+        latestIntelbrasCommandBySystem.set(command.alarmSystemId, command);
+      }
+    }
+    const intelbrasZoneRows = await db.select({
+      alarmSystemId: alarmRemoteCommands.alarmSystemId,
+      commandType: alarmRemoteCommands.commandType,
+      zoneNumber: alarmRemoteCommands.zoneNumber,
+      executedAt: alarmRemoteCommands.executedAt,
+    }).from(alarmRemoteCommands).where(and(
+      inArray(alarmRemoteCommands.alarmSystemId, intelbrasSystemIds),
+      eq(alarmRemoteCommands.brand, "INTELBRAS"),
+      inArray(alarmRemoteCommands.commandType, ["isolate_zone", "restore_zone"]),
+      eq(alarmRemoteCommands.status, "responded"),
+    )).orderBy(desc(alarmRemoteCommands.executedAt), desc(alarmRemoteCommands.id)).limit(1000);
+    const bypassedZonesBySystem = getIntelbrasBypassedZoneNumbers(intelbrasZoneRows);
+    mergedStatuses = mergeIntelbrasCommandStatuses(
+      mergedStatuses,
+      systems,
+      Array.from(latestIntelbrasCommandBySystem.values()).map((command) => ({
+        alarmSystemId: command.alarmSystemId,
+        commandId: command.id,
+        commandType: command.commandType,
+        executedAt: command.executedAt,
+        bypassedZoneNumbers: bypassedZonesBySystem.get(command.alarmSystemId) || [],
+      })),
+    );
+    mergedStatuses = mergedStatuses.map((status) => {
+      const system = systemsById.get(status.alarmSystemId);
+      if (system?.brand !== "INTELBRAS" || status.state !== "armed" || status.mode === "stay") return status;
+      const bypassedZoneNumbers = bypassedZonesBySystem.get(status.alarmSystemId) || [];
+      return bypassedZoneNumbers.length > 0
+        ? { ...status, mode: "partial" as const, bypassedZoneNumbers }
+        : status;
+    });
   }
   
   const armed: any[] = [];

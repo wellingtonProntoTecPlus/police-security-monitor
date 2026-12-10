@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRemoteCommandIncidentNotes, isConfirmedRemoteCommandEventMatch } from "./remoteCommandEventCorrelation";
+import { buildRemoteCommandIncidentNotes, getRemoteCommandActionLabel, isConfirmedRemoteCommandEventMatch } from "./remoteCommandEventCorrelation";
 
 const confirmedDisarm = {
   brand: "VETTI",
@@ -11,6 +11,10 @@ const confirmedDisarm = {
 };
 
 describe("correlação de evento com comando remoto", () => {
+  it("rotula o Arme Stay sem confundir com Arme total", () => {
+    expect(getRemoteCommandActionLabel("arm_stay")).toBe("Arme Stay remoto via PoliceCentral");
+  });
+
   it("abre atendimento somente para o E401 Vetti próximo ao Desarme físico confirmado", () => {
     expect(isConfirmedRemoteCommandEventMatch(confirmedDisarm, {
       brand: "VETTI",

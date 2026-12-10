@@ -40,6 +40,8 @@ export function getRemoteCommandActionLabel(commandType: string, zoneChanges?: C
     ? "Arme remoto via PoliceCentral"
     : commandType === "disarm"
       ? "Desarme remoto via PoliceCentral"
+      : commandType === "arm_stay"
+        ? "Arme Stay remoto via PoliceCentral"
       : commandType === "isolate_zone"
         ? "Inibição de zona via PoliceCentral"
         : commandType === "restore_zone"

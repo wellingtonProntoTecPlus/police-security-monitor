@@ -35,7 +35,7 @@ export type ContactIdOperationalEvent = ContactIdCatalogRecord & {
 export type OperationalEventClassification = {
   kind: AlarmEventKind;
   state: AlarmExpectedState | AlarmIsolationState;
-  mode?: "stay";
+  mode?: "stay" | "partial";
 };
 
 export type AlarmDayRule = {
@@ -299,7 +299,7 @@ function stateFromExactCatalog(event: ContactIdOperationalEvent): CatalogState {
   return undefined;
 }
 
-function makeClassification(kind: AlarmEventKind, state: OperationalEventClassification["state"], mode?: "stay"): OperationalEventClassification {
+function makeClassification(kind: AlarmEventKind, state: OperationalEventClassification["state"], mode?: "stay" | "partial"): OperationalEventClassification {
   const result: OperationalEventClassification = mode ? { kind, state, mode } : { kind, state };
   Object.defineProperties(result, {
     eventType: { value: kind, enumerable: false },
@@ -356,7 +356,13 @@ export function classifyContactIdOperationalEvent(event: ContactIdOperationalEve
       .filter(record => isExactCatalogRecord(record, event))
       .map(record => `${String(firstValue(record, ["tipo", "type"]) ?? "")} ${String(firstValue(record, ["description", "descricao", "descrição"]) ?? "")}`)
       .join(" ");
-    return makeClassification("arm", "armed", /\bstay\b|parcial/i.test(normalizeText(catalogText)) ? "stay" : undefined);
+    const normalizedCatalogText = normalizeText(catalogText);
+    const mode = /\bstay\b/i.test(normalizedCatalogText)
+      ? "stay"
+      : /parcial/i.test(normalizedCatalogText)
+        ? "partial"
+        : undefined;
+    return makeClassification("arm", "armed", mode);
   }
   if (catalogState === "disarm") return makeClassification("disarm", "disarmed");
 
