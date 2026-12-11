@@ -5624,6 +5624,7 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
     serialNumber: alarmSystems.serialNumber,
     receiverPort: alarmSystems.receiverPort,
     partitions: alarmSystems.partitions,
+    remoteCommandLabEnabled: alarmSystems.remoteCommandLabEnabled,
     clientName: clients.name,
     clientFantasyName: clients.fantasyName,
     partnerCompanyId: clients.partnerCompanyId,
@@ -5803,6 +5804,7 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
       serialNumber: systemInfo?.serialNumber || null,
       receiverPort: systemInfo?.receiverPort || null,
       partitions: systemInfo?.partitions || null,
+      remoteCommandLabEnabled: systemInfo?.remoteCommandLabEnabled ?? null,
     };
     
     if (status.state === "armed") {

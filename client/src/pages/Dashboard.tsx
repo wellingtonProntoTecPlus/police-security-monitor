@@ -3201,7 +3201,7 @@ export default function Dashboard() {
     });
   }
   function openStandaloneCommandRequest(item: any, commandType: "arm" | "disarm") {
-    if (!isStandalonePhysicalCommandSupported(item?.brand, item?.model, item?.macAddress)) {
+    if (!isStandalonePhysicalCommandSupported(item?.brand, item?.model, item?.macAddress, item?.remoteCommandLabEnabled)) {
       toast.error("O Arme e o Desarme sem ocorrência estão liberados somente para centrais Compatec, JFL de bancada e Intelbras AMT-8000 homologadas.");
       return;
     }
@@ -5385,7 +5385,7 @@ export default function Dashboard() {
                    </div>
                   <div className="flex shrink-0 items-center gap-2 text-right">
                     <Button size="sm" variant="outline" className="h-8 px-2 text-[11px] text-amber-800 dark:text-amber-200" disabled={!Number(item.alarmSystemId || item.systemId)} onClick={() => setQuickScheduleSystem({ id: Number(item.alarmSystemId || item.systemId), account: item.account, clientName: item.clientName, brand: item.brand, model: item.model })}>Alterar agenda</Button>
-                    {isStandalonePhysicalCommandSupported(item.brand, item.model, item.macAddress) ? <Button size="sm" className={armDisarmModal === "disarmed" ? "h-8 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700" : "h-8 bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"} onClick={() => openStandaloneCommandRequest(item, armDisarmModal === "disarmed" ? "arm" : "disarm")}>{armDisarmModal === "disarmed" ? "ARMAR" : "DESARMAR"}</Button> : <span className="text-[10px] text-muted-foreground">Comando não homologado</span>}
+                    {isStandalonePhysicalCommandSupported(item.brand, item.model, item.macAddress, item.remoteCommandLabEnabled) ? <Button size="sm" className={armDisarmModal === "disarmed" ? "h-8 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700" : "h-8 bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"} onClick={() => openStandaloneCommandRequest(item, armDisarmModal === "disarmed" ? "arm" : "disarm")}>{armDisarmModal === "disarmed" ? "ARMAR" : "DESARMAR"}</Button> : <span className="text-[10px] text-muted-foreground">Comando não homologado</span>}
                      <div>
                      <p className="text-xs text-muted-foreground">
                        {item.lastEvent ? new Date(item.lastEvent).toLocaleString('pt-BR') : '-'}
