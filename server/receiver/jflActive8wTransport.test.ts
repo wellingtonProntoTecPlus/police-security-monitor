@@ -169,6 +169,25 @@ describe("transporte físico JFL Active 8W", () => {
     }));
   });
 
+  it("mantém o comando quando a central abre uma segunda conexão e confirma nela", async () => {
+    const second = new FakeSocket();
+    rememberActiveJflSession(asSocket(socket), system);
+    await sendJflPhysicalCommand({ alarmSystemId: system.id, commandId: 9101 });
+
+    rememberActiveJflSession(asSocket(second), system);
+    socket.destroy();
+
+    const confirmed = await confirmJflCommandFromEvent({
+      alarmSystemId: system.id,
+      socket: asSocket(second),
+      event: { qualifier: "R", eventCode: "407" },
+    });
+
+    expect(confirmed).toMatchObject({ recorded: true, commandType: "arm" });
+    expect(db.updateAlarmRemoteCommandDelivery).not.toHaveBeenCalledWith(9101, expect.objectContaining({ status: "failed" }));
+    second.destroy();
+  });
+
   it("falha a reserva se a sessão for encerrada antes da confirmação", async () => {
     rememberActiveJflSession(asSocket(socket), system);
     await sendJflPhysicalCommand({ alarmSystemId: system.id, commandId: 9101 });

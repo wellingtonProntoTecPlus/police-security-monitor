@@ -29,6 +29,7 @@ type PendingJflCommand = {
 };
 
 const sessionsBySystemId = new Map<number, JflSession>();
+const socketsBySystemId = new Map<number, Set<net.Socket>>();
 const sessionBySocket = new WeakMap<object, JflSession>();
 const pendingBySystemId = new Map<number, PendingJflCommand>();
 const timeoutBySystemId = new Map<number, ReturnType<typeof setTimeout>>();
@@ -63,18 +64,44 @@ function scheduleCommandTimeout(alarmSystemId: number) {
   }, JFL_CONFIRMATION_TIMEOUT_MS));
 }
 
+function liveSockets(alarmSystemId: number) {
+  const sockets = socketsBySystemId.get(alarmSystemId);
+  if (!sockets) return [] as net.Socket[];
+  for (const candidate of Array.from(sockets)) {
+    if (candidate.destroyed || !candidate.writable) sockets.delete(candidate);
+  }
+  return Array.from(sockets);
+}
+
+function forgetJflSocket(socket: net.Socket, failureMessage: string) {
+  const session = sessionBySocket.get(socket);
+  if (!session) return;
+  const sockets = socketsBySystemId.get(session.alarmSystemId);
+  sockets?.delete(socket);
+  if (sessionsBySystemId.get(session.alarmSystemId)?.socket === socket) {
+    const remaining = liveSockets(session.alarmSystemId);
+    if (remaining.length > 0) {
+      sessionsBySystemId.set(session.alarmSystemId, {
+        ...session,
+        socket: remaining[remaining.length - 1],
+      });
+    } else {
+      sessionsBySystemId.delete(session.alarmSystemId);
+    }
+  }
+  if (liveSockets(session.alarmSystemId).length === 0) {
+    socketsBySystemId.delete(session.alarmSystemId);
+    void failPendingCommand(session.alarmSystemId, failureMessage);
+  }
+}
+
 function bindSocketCleanup(socket: net.Socket, alarmSystemId: number) {
   if (cleanupBoundSockets.has(socket)) return;
   cleanupBoundSockets.add(socket);
-  const forget = () => {
-    if (sessionsBySystemId.get(alarmSystemId)?.socket === socket) {
-      sessionsBySystemId.delete(alarmSystemId);
-    }
-    void failPendingCommand(
-      alarmSystemId,
-      "A conexão da central foi encerrada antes da confirmação. O comando não será reenviado automaticamente.",
-    );
-  };
+  const forget = () => forgetJflSocket(
+    socket,
+    "A conexão da central foi encerrada antes da confirmação. O comando não será reenviado automaticamente.",
+  );
   socket.once("close", forget);
   socket.once("error", forget);
 }
@@ -89,40 +116,50 @@ export function rememberActiveJflSession(socket: net.Socket, system: {
   brand?: string | null;
 }) {
   if (system.brand?.trim().toUpperCase() !== "JFL") return;
-  const previous = sessionsBySystemId.get(system.id);
-  if (previous && previous.socket !== socket) {
-    void failPendingCommand(
-      system.id,
-      "A central abriu uma nova conexão antes da confirmação. O comando anterior não será reenviado.",
-    );
-  }
+  // A JFL pode manter mais de uma conexão TCP simultânea para a mesma conta.
+  // A conexão mais recente passa a ser usada para envio, mas todas continuam
+  // válidas para receber o Contact ID de confirmação. Trocar a conexão não
+  // cancela um comando que já foi transmitido.
   const session: JflSession = { socket, alarmSystemId: system.id, account: system.account };
+  let sockets = socketsBySystemId.get(system.id);
+  if (!sockets) {
+    sockets = new Set<net.Socket>();
+    socketsBySystemId.set(system.id, sockets);
+  }
+  sockets.add(socket);
   sessionsBySystemId.set(system.id, session);
   sessionBySocket.set(socket, session);
   bindSocketCleanup(socket, system.id);
 }
 
 export function clearJflSession(socket: net.Socket) {
-  const session = sessionBySocket.get(socket);
-  if (!session) return;
-  if (sessionsBySystemId.get(session.alarmSystemId)?.socket === socket) {
-    sessionsBySystemId.delete(session.alarmSystemId);
-  }
-  void failPendingCommand(
-    session.alarmSystemId,
+  forgetJflSocket(
+    socket,
     "A sessão da central foi encerrada antes da confirmação. O comando não será reenviado automaticamente.",
   );
 }
 
 export function isJflSessionActive(alarmSystemId: number) {
-  const session = sessionsBySystemId.get(alarmSystemId);
-  return Boolean(session && !session.socket.destroyed && session.socket.writable);
+  const remaining = liveSockets(alarmSystemId);
+  const current = sessionsBySystemId.get(alarmSystemId);
+  if (remaining.length === 0) {
+    sessionsBySystemId.delete(alarmSystemId);
+    socketsBySystemId.delete(alarmSystemId);
+    return false;
+  }
+  if (!current || current.socket.destroyed || !current.socket.writable) {
+    const fallback = remaining[remaining.length - 1];
+    const session = sessionBySocket.get(fallback);
+    if (session) sessionsBySystemId.set(alarmSystemId, session);
+  }
+  return true;
 }
 
 onAlarmSystemsRetired((systemIds) => {
   for (const systemId of systemIds) {
-    const session = sessionsBySystemId.get(systemId);
-    if (session) clearJflSession(session.socket);
+    for (const socket of Array.from(socketsBySystemId.get(systemId) || [])) {
+      clearJflSession(socket);
+    }
   }
 });
 
@@ -216,8 +253,9 @@ export async function confirmJflCommandFromEvent(input: {
   socket: net.Socket;
   event: JflContactIdConfirmationEvent;
 }) {
-  const session = sessionsBySystemId.get(input.alarmSystemId);
-  if (!session || session.socket !== input.socket) return undefined;
+  const sockets = socketsBySystemId.get(input.alarmSystemId);
+  if (!sockets?.has(input.socket)) return undefined;
+  const session = sessionBySocket.get(input.socket);
   const pending = pendingBySystemId.get(input.alarmSystemId);
   if (!pending) return undefined;
   if (!isJflArmDisarmConfirmation(pending.commandType, input.event)) return undefined;
@@ -236,7 +274,7 @@ export async function confirmJflCommandFromEvent(input: {
     commandId: pending.commandId,
     responsePayload,
   });
-  console.log(`[JFL-ACTIVE] ${describeJflArmDisarmCommand(pending.commandType)} confirmado por ${eventLabel} | comando ${pending.commandId} | Conta ${session.account}`);
+  console.log(`[JFL-ACTIVE] ${describeJflArmDisarmCommand(pending.commandType)} confirmado por ${eventLabel} | comando ${pending.commandId} | Conta ${session?.account || input.alarmSystemId}`);
   return recorded.recorded
     ? { ...recorded, commandType: pending.commandType, partition: pending.partition, responsePayload }
     : undefined;
@@ -246,5 +284,6 @@ export function clearJflTransportForTesting() {
   for (const timer of Array.from(timeoutBySystemId.values())) clearTimeout(timer);
   timeoutBySystemId.clear();
   pendingBySystemId.clear();
+  socketsBySystemId.clear();
   sessionsBySystemId.clear();
 }
