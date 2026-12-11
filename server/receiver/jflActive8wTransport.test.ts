@@ -119,7 +119,7 @@ describe("transporte físico JFL Active 8W", () => {
     const wrong = await confirmJflCommandFromEvent({
       alarmSystemId: system.id,
       socket: asSocket(socket),
-      event: { qualifier: "R", eventCode: "407" },
+      event: { qualifier: "E", eventCode: "407" },
     });
     expect(wrong).toBeUndefined();
     expect(db.recordRemoteCommandConfirmation).not.toHaveBeenCalled();
