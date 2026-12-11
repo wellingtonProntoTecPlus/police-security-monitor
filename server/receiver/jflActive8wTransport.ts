@@ -258,14 +258,21 @@ export async function confirmJflCommandFromEvent(input: {
   const session = sessionBySocket.get(input.socket);
   const pending = pendingBySystemId.get(input.alarmSystemId);
   if (!pending) return undefined;
-  if (!isJflArmDisarmConfirmation(pending.commandType, input.event)) return undefined;
+  const strictConfirmation = isJflArmDisarmConfirmation(pending.commandType, input.event);
+  const armedCode = String(input.event.eventCode || "").trim();
+  const stayFellBackToTotal = pending.commandType === "arm_stay"
+    && String(input.event.qualifier || "").toUpperCase() === "R"
+    && ["401", "403", "404", "407", "408", "409"].includes(armedCode);
+  if (!strictConfirmation && !stayFellBackToTotal) return undefined;
 
   pendingBySystemId.delete(input.alarmSystemId);
   clearCommandTimeout(input.alarmSystemId);
 
   const eventLabel = `${String(input.event.qualifier || "").toUpperCase()}${input.event.eventCode}`;
   const responsePayload = pending.commandType === "arm_stay"
-    ? `Evento ${eventLabel} recebido: Arme Stay confirmado pela central.`
+    ? strictConfirmation
+      ? `Evento ${eventLabel} recebido: Arme Stay confirmado pela central.`
+      : `Evento ${eventLabel} recebido: a central armou, mas reportou Arme Total em vez de Stay. Confira se há setores configurados como Stay na central.`
     : pending.commandType === "arm"
       ? `Evento ${eventLabel} recebido: Arme Total confirmado pela central.`
       : `Evento ${eventLabel} recebido: Desarme confirmado pela central.`;

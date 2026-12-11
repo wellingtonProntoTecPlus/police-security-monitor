@@ -156,6 +156,24 @@ describe("transporte físico JFL Active 8W", () => {
     expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledTimes(1);
   });
 
+  it("registra o Arme Stay quando a central sem setores Stay confirma Arme Total", async () => {
+    db.getPendingJflPhysicalCommand.mockResolvedValue(pendingCommand({ commandType: "arm_stay" }));
+    rememberActiveJflSession(asSocket(socket), system);
+    await sendJflPhysicalCommand({ alarmSystemId: system.id, commandId: 9101 });
+
+    const confirmed = await confirmJflCommandFromEvent({
+      alarmSystemId: system.id,
+      socket: asSocket(socket),
+      event: { qualifier: "R", eventCode: "407" },
+    });
+
+    expect(confirmed).toMatchObject({ recorded: true, commandType: "arm_stay" });
+    expect(db.recordRemoteCommandConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      commandId: 9101,
+      responsePayload: expect.stringContaining("reportou Arme Total em vez de Stay"),
+    }));
+  });
+
   it("bloqueia uma JFL que não seja o MAC de bancada 4D3EAD", async () => {
     db.getOperationalAlarmSystem.mockResolvedValue({ ...system, macAddress: "AABBCC" });
     rememberActiveJflSession(asSocket(socket), system);
