@@ -1678,7 +1678,12 @@ export const appRouter = router({
       }
       const currentState = await db.getLatestArmDisarmStatusForSystem(system.id);
       const requiredQualifier = input.commandType === "disarm" ? "R" : "E";
-      if (!currentState || currentState.qualifier !== requiredQualifier) {
+      // A JFL não envia o estado inicial ao abrir a sessão. Na bancada autorizada,
+      // o primeiro Arme pode partir de estado desconhecido; o Contact ID seguinte
+      // confirma a execução e passa a alimentar o estado do painel. Desarme e
+      // Arme Stay continuam exigindo um estado confirmado.
+      const firstJflArmWithoutState = !currentState && input.commandType === "arm";
+      if ((!currentState && !firstJflArmWithoutState) || (currentState && currentState.qualifier !== requiredQualifier)) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O comando fica bloqueado até haver um estado Armado ou Desarmado confirmado que corresponda à ação desejada." });
       }
 
