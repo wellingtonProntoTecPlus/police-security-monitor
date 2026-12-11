@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildJflArmDisarmFrame,
   buildJflActive8wConnectionAcknowledgement,
+  buildJflPgmFrame,
   buildJflStatusRequest,
+  buildJflZoneBypassFrame,
   isJflArmDisarmConfirmation,
   isJflActive8wV8Connection,
   isJflActive8wV8StatusReply,
+  isJflZoneBypassConfirmation,
 } from "./jflActive8wProtocol";
 
 const ACTIVE_8W_0029_CONNECTION = Buffer.from(
@@ -68,5 +71,39 @@ describe("comandos físicos de Arme, Desarme e Arme Stay da JFL Active", () => {
     expect(isJflArmDisarmConfirmation("arm", { qualifier: "R", eventCode: "407" })).toBe(true);
     expect(isJflArmDisarmConfirmation("disarm", { qualifier: "E", eventCode: "407" })).toBe(true);
     expect(isJflArmDisarmConfirmation("disarm", { qualifier: "R", eventCode: "407" })).toBe(false);
+  });
+});
+
+describe("comandos físicos de PGM e zonas da JFL Active", () => {
+  it("monta os quadros 0x50/0x51 com a PGM no quinto byte", () => {
+    expect(buildJflPgmFrame({ commandType: "activate_pgm", pgmNumber: 1 }).toString("hex").toUpperCase()).toBe("7B060150012D");
+    expect(buildJflPgmFrame({ commandType: "deactivate_pgm", pgmNumber: 1 }).toString("hex").toUpperCase()).toBe("7B060151012C");
+    expect(buildJflPgmFrame({ commandType: "activate_pgm", pgmNumber: 8 }).toString("hex").toUpperCase()).toBe("7B0601500824");
+  });
+
+  it("recusa PGM fora do intervalo 1 a 8", () => {
+    expect(() => buildJflPgmFrame({ commandType: "activate_pgm", pgmNumber: 0 })).toThrow(/entre 1 e 8/);
+    expect(() => buildJflPgmFrame({ commandType: "deactivate_pgm", pgmNumber: 9 })).toThrow(/entre 1 e 8/);
+  });
+
+  it("monta a máscara de 13 bytes com a zona 1 no bit mais significativo", () => {
+    expect(buildJflZoneBypassFrame({ zones: [1] }).toString("hex").toUpperCase())
+      .toBe("7B12015280" + "00".repeat(12) + "BA");
+    expect(buildJflZoneBypassFrame({ zones: [9] }).toString("hex").toUpperCase())
+      .toBe("7B1201520080" + "00".repeat(11) + "BA");
+  });
+
+  it("envia todas as zonas inibidas na mesma máscara e limpa com lista vazia", () => {
+    expect(buildJflZoneBypassFrame({ zones: [1, 2] }).toString("hex").toUpperCase())
+      .toBe("7B120152C0" + "00".repeat(12) + "FA");
+    expect(buildJflZoneBypassFrame({ zones: [] }).toString("hex").toUpperCase())
+      .toBe("7B120152" + "00".repeat(13) + "3A");
+  });
+
+  it("confirma inibição com E570 e restauração com R570, validando a zona quando informada", () => {
+    expect(isJflZoneBypassConfirmation("isolate_zone", 3, { qualifier: "E", eventCode: "570", zoneNumber: 3 })).toBe(true);
+    expect(isJflZoneBypassConfirmation("restore_zone", 3, { qualifier: "R", eventCode: "570", zoneNumber: 3 })).toBe(true);
+    expect(isJflZoneBypassConfirmation("isolate_zone", 3, { qualifier: "E", eventCode: "570", zoneNumber: 4 })).toBe(false);
+    expect(isJflZoneBypassConfirmation("isolate_zone", 3, { qualifier: "R", eventCode: "570" })).toBe(false);
   });
 });

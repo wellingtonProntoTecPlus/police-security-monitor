@@ -2901,14 +2901,49 @@ export async function getPendingJflPhysicalCommand(alarmSystemId: number) {
     id: alarmRemoteCommands.id,
     commandType: alarmRemoteCommands.commandType,
     partition: alarmRemoteCommands.partition,
+    zoneNumber: alarmRemoteCommands.zoneNumber,
+    pgmNumber: alarmRemoteCommands.pgmNumber,
   }).from(alarmRemoteCommands).where(and(
     eq(alarmRemoteCommands.alarmSystemId, alarmSystemId),
     eq(alarmRemoteCommands.brand, "JFL"),
-    inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "arm_stay"]),
+    inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "arm_stay", "isolate_zone", "restore_zone", "activate_pgm", "deactivate_pgm"]),
     eq(alarmRemoteCommands.transportMode, JFL_ACTIVE8W_TRANSPORT_MODE),
     eq(alarmRemoteCommands.status, "queued"),
   )).orderBy(alarmRemoteCommands.id).limit(1);
   return result[0];
+}
+
+/**
+ * Reconstrói a máscara de zonas inibidas da JFL a partir das ações já
+ * registradas. A central não tem um comando "inibir somente esta zona": o
+ * quadro 0x52 substitui a máscara inteira, então antes de cada envio é preciso
+ * saber quais zonas devem continuar inibidas.
+ */
+export async function getJflBypassedZoneNumbers(alarmSystemId: number) {
+  const db = await getDb();
+  if (!db) return [] as number[];
+  const rows = await db.select({
+    id: alarmRemoteCommands.id,
+    commandType: alarmRemoteCommands.commandType,
+    zoneNumber: alarmRemoteCommands.zoneNumber,
+    status: alarmRemoteCommands.status,
+  }).from(alarmRemoteCommands).where(and(
+    eq(alarmRemoteCommands.alarmSystemId, alarmSystemId),
+    eq(alarmRemoteCommands.brand, "JFL"),
+    eq(alarmRemoteCommands.transportMode, JFL_ACTIVE8W_TRANSPORT_MODE),
+    inArray(alarmRemoteCommands.commandType, ["isolate_zone", "restore_zone"]),
+    inArray(alarmRemoteCommands.status, ["queued", "sent", "responded"]),
+  )).orderBy(desc(alarmRemoteCommands.id)).limit(500);
+  const latestByZone = new Map<number, string>();
+  for (const row of rows) {
+    const zoneNumber = Number(row.zoneNumber);
+    if (!Number.isInteger(zoneNumber) || zoneNumber < 1 || latestByZone.has(zoneNumber)) continue;
+    latestByZone.set(zoneNumber, row.commandType);
+  }
+  return Array.from(latestByZone.entries())
+    .filter(([, commandType]) => commandType === "isolate_zone")
+    .map(([zoneNumber]) => zoneNumber)
+    .sort((left, right) => left - right);
 }
 
 export async function setAlarmSystemRemoteCommandLabEnabled(

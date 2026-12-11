@@ -107,3 +107,24 @@ pela rota real `remoteCommand.sendJflPhysical`.
   (armada Home). Isso é compatível com uma central sem setores programados como
   Stay. Para homologar o Stay real, é preciso programar ao menos um setor Stay na
   central e repetir o teste; a confirmação esperada é R441.
+
+## Inibição de setor e PGM
+
+Os quadros abaixo seguem o protocolo Active e foram preparados para a bancada
+conta 0333 (sistema 118). A JFL não devolve um ACK dos comandos:
+
+| Ação | Quadro | Observação |
+|---|---|---|
+| Inibir/restaurar setor | `7B 12 01 52 <13 bytes> K` | A máscara substitui todas as zonas inibidas; é MSB-first (bit 7 do primeiro byte = zona 1). |
+| Acionar PGM | `7B 06 01 50 nn K` | `nn` é a PGM de 1 a 8. |
+| Desacionar PGM | `7B 06 01 51 nn K` | `nn` é a PGM de 1 a 8. |
+
+- Como o comando de zona substitui a máscara inteira, o servidor reconstrói as
+  zonas que devem continuar inibidas a partir das ações JFL registradas e envia
+  todas no mesmo quadro.
+- A confirmação da zona chega pelo Contact ID 570: `E570` para zona inibida e
+  `R570` para inibição restaurada. O comando de PGM não tem confirmação
+  individual; o histórico registra a transmissão e o operador confere a saída.
+- Os comandos continuam restritos à bancada JFL MAC 4D3EAD, com o modo de
+  bancada ativo e a central conectada. A inibição de setor exige a central
+  desarmada; a PGM funciona armada ou desarmada.

@@ -1271,7 +1271,7 @@ export async function processEvent(evento: any, remoteIp: string, captureSummary
       const confirmedJfl = await confirmJflCommandFromEvent({
         alarmSystemId: system.id,
         socket,
-        event: { qualifier: evento.qualifier, eventCode: evento.eventCode },
+        event: { qualifier: evento.qualifier, eventCode: evento.eventCode, zoneNumber: Number(evento.zoneUser) || null },
       });
       if (confirmedJfl) {
         eventCallback?.({
@@ -1280,6 +1280,8 @@ export async function processEvent(evento: any, remoteIp: string, captureSummary
           incidentId: confirmedJfl.incidentId || undefined,
           commandId: confirmedJfl.commandId,
           commandType: confirmedJfl.commandType,
+          zoneNumber: confirmedJfl.zoneNumber ?? undefined,
+          bypassed: confirmedJfl.bypassed,
           actionLabel: confirmedJfl.actionLabel,
           responsePayload: confirmedJfl.responsePayload,
           timestamp: new Date().toISOString(),

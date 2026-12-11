@@ -20,7 +20,7 @@ import {
   AlertCircle, PhoneOff, UserX, FileWarning, RefreshCw, ShieldCheck,
   MessageCircle, MessageSquare, ListChecks, ExternalLink, Moon, Sun, Info,
   Car, CalendarDays, ClipboardList, Cpu, Flag, Home, Layers, LayoutGrid,
-  LockKeyhole, Navigation, Pencil, Play, Scissors, Settings,
+  LockKeyhole, LockOpen, Navigation, Pencil, Play, Scissors, Settings,
   Siren, UserRound, Power,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -395,7 +395,7 @@ function formatLastEventStamp(value?: string | Date | null) {
   return date.toDateString() === today.toDateString() ? formatted.time : `${formatted.date} ${formatted.time}`;
 }
 
-function OccurrenceActionButton({ dark, tone, icon, title, subtitle, ariaLabel, onClick, disabled }: { dark: boolean; tone: "amber" | "blue" | "green" | "red" | "purple" | "greenSolid" | "redSolid" | "amberSolid" | "purpleSolid"; icon: ReactNode; title: string; subtitle: string; ariaLabel?: string; onClick?: () => void; disabled?: boolean }) {
+function OccurrenceActionButton({ dark, tone, icon, title, subtitle, ariaLabel, onClick, disabled }: { dark: boolean; tone: "amber" | "blue" | "green" | "red" | "purple" | "greenSolid" | "redSolid" | "amberSolid" | "purpleSolid" | "greenOutline" | "redOutline"; icon: ReactNode; title: string; subtitle: string; ariaLabel?: string; onClick?: () => void; disabled?: boolean }) {
   const tones = {
     amber: dark ? "border-amber-400/80 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15" : "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100",
     blue: dark ? "border-sky-400/80 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15" : "border-sky-400 bg-sky-50 text-sky-800 hover:bg-sky-100",
@@ -406,6 +406,11 @@ function OccurrenceActionButton({ dark, tone, icon, title, subtitle, ariaLabel, 
     redSolid: "border-red-600 bg-red-600 text-white hover:border-red-700 hover:bg-red-700",
     amberSolid: "border-amber-400 bg-amber-400 text-amber-950 hover:border-amber-500 hover:bg-amber-300",
     purpleSolid: "border-purple-600 bg-purple-600 text-white hover:border-purple-700 hover:bg-purple-700",
+    // Botão vazado: a borda acompanha o estado da central e o texto permanece
+    // branco. No tema claro, o fundo escuro garante contraste sem preencher o
+    // botão com a cor do status.
+    greenOutline: dark ? "border-emerald-400 bg-transparent text-white hover:bg-emerald-500/10" : "border-emerald-600 bg-[#0b2a5b] text-white hover:bg-[#123a72]",
+    redOutline: dark ? "border-red-400 bg-transparent text-white hover:bg-red-500/10" : "border-red-600 bg-[#0b2a5b] text-white hover:bg-[#123a72]",
   };
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-label={ariaLabel || title} className={`flex h-[74px] w-full items-center gap-3 rounded-[10px] border-2 px-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 sm:h-[82px] sm:px-5 ${tones[tone]}`}>
@@ -836,6 +841,8 @@ export default function Dashboard() {
   const sendIntelbrasZoneBypassMut = trpc.remoteCommand.sendIntelbrasZoneBypass?.useMutation?.() || { isPending: false, mutate: () => undefined };
   const sendIntelbrasPgmMut = trpc.remoteCommand.sendIntelbrasPgm?.useMutation?.() || { isPending: false, mutate: () => undefined };
   const sendJflPhysicalMut = trpc.remoteCommand.sendJflPhysical?.useMutation?.() || { isPending: false, mutate: () => undefined };
+  const sendJflZoneBypassMut = trpc.remoteCommand.sendJflZoneBypass?.useMutation?.() || { isPending: false, mutate: () => undefined };
+  const sendJflPgmMut = trpc.remoteCommand.sendJflPgm?.useMutation?.() || { isPending: false, mutate: () => undefined };
   const passwordConfirmationMut = trpc.auth.login.useMutation();
   const { data: finalizacoes = [] } = trpc.finalization.list.useQuery(undefined);
   const [selectedFinalization, setSelectedFinalization] = useState<string>("");
@@ -2112,7 +2119,7 @@ export default function Dashboard() {
     : armToggleAction === "arm"
       ? "ARMAR"
       : "ARMAR/DESARMAR";
-  const armCommandPending = armCompatecAllMut.isPending || disarmBenchAllMut.isPending || configureCompatecZonesMut.isPending || sendIntelbrasPhysicalMut.isPending || sendIntelbrasZoneBypassMut.isPending || sendIntelbrasPgmMut.isPending || sendJflPhysicalMut.isPending;
+  const armCommandPending = armCompatecAllMut.isPending || disarmBenchAllMut.isPending || configureCompatecZonesMut.isPending || sendIntelbrasPhysicalMut.isPending || sendIntelbrasZoneBypassMut.isPending || sendIntelbrasPgmMut.isPending || sendJflPhysicalMut.isPending || sendJflZoneBypassMut.isPending || sendJflPgmMut.isPending;
   const armToggleHint = commandBlockedShortReason || (armCommandPending ? "Enviando..." : armToggleAction ? (selectedArmDisarmMode === "partial" ? "Central armada parcialmente" : selectedArmDisarmMode === "stay" ? "Central armada Stay" : `Central ${selectedArmDisarmState === "armed" ? "armada" : "desarmada"}`) : "Estado não confirmado");
   const armToggleTitle = [
     commandBlockedReason,
@@ -2126,10 +2133,10 @@ export default function Dashboard() {
       ? "green"
       : "unknown";
   const armToggleButtonClass = armToggleVisual === "green"
-    ? "border-emerald-600 bg-emerald-600 text-white hover:border-emerald-700 hover:bg-emerald-700"
+    ? "border-emerald-400 bg-transparent text-white hover:bg-emerald-500/10"
     : armToggleVisual === "red"
-      ? "border-red-600 bg-red-600 text-white hover:border-red-700 hover:bg-red-700"
-      : "border-slate-500 bg-slate-600 text-white hover:bg-slate-700";
+      ? "border-red-400 bg-transparent text-white hover:bg-red-500/10"
+      : "border-slate-400 bg-transparent text-white hover:bg-slate-500/10";
   const armTogglePillClass = selectedArmDisarmMode === "stay"
     ? "bg-amber-300 text-amber-950"
     : selectedArmDisarmMode === "partial"
@@ -2929,6 +2936,93 @@ export default function Dashboard() {
       || `${actionLabel} confirmado pelo operador durante o atendimento da conta ${selectedEvent.account}.`;
     submitJflPhysical(commandType, reason);
   }
+  function submitJflZoneBypass(zone: any, isolate: boolean) {
+    if (!requireSelectedPanelForOperationalAction()) return;
+    if (!selectedEvent?.alarmSystemId || selectedRemoteBrand !== "JFL") return;
+    if (selectedArmDisarmState === "armed") {
+      toast.error("Desarme a central antes de inibir ou restaurar setores.");
+      return;
+    }
+    const zoneNumber = Number(zone?.zoneNumber);
+    if (!Number.isInteger(zoneNumber) || zoneNumber < 1 || zoneNumber > 104) {
+      toast.error("O setor da JFL deve estar entre 1 e 104.");
+      return;
+    }
+    const actionLabel = isolate ? "Inibição" : "Restauração";
+    const reason = `${actionLabel} do setor ${String(zoneNumber).padStart(3, "0")} confirmada pelo operador durante o atendimento da conta ${selectedEvent.account}.`;
+    setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: isolate }));
+    setPendingSectorToggleZoneId(zone.id);
+    sendJflZoneBypassMut.mutate({
+      alarmSystemId: selectedEvent.alarmSystemId,
+      incidentId: selectedEvent.incidentId,
+      commandType: isolate ? "isolate_zone" : "restore_zone",
+      zoneNumber,
+      reason,
+    }, {
+      onSuccess: (result: { status: string; message?: string }) => {
+        if (result?.status === "failed") {
+          setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: !isolate }));
+          toast.error(`Não foi possível ${isolate ? "inibir" : "restaurar"} o setor ${zoneNumber}. Tente novamente.`);
+          return;
+        }
+        addLog(`Setor ${zoneNumber} ${isolate ? "inibido" : "restaurado"} na JFL; aguardando confirmação da central.`);
+        toast.success(`Setor ${String(zoneNumber).padStart(3, "0")} ${isolate ? "inibido" : "restaurado"}. Aguardando a confirmação da central.`);
+        void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+      },
+      onError: (error: { message?: string }) => {
+        setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: !isolate }));
+        toast.error(getOperatorFacingCommandError(error?.message, `Não foi possível ${isolate ? "inibir" : "restaurar"} o setor ${zoneNumber}.`));
+      },
+      onSettled: () => setPendingSectorToggleZoneId(null),
+    });
+  }
+  function submitJflPgmDirect(pgm: { pgmNumber: number; name?: string; type?: string }) {
+    if (!requireSelectedPanelForOperationalAction()) return;
+    if (!selectedEvent?.alarmSystemId || selectedRemoteBrand !== "JFL") return;
+    const pgmNumber = Number(pgm.pgmNumber);
+    if (!Number.isInteger(pgmNumber) || pgmNumber < 1 || pgmNumber > 8) {
+      toast.error("A PGM da JFL deve estar entre 1 e 8.");
+      return;
+    }
+    const isPulse = pgm.type !== "fixed";
+    const currentlyActive = Boolean(pgmActiveStates[pgmNumber]);
+    if (isPulse && currentlyActive) {
+      toast.info(`A PGM ${pgmNumber} está em pulso; aguarde o desligamento automático.`);
+      return;
+    }
+    if (pendingPgmNumber !== null) {
+      toast.info("Aguarde a resposta da central antes de acionar outra PGM.");
+      return;
+    }
+    const commandType = currentlyActive ? "deactivate_pgm" : "activate_pgm";
+    const reason = (attendingNotes.trim() || `Acionamento da PGM ${pgmNumber}${pgm.name ? ` (${pgm.name})` : ""} pelo painel de atendimento`).slice(0, 2000);
+    setPendingPgmNumber(pgmNumber);
+    if (pgmPendingTimeoutRef.current) clearTimeout(pgmPendingTimeoutRef.current);
+    sendJflPgmMut.mutate({
+      alarmSystemId: selectedEvent.alarmSystemId,
+      incidentId: selectedEvent.incidentId,
+      commandType,
+      pgmNumber,
+      reason,
+    }, {
+      onSuccess: (result: { id: number; status: string; message?: string }) => {
+        lastPgmCommandIdRef.current = result.id;
+        setPendingPgmNumber((current) => current === pgmNumber ? null : current);
+        if (result.status === "failed") {
+          toast.error(`Não foi possível acionar a PGM ${pgmNumber}. Tente novamente.`);
+          return;
+        }
+        markPgmActive(pgmNumber, commandType === "activate_pgm");
+        addLog(`PGM ${pgmNumber} ${commandType === "activate_pgm" ? "acionada" : "desacionada"} na JFL.`);
+        toast.success(`Comando da PGM ${pgmNumber} enviado. Confira o acionamento na central.`);
+        void utils.remoteCommand.list.invalidate({ alarmSystemId: selectedEvent.alarmSystemId, limit: 8 });
+      },
+      onError: (error: { message?: string }) => {
+        setPendingPgmNumber((current) => current === pgmNumber ? null : current);
+        toast.error(getOperatorFacingCommandError(error?.message, "Não foi possível enviar o comando da PGM."));
+      },
+    });
+  }
   function submitIntelbrasZoneBypass(zone: any, isolate: boolean) {
     if (!INTELBRAS_PHYSICAL_COMMAND_ENABLED) {
       toast.error(INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE);
@@ -3497,8 +3591,8 @@ export default function Dashboard() {
             />
             <OccurrenceActionButton
               dark={occurrenceDark}
-              tone={selectedArmDisarmState === "armed" ? "redSolid" : selectedArmDisarmState === "disarmed" ? "greenSolid" : "blue"}
-              icon={<Shield className="h-7 w-7 sm:h-8 sm:w-8" />}
+              tone={selectedArmDisarmState === "armed" ? "redOutline" : selectedArmDisarmState === "disarmed" ? "greenOutline" : "blue"}
+              icon={selectedArmDisarmState === "armed" ? <LockKeyhole className="h-7 w-7 sm:h-8 sm:w-8" /> : <LockOpen className="h-7 w-7 sm:h-8 sm:w-8" />}
               title={armToggleLabel}
               subtitle={armToggleHint}
               ariaLabel={armToggleAction === "disarm" ? "Desarmar central" : armToggleAction === "arm" ? (selectedRemoteBrand === "INTELBRAS" ? "Escolher Arme Total ou Arme Stay" : "Armar central") : "Armar ou desarmar central"}
@@ -3937,13 +4031,16 @@ export default function Dashboard() {
                                           checked={inhibited}
                                           disabled={!canOperateSelected
                                             || (selectedRemoteBrand === "COMPATEC" && (selectedArmDisarmState === "armed" || configureCompatecZonesMut.isPending))
-                                            || (selectedRemoteBrand === "INTELBRAS" && (selectedArmDisarmState === "armed" || pendingSectorToggleZoneId === zone.id))}
+                                            || (selectedRemoteBrand === "INTELBRAS" && (selectedArmDisarmState === "armed" || pendingSectorToggleZoneId === zone.id))
+                                            || (selectedRemoteBrand === "JFL" && (selectedArmDisarmState === "armed" || pendingSectorToggleZoneId === zone.id || sendJflZoneBypassMut.isPending))}
                                           label={`Inibir setor ${zone.zoneNumber}`}
                                           title={selectedRemoteBrand === "COMPATEC"
                                             ? `Inibir o setor ${zone.zoneNumber} ao armar a central`
                                             : selectedRemoteBrand === "INTELBRAS"
                                               ? `Inibir ou restaurar o setor ${zone.zoneNumber} na AMT-8000 desarmada`
-                                              : `Inibir ou restaurar o setor ${zone.zoneNumber}; confirme o estado final na central`}
+                                              : selectedRemoteBrand === "JFL"
+                                                ? `Inibir ou restaurar o setor ${zone.zoneNumber} na JFL desarmada`
+                                                : `Inibir ou restaurar o setor ${zone.zoneNumber}; confirme o estado final na central`}
                                           onChange={() => {
                                             if (selectedRemoteBrand === "COMPATEC") {
                                               setInhibitedTreatmentZones((current) => ({ ...current, [zone.id]: !current[zone.id] }));
@@ -3951,6 +4048,10 @@ export default function Dashboard() {
                                             }
                                             if (selectedRemoteBrand === "INTELBRAS") {
                                               submitIntelbrasZoneBypass(zone, !inhibited);
+                                              return;
+                                            }
+                                            if (selectedRemoteBrand === "JFL") {
+                                              submitJflZoneBypass(zone, !inhibited);
                                               return;
                                             }
                                             openRemoteCommand(inhibited ? "restore_zone" : "isolate_zone", Number(zone.zoneNumber), Number(zone.id));
@@ -4004,7 +4105,7 @@ export default function Dashboard() {
                             title={armToggleAction === "disarm" ? "Clique para desarmar a central" : armToggleAction === "arm" ? (selectedRemoteBrand === "INTELBRAS" ? "Clique para escolher Arme Total ou Arme Stay" : "Clique para armar a central") : "Consulte o painel para confirmar o estado da central"}
                             className={`relative flex h-[64px] w-[260px] shrink-0 items-center gap-2 rounded-[10px] border-2 px-4 py-2 transition disabled:cursor-not-allowed disabled:opacity-70 ${armToggleButtonClass}`}
                           >
-                            <LockKeyhole className="h-7 w-7 shrink-0 text-current" />
+                            {selectedArmDisarmState === "disarmed" ? <LockOpen className="h-7 w-7 shrink-0 text-current" /> : <LockKeyhole className="h-7 w-7 shrink-0 text-current" />}
                             <span className="h-7 w-px bg-current opacity-30" />
                             <span className="min-w-0 text-left">
                               <strong className="block truncate text-[16px] font-extrabold text-current">{clientDisplayName}</strong>
@@ -4013,7 +4114,7 @@ export default function Dashboard() {
                               </span>
                             </span>
                           </button>
-                          {selectedRemoteBrand === "INTELBRAS" && activeRemoteCommandPgms.length > 0 && (
+                          {(selectedRemoteBrand === "INTELBRAS" || selectedRemoteBrand === "JFL") && activeRemoteCommandPgms.length > 0 && (
                             <div className="min-w-0 max-w-full overflow-x-auto pb-1">
                               <div className="flex gap-2">
                                 {activeRemoteCommandPgms.map((pgm: any) => {
@@ -4025,8 +4126,8 @@ export default function Dashboard() {
                                     <button
                                       key={pgm.id}
                                       type="button"
-                                      onClick={() => submitIntelbrasPgmDirect(pgm)}
-                                      disabled={!canOperateSelected || armCommandPending || pendingPgmNumber !== null || sendIntelbrasPgmMut.isPending}
+                                      onClick={() => selectedRemoteBrand === "JFL" ? submitJflPgmDirect(pgm) : submitIntelbrasPgmDirect(pgm)}
+                                      disabled={!canOperateSelected || armCommandPending || pendingPgmNumber !== null || (selectedRemoteBrand === "JFL" ? sendJflPgmMut.isPending : sendIntelbrasPgmMut.isPending)}
                                       aria-label={`${active ? "Desacionar" : "Acionar"} ${pgmName}`}
                                       title={`${pgmName} · ${active ? "Clique para desacionar" : "Clique para acionar"}`}
                                       className={`relative flex h-[64px] w-[260px] shrink-0 items-center justify-center rounded-[10px] border-2 px-4 py-2 text-white transition disabled:cursor-not-allowed disabled:opacity-70 ${active ? "border-emerald-300 bg-emerald-600 hover:bg-emerald-700" : "border-red-300 bg-red-600 hover:bg-red-700"}`}
@@ -4539,7 +4640,7 @@ export default function Dashboard() {
                     ) : (
                       <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">O comando fica bloqueado até haver um estado Armado ou Desarmado confirmado para esta central.</div>
                     )}
-                    {selectedJflPhysicalPartition === 1 && <Button className="w-full border border-sky-400/60 bg-sky-600 text-white hover:bg-sky-700" disabled={sendJflPhysicalMut.isPending || remoteCommandReason.trim().length < 5 || selectedJflAction !== "arm"} onClick={() => submitJflPhysical("arm_stay", remoteCommandReason)}>
+                    {selectedJflPhysicalPartition === 1 && <Button className="w-full border border-amber-400/70 bg-amber-400 text-amber-950 hover:bg-amber-300" disabled={sendJflPhysicalMut.isPending || remoteCommandReason.trim().length < 5 || selectedJflAction !== "arm"} onClick={() => submitJflPhysical("arm_stay", remoteCommandReason)}>
                       {sendJflPhysicalMut.isPending ? "Aguardando..." : "ARME STAY · PARTIÇÃO 1"}
                     </Button>}
                     <p className="text-center text-[11px] text-muted-foreground">Não há reenvio automático. Se a central não confirmar em 15 segundos, o comando é encerrado e o operador deve conferir o estado no painel.</p>
@@ -4987,7 +5088,7 @@ export default function Dashboard() {
                 type="button"
                 onClick={() => { setArmChoiceOpen(false); selectedRemoteBrand === "JFL" ? submitJflQuick("arm") : submitIntelbrasQuick("arm"); }}
                 disabled={armCommandPending}
-                className="flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-[10px] border-2 border-emerald-600 bg-emerald-600 px-4 py-3 text-center text-white transition hover:border-emerald-700 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-[10px] border-2 border-red-600 bg-red-600 px-4 py-3 text-center text-white transition hover:border-red-700 hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <ShieldCheck className="h-7 w-7" />
                 <strong className="text-base font-extrabold">ARME TOTAL</strong>
@@ -4997,7 +5098,7 @@ export default function Dashboard() {
                 type="button"
                 onClick={() => { setArmChoiceOpen(false); selectedRemoteBrand === "JFL" ? submitJflQuick("arm_stay") : submitIntelbrasQuick("arm_stay"); }}
                 disabled={armCommandPending}
-                className="flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-[10px] border-2 border-sky-600 bg-sky-600 px-4 py-3 text-center text-white transition hover:border-sky-700 hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-[10px] border-2 border-amber-400 bg-amber-400 px-4 py-3 text-center text-amber-950 transition hover:border-amber-500 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <LockKeyhole className="h-7 w-7" />
                 <strong className="text-base font-extrabold">ARME STAY</strong>

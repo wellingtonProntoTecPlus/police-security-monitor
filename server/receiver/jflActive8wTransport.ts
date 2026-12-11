@@ -1,6 +1,7 @@
 import type net from "node:net";
 import { onAlarmSystemsRetired } from "../_core/alarmSystemRuntime";
 import {
+  getJflBypassedZoneNumbers,
   getOperationalAlarmSystem,
   getPendingJflPhysicalCommand,
   recordRemoteCommandConfirmation,
@@ -9,9 +10,15 @@ import {
 import { isConfirmedJflBenchSystem, type JflPhysicalCommandType } from "../remoteCommandContract";
 import {
   buildJflArmDisarmFrame,
+  buildJflPgmFrame,
+  buildJflZoneBypassFrame,
   describeJflArmDisarmCommand,
+  describeJflAuxiliaryCommand,
   isJflArmDisarmConfirmation,
+  isJflZoneBypassConfirmation,
   type JflContactIdConfirmationEvent,
+  type JflPgmCommandType,
+  type JflZoneCommandType,
 } from "./jflActive8wProtocol";
 
 const JFL_CONFIRMATION_TIMEOUT_MS = 15_000;
@@ -22,10 +29,14 @@ type JflSession = {
   account: string;
 };
 
+type JflTransportCommandType = JflPhysicalCommandType | JflPgmCommandType | JflZoneCommandType;
+
 type PendingJflCommand = {
   commandId: number;
-  commandType: JflPhysicalCommandType;
+  commandType: JflTransportCommandType;
   partition: number;
+  zoneNumber: number | null;
+  pgmNumber: number | null;
 };
 
 const sessionsBySystemId = new Map<number, JflSession>();
@@ -191,8 +202,11 @@ export async function sendJflPhysicalCommand(input: { alarmSystemId: number; com
     return { sent: false as const, message: "Comando bloqueado: a autorização de bancada da JFL não está ativa." };
   }
 
-  const commandType = pending.commandType as JflPhysicalCommandType;
-  if (commandType !== "arm" && commandType !== "disarm" && commandType !== "arm_stay") {
+  const commandType = pending.commandType as JflTransportCommandType;
+  const supportedCommandTypes: JflTransportCommandType[] = [
+    "arm", "disarm", "arm_stay", "isolate_zone", "restore_zone", "activate_pgm", "deactivate_pgm",
+  ];
+  if (!supportedCommandTypes.includes(commandType)) {
     await updateAlarmRemoteCommandDelivery(pending.id, {
       status: "failed",
       responsePayload: "Comando JFL bloqueado: tipo de comando não transmitido por este transporte.",
@@ -201,28 +215,51 @@ export async function sendJflPhysicalCommand(input: { alarmSystemId: number; com
     return { sent: false as const, message: "Comando bloqueado: ação não disponível nesta etapa." };
   }
   const partition = pending.partition ?? 1;
+  const zoneNumber = Number(pending.zoneNumber || 0) || null;
+  const pgmNumber = Number(pending.pgmNumber || 0) || null;
+  const isPgmCommand = commandType === "activate_pgm" || commandType === "deactivate_pgm";
   let frame: Buffer;
   try {
-    frame = buildJflArmDisarmFrame({ commandType, partition });
+    if (commandType === "arm" || commandType === "disarm" || commandType === "arm_stay") {
+      frame = buildJflArmDisarmFrame({ commandType, partition });
+    } else if (commandType === "isolate_zone" || commandType === "restore_zone") {
+      if (!zoneNumber) throw new Error("setor não informado");
+      const currentZones = await getJflBypassedZoneNumbers(input.alarmSystemId);
+      const nextZones = commandType === "isolate_zone"
+        ? Array.from(new Set([...currentZones, zoneNumber])).sort((left, right) => left - right)
+        : currentZones.filter((zone) => zone !== zoneNumber);
+      frame = buildJflZoneBypassFrame({ zones: nextZones });
+    } else {
+      if (!pgmNumber) throw new Error("PGM não informada");
+      frame = buildJflPgmFrame({ commandType, pgmNumber });
+    }
   } catch (error: any) {
     await updateAlarmRemoteCommandDelivery(pending.id, {
       status: "failed",
       responsePayload: `Comando JFL bloqueado: ${error?.message || "partição inválida"}.`,
       executedAt: new Date(),
     });
-    return { sent: false as const, message: "Comando bloqueado: partição inválida para esta central." };
+    return { sent: false as const, message: `Comando bloqueado: ${error?.message || "dados inválidos para esta central."}` };
   }
 
-  pendingBySystemId.set(input.alarmSystemId, {
-    commandId: pending.id,
-    commandType,
-    partition,
-  });
+  if (!isPgmCommand) {
+    pendingBySystemId.set(input.alarmSystemId, {
+      commandId: pending.id,
+      commandType,
+      partition,
+      zoneNumber,
+      pgmNumber,
+    });
+  }
 
   try {
     await updateAlarmRemoteCommandDelivery(pending.id, {
       status: "sent",
-      responsePayload: `${describeJflArmDisarmCommand(commandType)} enviado à central. Aguardando o evento de confirmação na mesma conexão.`,
+      responsePayload: commandType === "isolate_zone" || commandType === "restore_zone"
+        ? `${describeJflAuxiliaryCommand(commandType)} do setor ${String(zoneNumber).padStart(3, "0")} enviada à central. Aguardando o evento de confirmação na mesma conexão.`
+        : isPgmCommand
+          ? `${describeJflAuxiliaryCommand(commandType)} da PGM ${pgmNumber} transmitido à central. A JFL não devolve confirmação individual de PGM; confira o acionamento da saída.`
+          : `${describeJflArmDisarmCommand(commandType)} enviado à central. Aguardando o evento de confirmação na mesma conexão.`,
       executedAt: new Date(),
     });
   } catch (error) {
@@ -239,8 +276,19 @@ export async function sendJflPhysicalCommand(input: { alarmSystemId: number; com
   }
 
   session.socket.write(frame);
+  if (isPgmCommand) {
+    // A linha Active não confirma uma PGM por Contact ID. O registro fica
+    // como transmitido e a liberação da próxima ação é imediata.
+    await updateAlarmRemoteCommandDelivery(pending.id, {
+      status: "responded",
+      responsePayload: `${describeJflAuxiliaryCommand(commandType)} da PGM ${pgmNumber} transmitido. A central não devolve confirmação individual; confira o acionamento físico da saída.`,
+      executedAt: new Date(),
+    });
+    console.log(`[JFL-ACTIVE] ${describeJflAuxiliaryCommand(commandType)} enviado | comando ${pending.id} | Conta ${session.account} | PGM ${pgmNumber}`);
+    return { sent: true as const, message: "Comando enviado. Confira o acionamento da PGM na central." };
+  }
   scheduleCommandTimeout(input.alarmSystemId);
-  console.log(`[JFL-ACTIVE] ${describeJflArmDisarmCommand(commandType)} enviado | comando ${pending.id} | Conta ${session.account} | partição ${partition}`);
+  console.log(`[JFL-ACTIVE] ${commandType === "isolate_zone" || commandType === "restore_zone" ? `${describeJflAuxiliaryCommand(commandType)} do setor ${zoneNumber}` : describeJflArmDisarmCommand(commandType as JflPhysicalCommandType)} enviado | comando ${pending.id} | Conta ${session.account} | partição ${partition}`);
   return { sent: true as const, message: "Comando enviado. Aguardando a confirmação da central." };
 }
 
@@ -258,9 +306,12 @@ export async function confirmJflCommandFromEvent(input: {
   const session = sessionBySocket.get(input.socket);
   const pending = pendingBySystemId.get(input.alarmSystemId);
   if (!pending) return undefined;
-  const strictConfirmation = isJflArmDisarmConfirmation(pending.commandType, input.event);
+  const isZoneCommand = pending.commandType === "isolate_zone" || pending.commandType === "restore_zone";
+  const strictConfirmation = isZoneCommand
+    ? isJflZoneBypassConfirmation(pending.commandType as JflZoneCommandType, Number(pending.zoneNumber || 0), input.event)
+    : isJflArmDisarmConfirmation(pending.commandType as JflPhysicalCommandType, input.event);
   const armedCode = String(input.event.eventCode || "").trim();
-  const stayFellBackToTotal = pending.commandType === "arm_stay"
+  const stayFellBackToTotal = !isZoneCommand && pending.commandType === "arm_stay"
     && String(input.event.qualifier || "").toUpperCase() === "R"
     && ["401", "403", "404", "407", "408", "409"].includes(armedCode);
   if (!strictConfirmation && !stayFellBackToTotal) return undefined;
@@ -269,7 +320,9 @@ export async function confirmJflCommandFromEvent(input: {
   clearCommandTimeout(input.alarmSystemId);
 
   const eventLabel = `${String(input.event.qualifier || "").toUpperCase()}${input.event.eventCode}`;
-  const responsePayload = pending.commandType === "arm_stay"
+  const responsePayload = isZoneCommand
+    ? `Evento ${eventLabel} recebido: ${pending.commandType === "isolate_zone" ? "inibição" : "restauração"} do setor ${String(pending.zoneNumber || 0).padStart(3, "0")} confirmada pela central.`
+    : pending.commandType === "arm_stay"
     ? strictConfirmation
       ? `Evento ${eventLabel} recebido: Arme Stay confirmado pela central.`
       : `Evento ${eventLabel} recebido: a central armou, mas reportou Arme Total em vez de Stay. Confira se há setores configurados como Stay na central.`
@@ -281,9 +334,19 @@ export async function confirmJflCommandFromEvent(input: {
     commandId: pending.commandId,
     responsePayload,
   });
-  console.log(`[JFL-ACTIVE] ${describeJflArmDisarmCommand(pending.commandType)} confirmado por ${eventLabel} | comando ${pending.commandId} | Conta ${session?.account || input.alarmSystemId}`);
+  const confirmedLabel = isZoneCommand
+    ? `${describeJflAuxiliaryCommand(pending.commandType as JflZoneCommandType)} do setor ${pending.zoneNumber}`
+    : describeJflArmDisarmCommand(pending.commandType as JflPhysicalCommandType);
+  console.log(`[JFL-ACTIVE] ${confirmedLabel} confirmado por ${eventLabel} | comando ${pending.commandId} | Conta ${session?.account || input.alarmSystemId}`);
   return recorded.recorded
-    ? { ...recorded, commandType: pending.commandType, partition: pending.partition, responsePayload }
+    ? {
+      ...recorded,
+      commandType: pending.commandType,
+      partition: pending.partition,
+      zoneNumber: pending.zoneNumber,
+      bypassed: pending.commandType === "isolate_zone",
+      responsePayload,
+    }
     : undefined;
 }
 

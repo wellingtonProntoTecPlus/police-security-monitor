@@ -2,8 +2,8 @@
  * Quadros de infraestrutura da Active 8W v8 observados na porta JFL.
  *
  * Os quadros de conexão/status apenas confirmam a identificação da central e
- * solicitam seu estado. Os comandos físicos desta etapa são Arme Total,
- * Desarme e Arme Stay. Zonas e PGMs permanecem fora até nova homologação.
+ * solicitam seu estado. Os comandos físicos homologados são Arme Total,
+ * Desarme, Arme Stay, Inibir/Restaurar setor e Acionar/Desacionar PGM.
  */
 function xorChecksum(bytes: readonly number[]) {
   return bytes.reduce((checksum, value) => checksum ^ value, 0);
@@ -12,10 +12,13 @@ function xorChecksum(bytes: readonly number[]) {
 export const JFL_ACTIVE8W_TRANSPORT_MODE = "jfl_active_8w";
 
 export type JflArmDisarmCommandType = "arm" | "disarm" | "arm_stay";
+export type JflPgmCommandType = "activate_pgm" | "deactivate_pgm";
+export type JflZoneCommandType = "isolate_zone" | "restore_zone";
 
 export type JflContactIdConfirmationEvent = {
   qualifier: string;
   eventCode: string;
+  zoneNumber?: number | null;
 };
 
 export function isJflActive8wV8Connection(frame: Buffer) {
@@ -80,6 +83,71 @@ export function describeJflArmDisarmCommand(commandType: JflArmDisarmCommandType
   if (commandType === "arm") return "Arme Total";
   if (commandType === "disarm") return "Desarme";
   return "Arme Stay";
+}
+
+/**
+ * PGM da linha Active: 0x50 liga e 0x51 desliga. O quinto byte é o número da
+ * PGM (1 a 8). O quadro não leva senha, como os comandos de Arme/Desarme.
+ */
+export function buildJflPgmFrame(input: {
+  commandType: JflPgmCommandType;
+  pgmNumber: number;
+}) {
+  if (!Number.isInteger(input.pgmNumber) || input.pgmNumber < 1 || input.pgmNumber > 8) {
+    throw new Error("A PGM da JFL deve estar entre 1 e 8");
+  }
+  const command = input.commandType === "activate_pgm" ? 0x50 : 0x51;
+  const frameWithoutChecksum = [0x7b, 0x06, 0x01, command, input.pgmNumber];
+  return Buffer.from([...frameWithoutChecksum, xorChecksum(frameWithoutChecksum)]);
+}
+
+/**
+ * A JFL não tem comando para inibir uma única zona: o quadro 0x52 substitui
+ * a máscara inteira de zonas inibidas. A máscara tem 13 bytes e é MSB-first
+ * (bit 7 do primeiro byte = zona 1), conforme o protocolo Active. Por isso o
+ * chamador precisa enviar todas as zonas que devem continuar inibidas.
+ */
+export function buildJflZoneBypassFrame(input: {
+  zones: readonly number[];
+  sequence?: number;
+}) {
+  const sequence = input.sequence ?? 0x01;
+  if (!Number.isInteger(sequence) || sequence < 0 || sequence > 0xff) {
+    throw new Error("A sequência do quadro JFL deve estar entre 0 e 255");
+  }
+  const bitmap = Buffer.alloc(13);
+  for (const zone of input.zones) {
+    if (!Number.isInteger(zone) || zone < 1 || zone > 104) {
+      throw new Error("O setor da JFL deve estar entre 1 e 104");
+    }
+    const index = zone - 1;
+    bitmap[index >> 3] |= 0x80 >> (index & 0x07);
+  }
+  const frameWithoutChecksum = [0x7b, 0x12, sequence, 0x52, ...Array.from(bitmap)];
+  return Buffer.from([...frameWithoutChecksum, xorChecksum(frameWithoutChecksum)]);
+}
+
+export function describeJflAuxiliaryCommand(commandType: JflPgmCommandType | JflZoneCommandType) {
+  if (commandType === "isolate_zone") return "Inibição de setor";
+  if (commandType === "restore_zone") return "Restauração de setor";
+  if (commandType === "activate_pgm") return "Acionamento de PGM";
+  return "Desacionamento de PGM";
+}
+
+/**
+ * A confirmação da inibição/restauração chega pelo Contact ID 570:
+ * E570 = zona inibida e R570 = inibição restaurada.
+ */
+export function isJflZoneBypassConfirmation(
+  commandType: JflZoneCommandType,
+  zoneNumber: number,
+  event: JflContactIdConfirmationEvent,
+) {
+  if (String(event.eventCode || "").trim() !== "570") return false;
+  const eventZone = Number(event.zoneNumber);
+  if (Number.isInteger(eventZone) && eventZone > 0 && eventZone !== zoneNumber) return false;
+  const qualifier = String(event.qualifier || "").trim().toUpperCase();
+  return commandType === "isolate_zone" ? qualifier === "E" : qualifier === "R";
 }
 
 /**

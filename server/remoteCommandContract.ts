@@ -95,6 +95,50 @@ export const jflPhysicalCommandInputSchema = z.object({
 
 export type JflPhysicalCommandType = "arm" | "disarm" | "arm_stay";
 
+export const jflZoneBypassInputSchema = z.object({
+  alarmSystemId: z.number(),
+  incidentId: z.number().optional(),
+  commandType: z.enum(["isolate_zone", "restore_zone"]),
+  zoneNumber: z.number().int().min(1, "O setor da JFL deve estar entre 1 e 104").max(104, "O setor da JFL deve estar entre 1 e 104"),
+  reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
+});
+
+export const jflPgmCommandInputSchema = z.object({
+  alarmSystemId: z.number(),
+  incidentId: z.number().optional(),
+  commandType: z.enum(["activate_pgm", "deactivate_pgm"]),
+  pgmNumber: z.number().int().min(1, "A PGM da JFL deve estar entre 1 e 8").max(8, "A PGM da JFL deve estar entre 1 e 8"),
+  reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
+});
+
+export type JflAuxiliaryCommandType = "isolate_zone" | "restore_zone" | "activate_pgm" | "deactivate_pgm";
+
+export function validateJflZoneBypassTarget(input: {
+  commandType: "isolate_zone" | "restore_zone";
+  zoneNumber: number;
+}) {
+  if (input.commandType !== "isolate_zone" && input.commandType !== "restore_zone") {
+    return "A JFL aceita somente Inibir ou Restaurar setor físico nesta etapa";
+  }
+  if (!Number.isInteger(input.zoneNumber) || input.zoneNumber < 1 || input.zoneNumber > 104) {
+    return "O setor da JFL deve estar entre 1 e 104";
+  }
+  return undefined;
+}
+
+export function validateJflPgmTarget(input: {
+  commandType: "activate_pgm" | "deactivate_pgm";
+  pgmNumber: number;
+}) {
+  if (input.commandType !== "activate_pgm" && input.commandType !== "deactivate_pgm") {
+    return "A JFL aceita somente Acionar ou Desacionar PGM nesta etapa";
+  }
+  if (!Number.isInteger(input.pgmNumber) || input.pgmNumber < 1 || input.pgmNumber > 8) {
+    return "A PGM da JFL deve estar entre 1 e 8";
+  }
+  return undefined;
+}
+
 export function validateIntelbrasZoneBypassTarget(input: {
   commandType: "isolate_zone" | "restore_zone";
   zoneNumber: number;
