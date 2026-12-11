@@ -83,3 +83,27 @@ ser usado depois para atualizar o botão mais rápido.
 - A VPS tem várias JFL online, mas nenhuma com `remoteCommandLabEnabled=1`.
   A conta 0333 (sistema 118, Active32 Duo 5.6, cliente "Testes do Sistema") é a
   candidata natural a bancada, mas precisa de confirmação do usuário antes de habilitar.
+
+## Resultado da homologação física — 11/12/2026
+
+Bancada: sistema 118 · conta 0333 · Active32 Duo · serial 2684645265 · MAC 4D3EAD · porta 9061.
+O modo de bancada foi habilitado somente nessa central e os comandos foram enviados
+pela rota real `remoteCommand.sendJflPhysical`.
+
+| Comando | Quadro enviado | Confirmação recebida | Resultado |
+|---|---|---|---|
+| Arme Total | `7B06014E0133` | R407 | `responded` |
+| Desarme | `7B06014F0132` | E407 | `responded` |
+| Arme Stay | `7B060153012E` | R407 | `responded`, mas a central armou em modo total |
+
+- A JFL mantém duas conexões TCP simultâneas para a mesma conta. A conexão mais
+  recente é usada para envio; qualquer conexão ativa da mesma central pode receber
+  a confirmação. Trocar ou encerrar uma conexão antiga não cancela mais o comando.
+- O primeiro Arme da bancada pode partir de estado desconhecido, porque a JFL não
+  envia o estado inicial ao abrir a sessão. Depois do primeiro Contact ID o painel
+  passa a ter estado confirmado.
+- O Arme Stay (`0x53`) foi aceito, porém a central respondeu R407 e o quadro de
+  status `7A/0x24` reportou a partição 1 como `0x02` (armada Away), não `0x03`
+  (armada Home). Isso é compatível com uma central sem setores programados como
+  Stay. Para homologar o Stay real, é preciso programar ao menos um setor Stay na
+  central e repetir o teste; a confirmação esperada é R441.
