@@ -828,6 +828,8 @@ export default function Dashboard() {
   const pausePanelMut = trpc.incident.pausePanel.useMutation({ retry: false });
   const renewPanelCallRef = useRef(renewPanelMut.mutateAsync);
   renewPanelCallRef.current = renewPanelMut.mutateAsync;
+  const openPanelCallRef = useRef(openPanelMut.mutateAsync);
+  openPanelCallRef.current = openPanelMut.mutateAsync;
   const bulkFinalizeMut = trpc.incident.bulkFinalize.useMutation();
   const observeIncidentMut = trpc.incident.observe.useMutation();
   const recordAuditActionMut = trpc.incident.recordAction.useMutation({ retry: false });
@@ -1066,16 +1068,47 @@ export default function Dashboard() {
         setPanelLease(next);
       } catch (error: any) {
         if (stopped || panelLeaseRef.current?.leaseToken !== lease.leaseToken || selectedEventRef.current?.incidentId !== incidentId) return;
+        // Uma queda breve de rede ou um reinício do servidor pode expirar a
+        // reserva. Nesse caso a própria tela retoma o atendimento do mesmo
+        // operador, sem obrigá-lo a fechar e abrir a ocorrência novamente.
+        try {
+          const reopened = await openPanelCallRef.current({ incidentId, leaseToken: createIncidentAuditRequestId() });
+          if (stopped || selectedEventRef.current?.incidentId !== incidentId) return;
+          const next = { incidentId, leaseToken: reopened.leaseToken || lease.leaseToken, leaseExpiresAt: reopened.leaseExpiresAt };
+          panelLeaseRef.current = next;
+          setPanelLease(next);
+          setLeaseBlocked(false);
+          setViewOnly(false);
+          setAssumeAvailable(false);
+          setPanelWarning("");
+          setSelectedEvent((current) => current && current.incidentId === incidentId ? {
+            ...current,
+            queueStatus: incidentStatusToQueueStatus(reopened.status),
+            incidentOperatorId: reopened.operatorId,
+            incidentOperatorName: reopened.operatorName,
+            incidentNotes: reopened.notes,
+            pauseReason: reopened.pauseReason,
+            panelActive: true,
+            panelOperatorId: user?.id,
+            panelOperatorName: user?.name,
+          } : current);
+          toast.success("Atendimento retomado automaticamente.");
+          return;
+        } catch {
+          // Outro operador pode ter assumido durante a queda; nesse caso o
+          // bloqueio de consulta continua sendo a resposta correta.
+        }
         panelLeaseRef.current = null;
         setPanelLease(null);
         setLeaseBlocked(true);
         setViewOnly(true);
-        setPanelWarning("A renovação do painel falhou. Os controles foram bloqueados; feche para consulta ou tente abrir/assumir novamente.");
-        toast.error(error?.message || "Lease do painel expirado ou indisponível. Os controles foram bloqueados.");
+        setAssumeAvailable(selectedEventRef.current?.incidentOperatorId === user?.id);
+        setPanelWarning("A reserva deste atendimento expirou. Os controles foram bloqueados para evitar conflito; clique em Retomar atendimento.");
+        toast.error(error?.message || "A reserva do atendimento expirou. Clique em Retomar atendimento para continuar.");
       } finally { renewing = false; }
     }, 15_000);
     return () => { stopped = true; window.clearInterval(interval); };
-  }, [selectedEvent?.incidentId, panelLease?.leaseToken, leaseBlocked]);
+  }, [selectedEvent?.incidentId, panelLease?.leaseToken, leaseBlocked, user?.id, user?.name]);
 
   // A confirmação nativa protege o atendimento contra fechar ou recarregar a aba.
   useEffect(() => {
@@ -3659,8 +3692,13 @@ export default function Dashboard() {
           </div>
 
           {panelWarning && (
-            <div role="alert" className={`mb-3 rounded-[10px] border-2 px-4 py-2 text-[14px] font-semibold ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-200" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
-              {panelWarning}
+            <div role="alert" className={`mb-3 flex flex-wrap items-center gap-3 rounded-[10px] border-2 px-4 py-2 text-[14px] font-semibold ${occurrenceDark ? "border-amber-400/50 bg-amber-500/10 text-amber-200" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
+              <span className="min-w-0 flex-1">{panelWarning}</span>
+              {leaseBlocked && assumeAvailable && (
+                <button type="button" className="pc-btn pc-btn-primary" disabled={openPending} onClick={() => void assumeSelectedObservation()}>
+                  <RefreshCw className={`h-4 w-4 ${openPending ? "animate-spin" : ""}`} /> {openPending ? "Retomando..." : "Retomar atendimento"}
+                </button>
+              )}
             </div>
           )}
 
