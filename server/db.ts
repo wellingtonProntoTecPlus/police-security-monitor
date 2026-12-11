@@ -5620,6 +5620,10 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
     clientId: alarmSystems.clientId,
     brand: alarmSystems.brand,
     model: alarmSystems.model,
+    macAddress: alarmSystems.macAddress,
+    serialNumber: alarmSystems.serialNumber,
+    receiverPort: alarmSystems.receiverPort,
+    partitions: alarmSystems.partitions,
     clientName: clients.name,
     clientFantasyName: clients.fantasyName,
     partnerCompanyId: clients.partnerCompanyId,
@@ -5795,6 +5799,10 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
       alarmSystemId: systemId,
       brand: systemInfo?.brand || status.brand || null,
       model: systemInfo?.model || null,
+      macAddress: systemInfo?.macAddress || null,
+      serialNumber: systemInfo?.serialNumber || null,
+      receiverPort: systemInfo?.receiverPort || null,
+      partitions: systemInfo?.partitions || null,
     };
     
     if (status.state === "armed") {

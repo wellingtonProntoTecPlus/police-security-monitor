@@ -1,0 +1,22 @@
+function normalize(value?: string | null) {
+  return String(value || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+}
+
+/**
+ * Marcas e modelos com comando físico liberado diretamente nas listas de
+ * Armados e Desarmados, sem exigir uma ocorrência aberta.
+ *
+ * A JFL só aparece quando o MAC é o da bancada autorizada; a Intelbras exige
+ * o modelo AMT-8000. A validação final continua no servidor.
+ */
+export function isStandalonePhysicalCommandSupported(
+  brand?: string | null,
+  model?: string | null,
+  macAddress?: string | null,
+) {
+  const normalizedBrand = String(brand || "").trim().toUpperCase();
+  if (normalizedBrand === "COMPATEC") return true;
+  if (normalizedBrand === "JFL") return normalize(macAddress).endsWith("4D3EAD");
+  if (normalizedBrand === "INTELBRAS") return normalize(model).includes("AMT8000");
+  return false;
+}

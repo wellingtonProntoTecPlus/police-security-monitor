@@ -100,7 +100,7 @@ describe("autorização dos comandos MicroBus de bancada", () => {
     expect(dashboardSource).toContain("Base autorizadora do Arme");
     expect(dashboardSource).toContain("standaloneArmAuthorizationBasis");
     expect(dashboardSource).not.toContain("empresa encerrada; responsável solicitou o Arme");
-    expect(dashboardSource).toContain('standaloneRemoteRequest.commandType === "disarm" && standaloneRemoteReason.trim().length < 5');
+    expect(dashboardSource).toContain('standaloneRemoteRequest.commandType === "disarm" || standaloneRemoteRequest.brand?.toUpperCase() !== "COMPATEC"');
   });
 
   it("mostra o painel de conferência também standalone e orienta evidência sem manter bloqueio", () => {

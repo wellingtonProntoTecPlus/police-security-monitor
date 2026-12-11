@@ -37,6 +37,7 @@ import { formatContactIdArgument } from "@shared/contactIdArgumentContext";
 import { getContactIdArgumentContext } from "@shared/contactIdArgumentContext";
 import { resolveQueueClientDisplayName, resolveQueueEventClient, resolveQueueEventSystem } from "@/lib/queueEventIdentity";
 import { resolveRemoteCommandIdentity } from "@/lib/remoteCommandIdentity";
+import { isStandalonePhysicalCommandSupported } from "@/lib/standaloneRemoteCommand";
 import WorkspaceScreenMenu from "@/components/WorkspaceScreenMenu";
 import { getQuickFinalizationOptions } from "@/lib/quickFinalizationSearch";
 import { shouldConfirmAttendanceNavigation } from "@/lib/attendanceExitGuard";
@@ -127,10 +128,6 @@ function getRemoteCommandHistoryStatusLabel(command: any) {
     return "Resposta KA1 recebida · Arme Parcial registrado no painel";
   }
   return REMOTE_COMMAND_STATUS_LABELS[command.status] || command.status;
-}
-function isStandalonePhysicalCommandSupported(brand?: string | null) {
-  const normalized = String(brand || "").trim().toUpperCase();
-  return normalized === "COMPATEC";
 }
 interface QueueEvent extends AlarmEvent {
   receivedAt?: string;
@@ -1344,6 +1341,7 @@ export default function Dashboard() {
   }, [armDisarmModal, armDisarmData, operationalSearchMatches, clientsById]);
   const standaloneRemoteSystemId = Number(standaloneRemoteRequest?.alarmSystemId || standaloneRemoteRequest?.systemId || 0);
   const standaloneRemoteSystem = (systemData || []).find((item: any) => item.id === standaloneRemoteSystemId);
+  const standaloneCommandPending = armCompatecAllMut.isPending || disarmBenchAllMut.isPending || sendJflPhysicalMut.isPending || sendIntelbrasPhysicalMut.isPending;
   const filteredBlockedClients = useMemo(() => blockedClients.filter((client: any) => operationalSearchMatches({ accounts: client.accounts }, client)), [blockedClients, operationalSearchMatches]);
 
   // Processar novos eventos em tempo real
@@ -3203,8 +3201,8 @@ export default function Dashboard() {
     });
   }
   function openStandaloneCommandRequest(item: any, commandType: "arm" | "disarm") {
-    if (!isStandalonePhysicalCommandSupported(item?.brand)) {
-      toast.error("O Arme e o Desarme sem ocorrência estão liberados somente para centrais Compatec homologadas.");
+    if (!isStandalonePhysicalCommandSupported(item?.brand, item?.model, item?.macAddress)) {
+      toast.error("O Arme e o Desarme sem ocorrência estão liberados somente para centrais Compatec, JFL de bancada e Intelbras AMT-8000 homologadas.");
       return;
     }
     setStandaloneRemoteRequest({ ...item, commandType });
@@ -3219,26 +3217,40 @@ export default function Dashboard() {
     const brand = String(standaloneRemoteRequest.brand || "").toUpperCase();
     const commandType = standaloneRemoteRequest.commandType;
     const system = (systemData || []).find((item: any) => item.id === systemId);
-    const physicalIdentifier = system?.macAddress || system?.serialNumber || system?.imeiGprs || system?.isepId;
-    const actionLabel = commandType === "arm" ? "ARMAR físico Compatec" : "DESARMAR físico Compatec";
-    const reason = commandType === "arm"
+    const physicalIdentifier = system?.macAddress || standaloneRemoteRequest.macAddress
+      || system?.serialNumber || standaloneRemoteRequest.serialNumber
+      || system?.imeiGprs || system?.isepId;
+    const isCompatec = brand === "COMPATEC";
+    const isJfl = brand === "JFL";
+    const isIntelbras = brand === "INTELBRAS";
+    const brandLabel = isCompatec ? "Compatec" : isJfl ? "JFL" : "Intelbras AMT-8000";
+    const actionLabel = `${commandType === "arm" ? "ARMAR" : "DESARMAR"} físico ${brandLabel}`;
+    const reason = isCompatec && commandType === "arm"
       ? standaloneArmAuthorizationBasis ? getCompatecArmAuditReason(standaloneArmAuthorizationBasis) : ""
       : standaloneRemoteReason.trim();
     if (!systemId) {
       toast.error("A central não possui um identificador cadastrado para o comando.");
       return;
     }
-    if (commandType === "arm" && !standaloneArmAuthorizationBasis) {
+    if (isCompatec && commandType === "arm" && !standaloneArmAuthorizationBasis) {
       toast.error("Selecione por que o Arme está autorizado nesta ocasião.");
       return;
     }
-    if (commandType === "disarm" && reason.length < 5) {
-      toast.error("Informe a descrição/motivo do Desarme.");
+    if ((!isCompatec || commandType === "disarm") && reason.length < 5) {
+      toast.error(`Informe o motivo do ${commandType === "arm" ? "Arme" : "Desarme"} com pelo menos 5 caracteres.`);
       return;
     }
     const auditReason = reason;
-    if (brand !== "COMPATEC") {
-      toast.error("O Arme e o Desarme sem ocorrência estão liberados somente para centrais Compatec homologadas.");
+    if (!isCompatec && !isJfl && !isIntelbras) {
+      toast.error("O Arme e o Desarme sem ocorrência estão liberados somente para centrais homologadas.");
+      return;
+    }
+    if (isJfl && !String(physicalIdentifier || "").replace(/[^A-Z0-9]/gi, "").toUpperCase().endsWith("4D3EAD")) {
+      toast.error("O comando JFL está liberado somente para a bancada autorizada MAC 4D3EAD.");
+      return;
+    }
+    if ((isJfl || isIntelbras) && system && !system.remoteCommandLabEnabled) {
+      toast.error("Comandos bloqueados. Um administrador deve habilitar o modo de bancada no cadastro desta central.");
       return;
     }
     if (!physicalIdentifier || !system?.receiverPort) {
@@ -3246,7 +3258,9 @@ export default function Dashboard() {
       return;
     }
     if (!window.confirm(
-      `CONFIRMAR ${actionLabel} SEM OCORRÊNCIA?\n\nConta ${standaloneRemoteRequest.account} · ${standaloneRemoteRequest.clientName || "Cliente"}\nCentral ${standaloneRemoteRequest.model || standaloneRemoteRequest.brand || "não informada"}\nIdentidade: ${physicalIdentifier} · Porta ${system.receiverPort}\n\n${commandType === "arm" ? `Base autorizadora: ${reason}` : `Descrição / motivo: ${reason}`}\n\nEsta é uma ação total independente. Configuração setorial usa AK2→AK1, sem AK4. O operador autenticado será registrado automaticamente.`,
+      isCompatec
+        ? `CONFIRMAR ${actionLabel} SEM OCORRÊNCIA?\n\nConta ${standaloneRemoteRequest.account} · ${standaloneRemoteRequest.clientName || "Cliente"}\nCentral ${standaloneRemoteRequest.model || standaloneRemoteRequest.brand || "não informada"}\nIdentidade: ${physicalIdentifier} · Porta ${system.receiverPort}\n\n${commandType === "arm" ? `Base autorizadora: ${reason}` : `Descrição / motivo: ${reason}`}\n\nEsta é uma ação total independente. Configuração setorial usa AK2→AK1, sem AK4. O operador autenticado será registrado automaticamente.`
+        : `CONFIRMAR ${actionLabel} SEM OCORRÊNCIA?\n\nConta ${standaloneRemoteRequest.account} · ${standaloneRemoteRequest.clientName || "Cliente"}\nCentral ${standaloneRemoteRequest.model || standaloneRemoteRequest.brand || "não informada"}\nIdentidade: ${physicalIdentifier} · Porta ${system.receiverPort}\n\nMotivo: ${reason}\n\nO comando será enviado agora e a central confirmará a execução. O operador autenticado será registrado automaticamente.`,
     )) return;
 
     const onSuccess = (result: any) => {
@@ -3261,7 +3275,11 @@ export default function Dashboard() {
     };
     const onError = (error: any) => toast.error(getOperatorFacingCommandError(error.message));
 
-    if (commandType === "arm") {
+    if (isJfl) {
+      sendJflPhysicalMut.mutate({ alarmSystemId: systemId, incidentId: standaloneRemoteRequest.incidentId, commandType, partition: 1, reason: auditReason }, { onSuccess, onError });
+    } else if (isIntelbras) {
+      sendIntelbrasPhysicalMut.mutate({ alarmSystemId: systemId, incidentId: standaloneRemoteRequest.incidentId, commandType, partition: 1, reason: auditReason }, { onSuccess, onError });
+    } else if (commandType === "arm") {
       armCompatecAllMut.mutate({ alarmSystemId: systemId, incidentId: standaloneRemoteRequest.incidentId, authorizationBasis: standaloneArmAuthorizationBasis as CompatecArmAuthorizationBasis }, { onSuccess, onError });
     } else {
       disarmBenchAllMut.mutate({ alarmSystemId: systemId, reason: auditReason }, { onSuccess, onError });
@@ -4648,7 +4666,7 @@ export default function Dashboard() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-300">Solicitação operacional</p>
                 <h3 className="mt-1 text-lg font-bold text-foreground">Comando sem ocorrência</h3>
-                <p className="mt-1 text-sm text-muted-foreground">Use quando não existir alarme aberto. Arme exige uma das três bases autorizadas. A solicitação não cria evento Contact ID nem cartão na fila.</p>
+                <p className="mt-1 text-sm text-muted-foreground">Use quando não existir alarme aberto. A Compatec exige uma das três bases autorizadas; JFL e Intelbras exigem o motivo e a bancada habilitada. A solicitação não cria evento Contact ID nem cartão na fila.</p>
               </div>
               <button type="button" className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => { setStandaloneRemoteRequest(null); setStandaloneRemoteMode("total"); }} aria-label="Fechar solicitação de comando"><X className="h-5 w-5" /></button>
             </div>
@@ -4656,12 +4674,14 @@ export default function Dashboard() {
               <p className="font-bold text-foreground">{standaloneRemoteRequest.clientName || "Cliente não identificado"}</p>
               <p className="mt-1 text-xs text-muted-foreground">Conta {standaloneRemoteRequest.account} · {standaloneRemoteRequest.brand} {standaloneRemoteRequest.model || ""}</p>
             </div>
+            {standaloneRemoteRequest.brand?.toUpperCase() === "JFL" && <div role="alert" className="mt-3 rounded-md border border-sky-400/30 bg-sky-400/10 p-3 text-xs leading-relaxed text-sky-900 dark:text-sky-100">Comando JFL liberado somente para a bancada MAC 4D3EAD, com o modo de bancada ativo e a central conectada.</div>}
+            {standaloneRemoteRequest.brand?.toUpperCase() === "INTELBRAS" && <div role="alert" className="mt-3 rounded-md border border-sky-400/30 bg-sky-400/10 p-3 text-xs leading-relaxed text-sky-900 dark:text-sky-100">Comando físico da AMT-8000 na bancada identificada, com Senha Master cadastrada e modo de bancada ativo.</div>}
             {standaloneRemoteRequest.brand?.toUpperCase() === "COMPATEC" && standaloneRemoteSystemId > 0 && <CompatecCommandReconciliationPanel alarmSystemId={standaloneRemoteSystemId} />}
-            {isStandalonePhysicalCommandSupported(standaloneRemoteRequest.brand) && <div role="tablist" aria-label="Tipo de comando Compatec" className="mt-4 grid grid-cols-2 gap-2">
+            {standaloneRemoteRequest.brand?.toUpperCase() === "COMPATEC" && <div role="tablist" aria-label="Tipo de comando Compatec" className="mt-4 grid grid-cols-2 gap-2">
               <Button type="button" role="tab" aria-selected={standaloneRemoteMode === "total"} variant={standaloneRemoteMode === "total" ? "default" : "outline"} onClick={() => setStandaloneRemoteMode("total")}>Arme/Desarme total</Button>
               <Button type="button" role="tab" aria-selected={standaloneRemoteMode === "zones"} variant={standaloneRemoteMode === "zones" ? "default" : "outline"} onClick={() => setStandaloneRemoteMode("zones")}>Setores</Button>
             </div>}
-            {standaloneRemoteMode === "zones" && isStandalonePhysicalCommandSupported(standaloneRemoteRequest.brand) ? (
+            {standaloneRemoteMode === "zones" && standaloneRemoteRequest.brand?.toUpperCase() === "COMPATEC" ? (
               standaloneRemoteSystem ? <div className="mt-4 space-y-3">
                 <CompatecZoneConfigurationPanel
                   standalone
@@ -4684,21 +4704,21 @@ export default function Dashboard() {
                 Estado na lista: <strong>{standaloneRemoteRequest.commandType === "arm" ? "DESARMADO" : "ARMADO"}</strong>. Esta opção permite somente <strong>{standaloneRemoteRequest.commandType === "arm" ? "ARMAR" : "DESARMAR"} total</strong>.
               </p>}
               <div className="mt-4 space-y-3">
-                {standaloneRemoteRequest.commandType === "arm" ? <label className="block text-sm font-medium text-foreground">Base autorizadora do Arme
+                {standaloneRemoteRequest.commandType === "arm" && standaloneRemoteRequest.brand?.toUpperCase() === "COMPATEC" ? <label className="block text-sm font-medium text-foreground">Base autorizadora do Arme
                   <select aria-label="Base autorizadora do Arme" value={standaloneArmAuthorizationBasis} onChange={(event) => setStandaloneArmAuthorizationBasis(event.target.value as CompatecArmAuthorizationBasis | "")} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
                     <option value="">Selecione…</option>
                     {getCompatecArmAuthorizationOptions().map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </label> : <label className="block text-sm font-medium text-foreground">Descrição / motivo (mínimo 5 caracteres)
-                  <Textarea className="mt-1 min-h-24" value={standaloneRemoteReason} onChange={(event) => setStandaloneRemoteReason(event.target.value)} placeholder="Ex.: Desarmado para entrada de funcionários." />
+                  <Textarea className="mt-1 min-h-24" value={standaloneRemoteReason} onChange={(event) => setStandaloneRemoteReason(event.target.value)} placeholder={standaloneRemoteRequest.commandType === "arm" ? "Ex.: Cliente solicitou o Arme por telefone." : "Ex.: Desarmado para entrada de funcionários."} />
                 </label>}
-                {standaloneRemoteRequest.commandType === "disarm" && standaloneRemoteReason.trim().length < 5 && <p className="text-xs text-amber-800 dark:text-amber-200">Digite um motivo com pelo menos 5 caracteres para liberar a confirmação.</p>}
-                <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-900 dark:text-cyan-50"><strong>Auditoria automática:</strong> o operador e a base autorizadora do Arme (ou descrição do Desarme) ficarão no histórico. A confirmação da central será registrada separadamente.</div>
+                {(standaloneRemoteRequest.commandType === "disarm" || standaloneRemoteRequest.brand?.toUpperCase() !== "COMPATEC") && standaloneRemoteReason.trim().length < 5 && <p className="text-xs text-amber-800 dark:text-amber-200">Digite um motivo com pelo menos 5 caracteres para liberar a confirmação.</p>}
+                {standaloneRemoteRequest.brand?.toUpperCase() === "COMPATEC" ? <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-900 dark:text-cyan-50"><strong>Auditoria automática:</strong> o operador e a base autorizadora do Arme (ou descrição do Desarme) ficarão no histórico. A confirmação da central será registrada separadamente.</div> : <div className="rounded-md border border-cyan-400/20 bg-cyan-400/5 p-3 text-xs leading-relaxed text-cyan-900 dark:text-cyan-50"><strong>Auditoria automática:</strong> o operador e o motivo informado ficarão no histórico. A confirmação da central será registrada separadamente.</div>}
               </div>
               <div className="mt-5 flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setStandaloneRemoteRequest(null)}>Cancelar</Button>
-                <Button className={standaloneRemoteRequest.commandType === "arm" ? "bg-emerald-600 text-white hover:bg-emerald-700" : "bg-red-600 text-white hover:bg-red-700"} disabled={armCompatecAllMut.isPending || disarmBenchAllMut.isPending || (standaloneRemoteRequest.commandType === "arm" ? !standaloneArmAuthorizationBasis : standaloneRemoteReason.trim().length < 5)} onClick={submitStandaloneCommandRequest}>
-                  {armCompatecAllMut.isPending || disarmBenchAllMut.isPending ? "Enviando..." : `Confirmar ${standaloneRemoteRequest.commandType === "arm" ? "ARMAR" : "DESARMAR"} total`}
+                <Button className={standaloneRemoteRequest.commandType === "arm" ? "bg-emerald-600 text-white hover:bg-emerald-700" : "bg-red-600 text-white hover:bg-red-700"} disabled={standaloneCommandPending || (standaloneRemoteRequest.commandType === "arm" && standaloneRemoteRequest.brand?.toUpperCase() === "COMPATEC" ? !standaloneArmAuthorizationBasis : standaloneRemoteReason.trim().length < 5)} onClick={submitStandaloneCommandRequest}>
+                  {standaloneCommandPending ? "Enviando..." : `Confirmar ${standaloneRemoteRequest.commandType === "arm" ? "ARMAR" : "DESARMAR"}${standaloneRemoteRequest.brand?.toUpperCase() === "COMPATEC" ? " total" : ""}`}
                 </Button>
               </div>
             </>}
@@ -5365,7 +5385,7 @@ export default function Dashboard() {
                    </div>
                   <div className="flex shrink-0 items-center gap-2 text-right">
                     <Button size="sm" variant="outline" className="h-8 px-2 text-[11px] text-amber-800 dark:text-amber-200" disabled={!Number(item.alarmSystemId || item.systemId)} onClick={() => setQuickScheduleSystem({ id: Number(item.alarmSystemId || item.systemId), account: item.account, clientName: item.clientName, brand: item.brand, model: item.model })}>Alterar agenda</Button>
-                    {isStandalonePhysicalCommandSupported(item.brand) ? <Button size="sm" className={armDisarmModal === "disarmed" ? "h-8 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700" : "h-8 bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"} onClick={() => openStandaloneCommandRequest(item, armDisarmModal === "disarmed" ? "arm" : "disarm")}>{armDisarmModal === "disarmed" ? "ARMAR" : "DESARMAR"}</Button> : <span className="text-[10px] text-muted-foreground">Comando não homologado</span>}
+                    {isStandalonePhysicalCommandSupported(item.brand, item.model, item.macAddress) ? <Button size="sm" className={armDisarmModal === "disarmed" ? "h-8 bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700" : "h-8 bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"} onClick={() => openStandaloneCommandRequest(item, armDisarmModal === "disarmed" ? "arm" : "disarm")}>{armDisarmModal === "disarmed" ? "ARMAR" : "DESARMAR"}</Button> : <span className="text-[10px] text-muted-foreground">Comando não homologado</span>}
                      <div>
                      <p className="text-xs text-muted-foreground">
                        {item.lastEvent ? new Date(item.lastEvent).toLocaleString('pt-BR') : '-'}

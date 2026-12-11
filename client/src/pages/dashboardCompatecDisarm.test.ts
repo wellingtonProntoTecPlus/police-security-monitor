@@ -59,7 +59,8 @@ describe("Arme Compatec de bancada", () => {
 
   it("usa Arme total independente e configuração multi-setorial em painel próprio", () => {
     expect(dashboardSource).toContain("submitCompatecArmQuick");
-    expect(dashboardSource).toContain('const actionLabel = commandType === "arm" ? "ARMAR físico Compatec"');
+    expect(dashboardSource).toContain('const brandLabel = isCompatec ? "Compatec" : isJfl ? "JFL" : "Intelbras AMT-8000"');
+    expect(dashboardSource).toContain('`${commandType === "arm" ? "ARMAR" : "DESARMAR"} físico ${brandLabel}`');
     expect(dashboardSource).toContain("window.confirm(");
     expect(dashboardSource).toContain("armCompatecAllMut.mutate");
     expect(dashboardSource).toContain('const authorizationBasis: CompatecArmAuthorizationBasis = "customer_request"');

@@ -40,6 +40,9 @@ describe("indicadores operacionais do Dashboard", () => {
     expect(source).toContain("o operador e a base autorizadora do Arme (ou descrição do Desarme) ficarão no histórico");
     expect(source).toContain("Descrição / motivo");
     expect(source).toContain("isStandalonePhysicalCommandSupported");
+    expect(source).toContain("isStandalonePhysicalCommandSupported(item.brand, item.model, item.macAddress)");
+    expect(source).toContain("sendJflPhysicalMut.mutate({ alarmSystemId: systemId");
+    expect(source).toContain("sendIntelbrasPhysicalMut.mutate({ alarmSystemId: systemId");
     expect(source).toContain("ARMAR");
     expect(source).toContain("DESARMAR");
   });
