@@ -127,6 +127,10 @@ function getRemoteCommandHistoryStatusLabel(command: any) {
   if (command.status === "responded" && command.commandType === "configure_zones") {
     return "Resposta KA1 recebida · Arme Parcial registrado no painel";
   }
+  if (command.status === "responded" && command.brand === "JFL"
+    && (command.commandType === "activate_pgm" || command.commandType === "deactivate_pgm")) {
+    return "Transmitido · confira a PGM";
+  }
   return REMOTE_COMMAND_STATUS_LABELS[command.status] || command.status;
 }
 interface QueueEvent extends AlarmEvent {
