@@ -2,8 +2,8 @@
 //
 // "Recepção homologada" significa que a marca já envia Contact ID para a
 // central. "Comando remoto homologado" é mais restrito: hoje somente a
-// Compatec (MicroBus) e a Intelbras AMT-8000 têm fluxo de comando físico
-// homologado no sistema; a Vetti está em homologação de bancada.
+// Compatec (MicroBus), Intelbras AMT-8000 e JFL Active 8W têm fluxo de
+// comando físico homologado no sistema; a Vetti está em homologação de bancada.
 
 export const ALARM_BRANDS = ["JFL", "INTELBRAS", "VETTI", "COMPATEC", "RADIOENGE", "VIAWEB"] as const;
 export type AlarmBrand = (typeof ALARM_BRANDS)[number];
@@ -49,7 +49,15 @@ export function getSystemHomologation(brand?: string | null, model?: string | nu
       detail: "Contact ID e Desarme de bancada homologados; Arme, Arme Stay e Zona ainda em homologação.",
     };
   }
-  if (["JFL", "INTELBRAS", "RADIOENGE", "VIAWEB"].includes(normalizedBrand)) {
+  if (normalizedBrand === "JFL") {
+    return {
+      level: "remote_command",
+      label: "Comando remoto homologado",
+      remoteCommand: true,
+      detail: "Arme e Desarme físicos confirmados na bancada JFL Active 8W. O Arme Stay envia o comando; a central só entra em Stay com setores Stay programados.",
+    };
+  }
+  if (["INTELBRAS", "RADIOENGE", "VIAWEB"].includes(normalizedBrand)) {
     return {
       level: "reception",
       label: "Recepção homologada",

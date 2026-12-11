@@ -16,8 +16,16 @@ describe("homologação de sistemas de alarme", () => {
     expect(getSystemHomologation("INTELBRAS", "AMT-2010").label).toBe("Recepção homologada");
   });
 
+  it("marca a JFL Active 8W como comando remoto homologado", () => {
+    const homologation = getSystemHomologation("JFL", "Active32 Duo");
+    expect(homologation.level).toBe("remote_command");
+    expect(homologation.label).toBe("Comando remoto homologado");
+    expect(homologation.remoteCommand).toBe(true);
+    expect(homologation.detail).toContain("setores Stay programados");
+  });
+
   it("classifica as demais marcas conhecidas como recepção homologada", () => {
-    for (const brand of ["JFL", "VETTI", "RADIOENGE", "VIAWEB", "intelbras"]) {
+    for (const brand of ["VETTI", "RADIOENGE", "VIAWEB", "intelbras"]) {
       const homologation = getSystemHomologation(brand, null);
       expect(homologation.level).toBe("reception");
       expect(homologation.remoteCommand).toBe(false);

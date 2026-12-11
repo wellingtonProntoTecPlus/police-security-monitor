@@ -2659,7 +2659,7 @@ export default function Dashboard() {
   function openRemoteCommand(commandType: RemoteCommandType, zoneNumber?: number, sectorZoneId?: number) {
     if (!requireSelectedPanelForOperationalAction()) return;
     if (!selectedEvent || !selectedRemoteSystemId || !selectedRemoteBrand) {
-      toast.error("Comandos remotos em simulação estão disponíveis somente para centrais Compatec, Vetti e Intelbras identificadas.");
+      toast.error("Comandos remotos estão disponíveis somente para centrais Compatec, Vetti, Intelbras e JFL identificadas.");
       return;
     }
     setPendingSectorToggleZoneId(sectorZoneId ?? null);
@@ -2674,6 +2674,7 @@ export default function Dashboard() {
       : "");
     setRemoteCommandPgm("");
     setRemoteCommandPartition("1");
+    setSelectedJflPhysicalPartition(1);
     setRemoteCommandOpen(true);
   }
 
@@ -4504,7 +4505,7 @@ export default function Dashboard() {
                     <label className="block text-sm font-medium text-foreground">Partição
                       <select value={selectedJflPhysicalPartition} onChange={(event) => setSelectedJflPhysicalPartition(event.target.value === "2" ? 2 : 1)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
                         <option value="1">Partição 1</option>
-                        <option value="2">Partição 2 · somente Arme e Desarme</option>
+                        {Number(selectedSystem?.partitions || 1) > 1 && <option value="2">Partição 2 · somente Arme e Desarme</option>}
                       </select>
                     </label>
                     <div role="alert" className="rounded-md border border-emerald-500/35 bg-emerald-500/10 p-3 text-center text-xs leading-relaxed text-emerald-900 dark:text-emerald-100">Comando físico JFL habilitado somente para a bancada MAC 4D3EAD, com o modo de bancada ativo. O motivo acima fica registrado na ocorrência.</div>
@@ -4520,7 +4521,7 @@ export default function Dashboard() {
                     ) : (
                       <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-3 text-center text-xs text-amber-900 dark:text-amber-100">O comando fica bloqueado até haver um estado Armado ou Desarmado confirmado para esta central.</div>
                     )}
-                    {selectedJflPhysicalPartition === 1 && <Button className="w-full border border-sky-400/60 bg-sky-600 text-white hover:bg-sky-700" disabled={sendJflPhysicalMut.isPending || remoteCommandReason.trim().length < 5 || !selectedJflAction} onClick={() => submitJflPhysical("arm_stay", remoteCommandReason)}>
+                    {selectedJflPhysicalPartition === 1 && <Button className="w-full border border-sky-400/60 bg-sky-600 text-white hover:bg-sky-700" disabled={sendJflPhysicalMut.isPending || remoteCommandReason.trim().length < 5 || selectedJflAction !== "arm"} onClick={() => submitJflPhysical("arm_stay", remoteCommandReason)}>
                       {sendJflPhysicalMut.isPending ? "Aguardando..." : "ARME STAY · PARTIÇÃO 1"}
                     </Button>}
                     <p className="text-center text-[11px] text-muted-foreground">Não há reenvio automático. Se a central não confirmar em 15 segundos, o comando é encerrado e o operador deve conferir o estado no painel.</p>
