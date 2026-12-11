@@ -9,14 +9,15 @@ import { TRPCError } from "@trpc/server";
 import { AUTH_SESSION_LIFETIME_MS, createAuthSessionToken, hashAuthSessionToken } from "./_core/localSession";
 import { notifyAuthSessionsRevoked } from "./_core/authSessionRuntime";
 import { INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE, INTELBRAS_PHYSICAL_COMMAND_ENABLED, remoteCommandCredentialKinds } from "@shared/remoteCommandCredentialProfiles";
-import { buildCompatecSimulationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, intelbrasZoneBypassInputSchema, isConfirmedCompatecBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, remoteCommandSimulationInputSchema, remoteCommandTypes, standaloneCompatecZoneConfigurationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateIntelbrasZoneBypassTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
+import { buildCompatecSimulationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, intelbrasZoneBypassInputSchema, isConfirmedCompatecBenchSystem, isConfirmedJflBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, jflPhysicalCommandInputSchema, remoteCommandSimulationInputSchema, remoteCommandTypes, standaloneCompatecZoneConfigurationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateIntelbrasZoneBypassTarget, validateJflPhysicalTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
 import { buildVettiSimulationPayload, validateVettiSimulationTarget } from "./vettiCommandSimulation";
 import { canRestoreVettiZone } from "@shared/vettiZoneRules";
-import { isIntelbrasSessionActive, sendCompatecMw1PhysicalCommand, sendCompatecMw1StatusQuery, sendIntelbrasPhysicalCommand } from "./receiver";
+import { isIntelbrasSessionActive, isJflSessionActive, sendCompatecMw1PhysicalCommand, sendCompatecMw1StatusQuery, sendIntelbrasPhysicalCommand, sendJflPhysicalCommand } from "./receiver";
 import { uploadCompanyLogo } from "./companyLogo";
 import { uploadUserAvatar } from "./userAvatar";
 import { buildIntelbrasSimulationPayload, validateIntelbrasSimulationTarget } from "./intelbrasCommandSimulation";
 import { buildIntelbrasAmt8000BypassPayload, buildIntelbrasAmt8000CommandPayload, buildIntelbrasAmt8000PgmPayload, INTELBRAS_AMT8000_TRANSPORT_MODE } from "./receiver/intelbrasAmt8000Protocol";
+import { buildJflArmDisarmFrame, JFL_ACTIVE8W_TRANSPORT_MODE } from "./receiver/jflActive8wProtocol";
 import { buildRemoteCommandRequestNote } from "./remoteCommandEventCorrelation";
 import { emitIncidentStateChanged } from "./_core/socketEvents";
 import { emitOperatorShiftNotice, isOperatorSessionSocketConnected } from "./_core/operatorShiftRuntime";
@@ -1653,6 +1654,64 @@ export const appRouter = router({
       }
 
       const delivery = await sendIntelbrasPhysicalCommand({ alarmSystemId: system.id, commandId: reservation.id });
+      if (!delivery.sent) {
+        await db.updateAlarmRemoteCommandDelivery(reservation.id, {
+          status: "failed",
+          responsePayload: delivery.message,
+          executedAt: new Date(),
+        });
+        return { id: reservation.id, status: "failed" as const, message: delivery.message };
+      }
+      return { id: reservation.id, status: "sent" as const, message: delivery.message };
+    }),
+    sendJflPhysical: operatorProcedure.input(jflPhysicalCommandInputSchema).mutation(async ({ input, ctx }): Promise<{ id: number; status: "sent" | "failed"; message: string }> => {
+      await assertPartnerSystemScope(ctx, input.alarmSystemId);
+      const system = await db.getOperationalAlarmSystem(input.alarmSystemId);
+      if (!system) throw new TRPCError({ code: "NOT_FOUND", message: "Sistema de alarme não encontrado" });
+      if (!isConfirmedJflBenchSystem(system)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Comando físico disponível somente para a JFL de bancada autorizada e com o modo de bancada ativo." });
+      }
+      const targetError = validateJflPhysicalTarget(input);
+      if (targetError) throw new TRPCError({ code: "BAD_REQUEST", message: targetError });
+      if (!isJflSessionActive(system.id)) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A central está sem conexão ativa. O comando não será guardado para envio tardio." });
+      }
+      const currentState = await db.getLatestArmDisarmStatusForSystem(system.id);
+      const requiredQualifier = input.commandType === "disarm" ? "R" : "E";
+      if (!currentState || currentState.qualifier !== requiredQualifier) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O comando fica bloqueado até haver um estado Armado ou Desarmado confirmado que corresponda à ação desejada." });
+      }
+
+      const frame = buildJflArmDisarmFrame({ commandType: input.commandType, partition: input.partition });
+      const commandPayload = JSON.stringify({
+        protocol: "JFL Active 8W",
+        mode: "physical",
+        commandType: input.commandType,
+        partition: input.partition,
+        frames: [frame.toString("hex").toUpperCase()],
+        note: "Comando enviado na sessão TCP já aberta pela central; a JFL não usa senha no quadro.",
+      });
+      const reservation = await db.createExclusiveJflPhysicalCommand({
+        alarmSystemId: system.id,
+        incidentId: input.incidentId ?? null,
+        operatorId: ctx.user.id,
+        brand: "JFL",
+        commandType: input.commandType,
+        transportMode: JFL_ACTIVE8W_TRANSPORT_MODE,
+        status: "queued",
+        partition: input.partition,
+        zoneNumber: null,
+        pgmNumber: null,
+        reason: input.reason,
+        commandPayload,
+        responsePayload: "Comando JFL autorizado; aguardando o envio na sessão identificada da central.",
+        executedAt: null,
+      });
+      if (!reservation.created) {
+        throw new TRPCError({ code: "CONFLICT", message: `Já existe uma ação JFL em andamento (comando ${reservation.activeCommandId}, status ${reservation.activeStatus}). Aguarde a resposta ou a falha auditada antes de solicitar outra.` });
+      }
+
+      const delivery = await sendJflPhysicalCommand({ alarmSystemId: system.id, commandId: reservation.id });
       if (!delivery.sent) {
         await db.updateAlarmRemoteCommandDelivery(reservation.id, {
           status: "failed",

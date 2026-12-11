@@ -10,6 +10,7 @@ import { hasPersistedOpenIncident } from './persistenceContract';
 import { formatSafeCaptureLog, getSafeCaptureFrames, getSafeCaptureSummary, isSafeCaptureEnabled, parseJflConnectionIdentity, recordSafeCaptureFrame, shouldResolveSystemByCapturedPanelIdentifier } from './safeCapture';
 import { forgetConfirmedJflEndpoint, getConfirmedJflEndpoint, refreshConfirmedJflEndpoint, rememberConfirmedJflEndpoint } from './jflKeepAliveContinuation';
 import { buildJflActive8wConnectionAcknowledgement, buildJflStatusRequest, isJflActive8wV8Connection, isJflActive8wV8StatusReply } from './jflActive8wProtocol';
+import { clearJflSession, confirmJflCommandFromEvent, rememberActiveJflSession, sendJflPhysicalCommand } from './jflActive8wTransport';
 import { forgetConfirmedIntelbrasEndpoint, rememberConfirmedIntelbrasEndpoint } from './intelbrasIsecnetContinuation';
 import { clearIntelbrasSession, consumeIntelbrasPhysicalResponse, rememberActiveIntelbrasSession, sendIntelbrasPhysicalCommand, setIntelbrasPhysicalConfirmationEmitter } from './intelbrasPhysicalTransport';
 import { isVettiKeepAliveFrame, parseVettiLoginIdentity, resolveVettiEventAccount, type VettiLoginIdentity } from './vettiProtocol';
@@ -51,6 +52,7 @@ type EventCallback = (event: any) => void;
 export { isCompatecSessionActive, sendCompatecMw1PhysicalCommand, sendCompatecMw1StatusQuery } from './compatecMicrobusTransport';
 export { sendVettiBenchStatusQuery } from './vettiBenchTransport';
 export { isIntelbrasSessionActive, sendIntelbrasPhysicalCommand } from './intelbrasPhysicalTransport';
+export { isJflSessionActive, sendJflPhysicalCommand } from './jflActive8wTransport';
 
 let eventCallback: EventCallback | null = null;
 const identifiedSystemBySocket = new Map<net.Socket, { id: number; account: string; brand: string }>();
@@ -130,6 +132,7 @@ function rememberSystem(socket: net.Socket, system: any, receiverPort?: number) 
   identifiedSystemBySocket.set(socket, known);
   if (receiverPort && system.brand?.trim().toUpperCase() === "JFL") {
     rememberConfirmedJflEndpoint(socket.remoteAddress || "", receiverPort, known);
+    rememberActiveJflSession(socket, system);
   }
   if (receiverPort && system.brand?.trim().toUpperCase() === "INTELBRAS") {
     rememberConfirmedIntelbrasEndpoint(socket.remoteAddress || "", receiverPort, known);
@@ -1261,6 +1264,29 @@ export async function processEvent(evento: any, remoteIp: string, captureSummary
       return false;
     }
 
+    // A JFL não devolve ACK dos comandos 0x4E/0x4F/0x53. Somente um Contact ID
+    // de Arme/Desarme/Stay da mesma sessão confirma a ação pendente. O evento
+    // já foi persistido antes desta chamada; uma falha de banco não confirma.
+    if (system?.id && socket && evento.brand === "JFL") {
+      const confirmedJfl = await confirmJflCommandFromEvent({
+        alarmSystemId: system.id,
+        socket,
+        event: { qualifier: evento.qualifier, eventCode: evento.eventCode },
+      });
+      if (confirmedJfl) {
+        eventCallback?.({
+          kind: "remote_command_ack",
+          alarmSystemId: confirmedJfl.alarmSystemId,
+          incidentId: confirmedJfl.incidentId || undefined,
+          commandId: confirmedJfl.commandId,
+          commandType: confirmedJfl.commandType,
+          actionLabel: confirmedJfl.actionLabel,
+          responsePayload: confirmedJfl.responsePayload,
+          timestamp: new Date().toISOString(),
+        });
+      }
+    }
+
     if (system?.id && evento.brand === "COMPATEC" && operationalClassification.kind === "disarm") {
       try { await resetCompatecZoneSelectionsOnDisarm(system.id, savedEvent.id); }
       catch (error) { console.error("[COMPATEC] Falha ao normalizar chaves após Desarme confirmado", error); }
@@ -1509,6 +1535,7 @@ export function startReceivers() {
         socket.on('close', () => {
           identifiedSystemBySocket.delete(socket);
           if (brand === 'INTELBRAS') clearIntelbrasSession(socket);
+          if (brand === 'JFL') clearJflSession(socket);
           console.log(`[RECIP] Conexão encerrada ${brand} porta ${port}`);
         });
       });

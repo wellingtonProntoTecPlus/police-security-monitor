@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCompatecSimulationFrames, buildCompatecSimulationPayload, buildCompatecZoneConfigurationFrames, buildCompatecZoneConfigurationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, isConfirmedCompatecBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, remoteCommandSimulationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
+import { buildCompatecSimulationFrames, buildCompatecSimulationPayload, buildCompatecZoneConfigurationFrames, buildCompatecZoneConfigurationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, isConfirmedCompatecBenchSystem, isConfirmedJflBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, jflPhysicalCommandInputSchema, remoteCommandSimulationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateJflPhysicalTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
 
 describe("contrato de comandos remotos Compatec", () => {
   it("libera a consulta física inicial somente para o MAC da bancada habilitada", () => {
@@ -24,6 +24,7 @@ describe("contrato de comandos remotos Compatec", () => {
     expect(isKnownRemoteCommandBenchSystem({ brand: "INTELBRAS", model: "AMT-8000", macAddress: "1C17E4", isActive: false })).toBe(false);
     expect(isKnownRemoteCommandBenchSystem({ brand: "VETTI", macAddress: "AABBCC" })).toBe(false);
     expect(isKnownRemoteCommandBenchSystem({ brand: "JFL", macAddress: "2DE4A8" })).toBe(false);
+    expect(isKnownRemoteCommandBenchSystem({ brand: "JFL", macAddress: "4D3EAD" })).toBe(true);
   });
 
   it("exige o alvo operacional para isolamento, restauração e PGM", () => {
@@ -136,6 +137,20 @@ describe("contrato de comandos remotos Compatec", () => {
     expect(intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm_stay", reason: "Teste físico controlado", partition: 1 })).toMatchObject({ commandType: "arm_stay", partition: 1 });
     expect(intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado" })).toMatchObject({ partition: 1 });
     expect(() => intelbrasPhysicalCommandInputSchema.parse({ alarmSystemId: 49, commandType: "arm", reason: "Teste físico controlado", partition: 0 })).toThrow();
+  });
+
+  it("reserva a JFL ao MAC de bancada 4D3EAD e aceita somente Arme/Desarme/Arme Stay", () => {
+    expect(isConfirmedJflBenchSystem({ brand: "JFL", macAddress: "4D3EAD", remoteCommandLabEnabled: true })).toBe(true);
+    expect(isConfirmedJflBenchSystem({ brand: "JFL", macAddress: "4D3EAD", remoteCommandLabEnabled: false })).toBe(false);
+    expect(isConfirmedJflBenchSystem({ brand: "JFL", macAddress: "AABBCC", remoteCommandLabEnabled: true })).toBe(false);
+    expect(isConfirmedJflBenchSystem({ brand: "INTELBRAS", macAddress: "4D3EAD", remoteCommandLabEnabled: true })).toBe(false);
+    expect(validateJflPhysicalTarget({ commandType: "arm", partition: 1 })).toBeUndefined();
+    expect(validateJflPhysicalTarget({ commandType: "disarm", partition: 2 })).toBeUndefined();
+    expect(validateJflPhysicalTarget({ commandType: "arm_stay", partition: 1 })).toBeUndefined();
+    expect(validateJflPhysicalTarget({ commandType: "arm_stay", partition: 2 })).toContain("partição 1");
+    expect(validateJflPhysicalTarget({ commandType: "arm", partition: 0 })).toContain("entre 1 e 2");
+    expect(jflPhysicalCommandInputSchema.parse({ alarmSystemId: 118, commandType: "arm", reason: "Teste físico controlado" })).toMatchObject({ commandType: "arm", partition: 1 });
+    expect(() => jflPhysicalCommandInputSchema.parse({ alarmSystemId: 118, commandType: "arm_stay", reason: "Teste físico controlado", partition: 3 })).toThrow();
   });
 
   it("aceita o 45AF somente com PGM de 1 a 16 e motivo operacional", () => {

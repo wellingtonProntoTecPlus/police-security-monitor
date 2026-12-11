@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildJflArmDisarmFrame,
   buildJflActive8wConnectionAcknowledgement,
   buildJflStatusRequest,
+  isJflArmDisarmConfirmation,
   isJflActive8wV8Connection,
   isJflActive8wV8StatusReply,
 } from "./jflActive8wProtocol";
@@ -39,5 +41,32 @@ describe("infraestrutura de conexão da JFL Active 8W v8", () => {
 
   it("monta somente uma consulta passiva de estado, sem comando físico", () => {
     expect(buildJflStatusRequest().toString("hex").toUpperCase()).toBe("7B05014D32");
+  });
+});
+
+describe("comandos físicos de Arme, Desarme e Arme Stay da JFL Active", () => {
+  it("monta os vetores públicos da partição 1", () => {
+    expect(buildJflArmDisarmFrame({ commandType: "arm", partition: 1 }).toString("hex").toUpperCase()).toBe("7B06014E0133");
+    expect(buildJflArmDisarmFrame({ commandType: "disarm", partition: 1 }).toString("hex").toUpperCase()).toBe("7B06014F0132");
+    expect(buildJflArmDisarmFrame({ commandType: "arm_stay", partition: 1 }).toString("hex").toUpperCase()).toBe("7B060153012E");
+  });
+
+  it("aceita a partição 2 somente para Arme Total e Desarme", () => {
+    expect(buildJflArmDisarmFrame({ commandType: "arm", partition: 2 }).toString("hex").toUpperCase()).toBe("7B06014E0230");
+    expect(buildJflArmDisarmFrame({ commandType: "disarm", partition: 2 }).toString("hex").toUpperCase()).toBe("7B06014F0231");
+    expect(() => buildJflArmDisarmFrame({ commandType: "arm_stay", partition: 2 })).toThrow(/partição 1/);
+  });
+
+  it("recusa partição fora do intervalo observado", () => {
+    expect(() => buildJflArmDisarmFrame({ commandType: "arm", partition: 0 })).toThrow(/entre 1 e 2/);
+    expect(() => buildJflArmDisarmFrame({ commandType: "disarm", partition: 3 })).toThrow(/entre 1 e 2/);
+  });
+
+  it("confirma Stay somente com R441 e separa Arme de Desarme", () => {
+    expect(isJflArmDisarmConfirmation("arm_stay", { qualifier: "R", eventCode: "441" })).toBe(true);
+    expect(isJflArmDisarmConfirmation("arm", { qualifier: "R", eventCode: "441" })).toBe(false);
+    expect(isJflArmDisarmConfirmation("arm", { qualifier: "R", eventCode: "407" })).toBe(true);
+    expect(isJflArmDisarmConfirmation("disarm", { qualifier: "E", eventCode: "407" })).toBe(true);
+    expect(isJflArmDisarmConfirmation("disarm", { qualifier: "R", eventCode: "407" })).toBe(false);
   });
 });

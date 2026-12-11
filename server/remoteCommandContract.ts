@@ -7,6 +7,7 @@ export const remoteCommandTypes = ["arm", "disarm", "isolate_zone", "restore_zon
 export type RemoteCommandType = typeof remoteCommandTypes[number];
 export const COMPATEC_BENCH_MAC_SUFFIX = "C1BDCB";
 export const VETTI_BENCH_MAC_SUFFIX = "2DE4A8";
+export const JFL_BENCH_MAC_SUFFIX = "4D3EAD";
 export const compatecZoneConfigurationChangeSchema = z.object({
   zoneNumber: z.number().int().min(1).max(COMPATEC_PHYSICAL_ZONE_LIMIT),
   armState: z.enum(["armed", "disarmed"]).optional(),
@@ -83,6 +84,16 @@ export const intelbrasPgmCommandInputSchema = z.object({
   pgmNumber: z.number().int().min(1, "A PGM deve estar entre 1 e 16").max(16, "A PGM deve estar entre 1 e 16"),
   reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
 });
+
+export const jflPhysicalCommandInputSchema = z.object({
+  alarmSystemId: z.number(),
+  incidentId: z.number().optional(),
+  commandType: z.enum(["arm", "disarm", "arm_stay"]),
+  reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
+  partition: z.number().int().min(1).max(2).default(1),
+});
+
+export type JflPhysicalCommandType = "arm" | "disarm" | "arm_stay";
 
 export function validateIntelbrasZoneBypassTarget(input: {
   commandType: "isolate_zone" | "restore_zone";
@@ -163,6 +174,22 @@ export function validateIntelbrasPhysicalTarget(input: {
   return undefined;
 }
 
+export function validateJflPhysicalTarget(input: {
+  commandType: JflPhysicalCommandType;
+  partition?: number | null;
+}) {
+  if (input.commandType !== "arm" && input.commandType !== "disarm" && input.commandType !== "arm_stay") {
+    return "A JFL aceita Arme Total, Arme Stay ou Desarme físico nesta etapa";
+  }
+  if (input.partition !== undefined && input.partition !== null && (input.partition < 1 || input.partition > 2)) {
+    return "A partição da JFL deve estar entre 1 e 2";
+  }
+  if (input.commandType === "arm_stay" && input.partition !== undefined && input.partition !== null && input.partition !== 1) {
+    return "O Arme Stay da JFL é enviado somente para a partição 1";
+  }
+  return undefined;
+}
+
 export function isPhysicalIntelbrasSystem(system: {
   brand?: string | null;
   model?: string | null;
@@ -200,6 +227,19 @@ export function isConfirmedVettiBenchSystem(system: { brand?: string | null; mac
   return Boolean(system.remoteCommandLabEnabled) && isKnownVettiBenchSystem(system);
 }
 
+/**
+ * A primeira homologação JFL fica presa ao MAC da Active32 Duo de bancada
+ * (conta 0333). O modo de bancada sozinho não libera outra central.
+ */
+export function isKnownJflBenchSystem(system: { brand?: string | null; macAddress?: string | null }) {
+  return system.brand?.trim().toUpperCase() === "JFL"
+    && (system.macAddress || "").replace(/[^A-Z0-9]/gi, "").toUpperCase().endsWith(JFL_BENCH_MAC_SUFFIX);
+}
+
+export function isConfirmedJflBenchSystem(system: { brand?: string | null; macAddress?: string | null; remoteCommandLabEnabled?: boolean | null }) {
+  return Boolean(system.remoteCommandLabEnabled) && isKnownJflBenchSystem(system);
+}
+
 export function isKnownIntelbrasBenchSystem(system: { brand?: string | null; model?: string | null; macAddress?: string | null; isActive?: boolean | null }) {
   const normalizedModel = (system.model || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
   const normalizedMac = (system.macAddress || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
@@ -213,7 +253,8 @@ export function isKnownIntelbrasBenchSystem(system: { brand?: string | null; mod
 export function isKnownRemoteCommandBenchSystem(system: { brand?: string | null; model?: string | null; macAddress?: string | null; isActive?: boolean | null }) {
   return isKnownCompatecBenchSystem(system)
     || isKnownVettiBenchSystem(system)
-    || isKnownIntelbrasBenchSystem(system);
+    || isKnownIntelbrasBenchSystem(system)
+    || isKnownJflBenchSystem(system);
 }
 
 export function buildCompatecSimulationPayload(input: {

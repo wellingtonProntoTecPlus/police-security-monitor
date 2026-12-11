@@ -69,6 +69,7 @@ import { decryptRemoteCommandCredential, encryptRemoteCommandCredential } from "
 import { decryptDvrPassword, encryptDvrPassword } from "./dvrPasswordEncryption";
 import { deriveVettiCommandUser } from "@shared/remoteCommandCredentialProfiles";
 import { INTELBRAS_AMT8000_TRANSPORT_MODE } from "./receiver/intelbrasAmt8000Protocol";
+import { JFL_ACTIVE8W_TRANSPORT_MODE } from "./receiver/jflActive8wProtocol";
 import { buildRemoteCommandIncidentNotes, buildRemoteCommandRequestNote, getRemoteCommandActionLabel, isConfirmedRemoteCommandEventMatch, isIntelbrasBypassAckResponse, isIntelbrasPgmAckResponse } from "./remoteCommandEventCorrelation";
 import { buildOccurrenceFinalObservations, stripAutomaticOccurrenceNotes } from "./occurrenceFinalization";
 import { resolveExistingActiveChildAction, resolveIncidentOwnershipAction, type IncidentOwnershipStatus } from "./incidentOwnershipPolicy";
@@ -2014,6 +2015,48 @@ export async function createExclusiveIntelbrasPhysicalCommand(data: InsertAlarmR
   });
 }
 
+/**
+ * Reserva uma única ação física JFL por central. Arme/Desarme são comandos de
+ * alternância: dois operadores não podem escrever na mesma sessão ao mesmo tempo.
+ * Comandos que ficaram aguardando transmissão por mais de 30 segundos expiram
+ * sem reenvio, pois uma execução tardia mudaria o estado da central sem contexto.
+ */
+export async function createExclusiveJflPhysicalCommand(data: InsertAlarmRemoteCommand) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  return db.transaction(async (tx) => {
+    await tx.select({ id: alarmSystems.id })
+      .from(alarmSystems)
+      .where(eq(alarmSystems.id, data.alarmSystemId))
+      .for("update");
+    const staleBefore = new Date(Date.now() - 30_000);
+    await tx.update(alarmRemoteCommands).set({
+      status: "expired",
+      responsePayload: "Comando JFL expirado sem transmissão. Arme e Desarme não são executados após uma espera longa ou reconexão tardia.",
+      executedAt: new Date(),
+    }).where(and(
+      eq(alarmRemoteCommands.alarmSystemId, data.alarmSystemId),
+      eq(alarmRemoteCommands.brand, "JFL"),
+      eq(alarmRemoteCommands.transportMode, JFL_ACTIVE8W_TRANSPORT_MODE),
+      eq(alarmRemoteCommands.status, "queued"),
+      lte(alarmRemoteCommands.createdAt, staleBefore),
+    ));
+    const [active] = await tx.select({ id: alarmRemoteCommands.id, status: alarmRemoteCommands.status })
+      .from(alarmRemoteCommands)
+      .where(and(
+        eq(alarmRemoteCommands.alarmSystemId, data.alarmSystemId),
+        eq(alarmRemoteCommands.brand, "JFL"),
+        eq(alarmRemoteCommands.transportMode, JFL_ACTIVE8W_TRANSPORT_MODE),
+        inArray(alarmRemoteCommands.status, ["queued", "dispatching", "sent"]),
+      ))
+      .orderBy(alarmRemoteCommands.id)
+      .limit(1);
+    if (active) return { created: false as const, activeCommandId: active.id, activeStatus: active.status };
+    const result = await tx.insert(alarmRemoteCommands).values(data);
+    return { created: true as const, id: Number(result[0].insertId) };
+  });
+}
+
 export async function updateAlarmRemoteCommandDelivery(id: number, data: {
   status: string;
   partition?: number;
@@ -2845,6 +2888,24 @@ export async function getPendingIntelbrasPhysicalCommand(alarmSystemId: number) 
     eq(alarmRemoteCommands.brand, "INTELBRAS"),
     inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "isolate_zone", "restore_zone", "activate_pgm", "deactivate_pgm"]),
     eq(alarmRemoteCommands.transportMode, INTELBRAS_AMT8000_TRANSPORT_MODE),
+    eq(alarmRemoteCommands.status, "queued"),
+  )).orderBy(alarmRemoteCommands.id).limit(1);
+  return result[0];
+}
+
+/** Entrega somente a próxima ação física JFL da própria central identificada. */
+export async function getPendingJflPhysicalCommand(alarmSystemId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select({
+    id: alarmRemoteCommands.id,
+    commandType: alarmRemoteCommands.commandType,
+    partition: alarmRemoteCommands.partition,
+  }).from(alarmRemoteCommands).where(and(
+    eq(alarmRemoteCommands.alarmSystemId, alarmSystemId),
+    eq(alarmRemoteCommands.brand, "JFL"),
+    inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "arm_stay"]),
+    eq(alarmRemoteCommands.transportMode, JFL_ACTIVE8W_TRANSPORT_MODE),
     eq(alarmRemoteCommands.status, "queued"),
   )).orderBy(alarmRemoteCommands.id).limit(1);
   return result[0];
