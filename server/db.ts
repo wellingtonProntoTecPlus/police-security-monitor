@@ -5596,6 +5596,20 @@ function parseCompatecZoneCommandStatus(command: {
   }
 }
 
+function parseViawebInhibitedZones(commandPayload: string | null | undefined) {
+  if (!commandPayload) return [];
+  try {
+    const payload = JSON.parse(commandPayload) as { inhibitZones?: unknown };
+    if (!Array.isArray(payload.inhibitZones)) return [];
+    return payload.inhibitZones
+      .map((zoneNumber) => Number(zoneNumber))
+      .filter((zoneNumber) => Number.isInteger(zoneNumber) && zoneNumber >= 1)
+      .sort((left, right) => left - right);
+  } catch {
+    return [];
+  }
+}
+
 export async function getLatestArmDisarmStatusForSystem(alarmSystemId: number) {
   const db = await getDb();
   if (!db) return undefined;
@@ -5839,6 +5853,54 @@ export async function getArmDisarmStatus(opts?: { partnerCompanyId?: number; acc
       const system = systemsById.get(status.alarmSystemId);
       if (system?.brand !== "INTELBRAS" || status.state !== "armed" || status.mode === "stay") return status;
       const bypassedZoneNumbers = bypassedZonesBySystem.get(status.alarmSystemId) || [];
+      return bypassedZoneNumbers.length > 0
+        ? { ...status, mode: "partial" as const, bypassedZoneNumbers }
+        : status;
+    });
+  }
+
+  const viawebSystemIds = systems.filter((system) => system.brand === "VIAWEB").map((system) => system.id);
+  if (viawebSystemIds.length > 0) {
+    const viawebCommandRows = await db.select({
+      id: alarmRemoteCommands.id,
+      alarmSystemId: alarmRemoteCommands.alarmSystemId,
+      commandType: alarmRemoteCommands.commandType,
+      executedAt: alarmRemoteCommands.executedAt,
+      commandPayload: alarmRemoteCommands.commandPayload,
+    }).from(alarmRemoteCommands).where(and(
+      inArray(alarmRemoteCommands.alarmSystemId, viawebSystemIds),
+      eq(alarmRemoteCommands.brand, "VIAWEB"),
+      inArray(alarmRemoteCommands.commandType, ["arm", "disarm", "arm_stay"]),
+      eq(alarmRemoteCommands.status, "responded"),
+    )).orderBy(desc(alarmRemoteCommands.executedAt), desc(alarmRemoteCommands.id)).limit(500);
+    const latestViawebCommandBySystem = new Map<number, (typeof viawebCommandRows)[number]>();
+    for (const command of viawebCommandRows) {
+      if (!latestViawebCommandBySystem.has(command.alarmSystemId)) latestViawebCommandBySystem.set(command.alarmSystemId, command);
+    }
+    const viawebBypassedZonesBySystem = new Map<number, number[]>();
+    for (const command of Array.from(latestViawebCommandBySystem.values())) {
+      if (command.commandType !== "arm") continue;
+      const zones = parseViawebInhibitedZones(command.commandPayload);
+      if (zones.length > 0) viawebBypassedZonesBySystem.set(command.alarmSystemId, zones);
+    }
+    mergedStatuses = mergeIntelbrasCommandStatuses(
+      mergedStatuses,
+      systems,
+      Array.from(latestViawebCommandBySystem.values()).map((command) => ({
+        alarmSystemId: command.alarmSystemId,
+        commandId: command.id,
+        commandType: command.commandType,
+        executedAt: command.executedAt,
+        bypassedZoneNumbers: command.commandType === "arm" ? parseViawebInhibitedZones(command.commandPayload) : [],
+        brand: "VIAWEB" as const,
+        source: "viaweb_command" as const,
+      })),
+      latestDisarmBySystem,
+    );
+    mergedStatuses = mergedStatuses.map((status) => {
+      const system = systemsById.get(status.alarmSystemId);
+      if (system?.brand !== "VIAWEB" || status.state !== "armed" || status.mode === "stay") return status;
+      const bypassedZoneNumbers = viawebBypassedZonesBySystem.get(status.alarmSystemId) || [];
       return bypassedZoneNumbers.length > 0
         ? { ...status, mode: "partial" as const, bypassedZoneNumbers }
         : status;

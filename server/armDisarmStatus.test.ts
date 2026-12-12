@@ -242,6 +242,61 @@ describe("status operacional de arme e desarme", () => {
     });
   });
 
+  it("aplica o Arme Stay confirmado pela ViaWeb com a marca correta", () => {
+    const statuses = mergeIntelbrasCommandStatuses([], [{ id: 56, account: "0337", brand: "VIAWEB" }], [{
+      alarmSystemId: 56,
+      commandId: 601,
+      commandType: "arm_stay",
+      executedAt: new Date("2026-12-12T12:00:00.000Z"),
+      brand: "VIAWEB",
+      source: "viaweb_command",
+    }]);
+
+    expect(statuses[0]).toMatchObject({
+      alarmSystemId: 56,
+      brand: "VIAWEB",
+      state: "armed",
+      mode: "stay",
+      source: "viaweb_command",
+    });
+  });
+
+  it("marca como Armado Parcial o Arme ViaWeb confirmado com zona inibida", () => {
+    const statuses = mergeIntelbrasCommandStatuses([], [{ id: 56, account: "0337", brand: "VIAWEB" }], [{
+      alarmSystemId: 56,
+      commandId: 602,
+      commandType: "arm",
+      executedAt: new Date("2026-12-12T12:01:00.000Z"),
+      bypassedZoneNumbers: [1],
+      brand: "VIAWEB",
+      source: "viaweb_command",
+    }]);
+
+    expect(statuses[0]).toMatchObject({
+      brand: "VIAWEB",
+      state: "armed",
+      mode: "partial",
+      bypassedZoneNumbers: [1],
+      source: "viaweb_command",
+    });
+  });
+
+  it("o Desarme ViaWeb posterior remove o modo Parcial", () => {
+    const statuses = mergeIntelbrasCommandStatuses([
+      { account: "0337", qualifier: "R", receivedAt: new Date("2026-12-12T12:01:00.000Z"), alarmSystemId: 56, brand: "VIAWEB", eventCode: "401", state: "armed", mode: "partial" },
+    ], [{ id: 56, account: "0337", brand: "VIAWEB" }], [{
+      alarmSystemId: 56,
+      commandId: 603,
+      commandType: "disarm",
+      executedAt: new Date("2026-12-12T12:02:00.000Z"),
+      brand: "VIAWEB",
+      source: "viaweb_command",
+    }]);
+
+    expect(statuses[0]).toMatchObject({ state: "disarmed", brand: "VIAWEB", source: "viaweb_command" });
+    expect(statuses[0].mode).toBeUndefined();
+  });
+
   it("considera somente a última ação de cada zona ao calcular as zonas inibidas", () => {
     const zones = getIntelbrasBypassedZoneNumbers([
       { alarmSystemId: 29, commandType: "restore_zone", zoneNumber: 1, executedAt: new Date("2026-12-10T12:08:00.000Z") },

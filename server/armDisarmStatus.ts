@@ -14,6 +14,7 @@ export type ArmDisarmStatusSystem = {
   id: number;
   account: string;
   isActive?: boolean;
+  brand?: string | null;
 };
 
 export type LatestArmDisarmStatus = {
@@ -25,7 +26,7 @@ export type LatestArmDisarmStatus = {
   eventCode?: string | null;
   state: "armed" | "disarmed";
   mode?: "stay" | "partial";
-  source?: "contact_id" | "compatec_zone_command" | "intelbras_command";
+  source?: "contact_id" | "compatec_zone_command" | "intelbras_command" | "viaweb_command";
   commandId?: number;
   bypassedZoneNumbers?: number[];
 };
@@ -44,6 +45,8 @@ export type IntelbrasArmCommandStatus = {
   commandType: string;
   executedAt: Date | null;
   bypassedZoneNumbers?: number[];
+  brand?: "INTELBRAS" | "VIAWEB";
+  source?: "intelbras_command" | "viaweb_command";
 };
 
 export type IntelbrasZoneCommandStatus = {
@@ -208,14 +211,14 @@ export function mergeIntelbrasCommandStatuses(
       qualifier: state === "armed" ? "R" : "E",
       receivedAt: command.executedAt,
       alarmSystemId: command.alarmSystemId,
-      brand: "INTELBRAS",
+      brand: command.brand || system.brand || "INTELBRAS",
       state,
       ...(command.commandType === "arm_stay"
         ? { mode: "stay" as const }
         : bypassedZoneNumbers.length > 0
           ? { mode: "partial" as const, bypassedZoneNumbers }
           : {}),
-      source: "intelbras_command",
+      source: command.source || "intelbras_command",
       commandId: command.commandId,
     });
   }
