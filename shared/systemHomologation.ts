@@ -57,7 +57,15 @@ export function getSystemHomologation(brand?: string | null, model?: string | nu
       detail: "Arme e Desarme físicos confirmados na bancada JFL Active 8W. O Arme Stay envia o comando; a central só entra em Stay com setores Stay programados.",
     };
   }
-  if (["INTELBRAS", "RADIOENGE", "VIAWEB"].includes(normalizedBrand)) {
+  if (normalizedBrand === "VIAWEB") {
+    return {
+      level: "remote_command",
+      label: "Comando remoto homologado",
+      remoteCommand: true,
+      detail: "Arme Total, Desarme, Arme Parcial por inibição e PGM homologados na bancada 0337 / ISEP F301. O Arme Stay é enviado, mas depende da permissão de arma forçado do usuário master na central.",
+    };
+  }
+  if (["INTELBRAS", "RADIOENGE"].includes(normalizedBrand)) {
     return {
       level: "reception",
       label: "Recepção homologada",

@@ -70,6 +70,7 @@ import { decryptDvrPassword, encryptDvrPassword } from "./dvrPasswordEncryption"
 import { deriveVettiCommandUser } from "@shared/remoteCommandCredentialProfiles";
 import { INTELBRAS_AMT8000_TRANSPORT_MODE } from "./receiver/intelbrasAmt8000Protocol";
 import { JFL_ACTIVE8W_TRANSPORT_MODE } from "./receiver/jflActive8wProtocol";
+import { VIAWEB_RECEIVER_TRANSPORT_MODE } from "./receiver/viawebCommandClient";
 import { buildRemoteCommandIncidentNotes, buildRemoteCommandRequestNote, getRemoteCommandActionLabel, isConfirmedRemoteCommandEventMatch, isIntelbrasBypassAckResponse, isIntelbrasPgmAckResponse } from "./remoteCommandEventCorrelation";
 import { buildOccurrenceFinalObservations, stripAutomaticOccurrenceNotes } from "./occurrenceFinalization";
 import { resolveExistingActiveChildAction, resolveIncidentOwnershipAction, type IncidentOwnershipStatus } from "./incidentOwnershipPolicy";
@@ -2057,6 +2058,50 @@ export async function createExclusiveJflPhysicalCommand(data: InsertAlarmRemoteC
   });
 }
 
+/**
+ * Reserva um único comando ViaWeb por central. O comando pode aguardar até
+ * 90 s pela janela on-line da central; por isso a expiração de comandos
+ * abandonados é maior que a do JFL. O status `sent` é gravado antes da
+ * transmissão para impedir duas ações simultâneas no mesmo ISEP.
+ */
+export async function createExclusiveViawebPhysicalCommand(data: InsertAlarmRemoteCommand) {
+  const db = await getDb();
+  if (!db) throw new Error("Banco de dados indisponível");
+  return db.transaction(async (tx) => {
+    await tx.select({ id: alarmSystems.id })
+      .from(alarmSystems)
+      .where(eq(alarmSystems.id, data.alarmSystemId))
+      .for("update");
+    // 180 s cobrem os 90 s de retry mais o tempo de banco/rede. Sem isso, uma
+    // queda do processo depois de marcar `sent` bloquearia a central para sempre.
+    const staleBefore = new Date(Date.now() - 180_000);
+    await tx.update(alarmRemoteCommands).set({
+      status: "expired",
+      responsePayload: "Comando ViaWeb expirado sem confirmação. A central não é acionada novamente após uma espera longa.",
+      executedAt: new Date(),
+    }).where(and(
+      eq(alarmRemoteCommands.alarmSystemId, data.alarmSystemId),
+      eq(alarmRemoteCommands.brand, "VIAWEB"),
+      eq(alarmRemoteCommands.transportMode, VIAWEB_RECEIVER_TRANSPORT_MODE),
+      inArray(alarmRemoteCommands.status, ["queued", "sent"]),
+      lte(alarmRemoteCommands.createdAt, staleBefore),
+    ));
+    const [active] = await tx.select({ id: alarmRemoteCommands.id, status: alarmRemoteCommands.status })
+      .from(alarmRemoteCommands)
+      .where(and(
+        eq(alarmRemoteCommands.alarmSystemId, data.alarmSystemId),
+        eq(alarmRemoteCommands.brand, "VIAWEB"),
+        eq(alarmRemoteCommands.transportMode, VIAWEB_RECEIVER_TRANSPORT_MODE),
+        inArray(alarmRemoteCommands.status, ["queued", "dispatching", "sent"]),
+      ))
+      .orderBy(alarmRemoteCommands.id)
+      .limit(1);
+    if (active) return { created: false as const, activeCommandId: active.id, activeStatus: active.status };
+    const result = await tx.insert(alarmRemoteCommands).values(data);
+    return { created: true as const, id: Number(result[0].insertId) };
+  });
+}
+
 export async function updateAlarmRemoteCommandDelivery(id: number, data: {
   status: string;
   partition?: number;
@@ -3054,7 +3099,7 @@ export async function getAlarmRemoteCredentialStatus(alarmSystemId: number) {
 }
 
 /** Uso exclusivo do transporte físico homologado; o segredo decifrado jamais atravessa a API. */
-export async function getAlarmRemoteCredentialForTransport(alarmSystemId: number, credentialKind: "vetti_installer" | "vetti_command_user" | "intelbras_master" | "intelbras_remote_configuration") {
+export async function getAlarmRemoteCredentialForTransport(alarmSystemId: number, credentialKind: "vetti_installer" | "vetti_command_user" | "intelbras_master" | "intelbras_remote_configuration" | "viaweb_master") {
   const db = await getDb();
   if (!db) return undefined;
   const [credential] = await db.select({ encryptedSecret: alarmRemoteCredentials.encryptedSecret })
@@ -3085,6 +3130,9 @@ export async function setAlarmRemoteCredential(input: { alarmSystemId: number; c
   }
   if (input.credentialKind === "intelbras_remote_configuration" && !/^\d{6}$/.test(input.credential.trim())) {
     throw new Error("A Senha de Acesso Remoto AMT-8000 deve ter exatamente 6 dígitos numéricos");
+  }
+  if (input.credentialKind === "viaweb_master" && !/^\d{4}(\d{2})?$/.test(input.credential.trim())) {
+    throw new Error("A Senha Master ViaWeb deve ter de 4 a 6 dígitos numéricos");
   }
   const encryptedSecret = encryptRemoteCommandCredential(input.credential);
   const technicalUserCode = input.credentialKind === "vetti_command_user"

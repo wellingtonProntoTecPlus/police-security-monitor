@@ -7,6 +7,8 @@ export const remoteCommandCredentialKinds = [
   "vetti_installer",
   "vetti_command_user",
   "compatec_transport",
+  "viaweb_master",
+  "viaweb_installer",
 ] as const;
 
 export type RemoteCommandCredentialKind = typeof remoteCommandCredentialKinds[number];
@@ -42,6 +44,10 @@ export function getRemoteCommandCredentialProfiles(brand: string): RemoteCommand
   ];
   if (brand === "COMPATEC") return [
     { kind: "compatec_transport", label: "Chave ou senha de transporte", help: "Somente se exigida pela rota MicroBus homologada para este módulo.", supportsRemoteCommand: true },
+  ];
+  if (brand === "VIAWEB") return [
+    { kind: "viaweb_master", label: "Senha Master ViaWeb", help: "Senha do usuário master da central (4 a 6 dígitos). Usada nos comandos Armar, Desarmar e Arme Stay. A PGM não usa senha. É a senha de comando, não a senha de instalação.", supportsRemoteCommand: true },
+    { kind: "viaweb_installer", label: "Senha de Instalação / Programação", help: "Senha usada para programar a central. Fica registrada para consulta técnica e não é enviada nos comandos de Armar/Desarme/PGM." },
   ];
   return [];
 }

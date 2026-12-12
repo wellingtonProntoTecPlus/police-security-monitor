@@ -8,6 +8,11 @@ export type RemoteCommandType = typeof remoteCommandTypes[number];
 export const COMPATEC_BENCH_MAC_SUFFIX = "C1BDCB";
 export const VETTI_BENCH_MAC_SUFFIX = "2DE4A8";
 export const JFL_BENCH_MAC_SUFFIX = "4D3EAD";
+export const VIAWEB_BENCH_ACCOUNT = "0337";
+export const VIAWEB_BENCH_ISEP = "F301";
+export const VIAWEB_ZONE_LIMIT = 104;
+export const VIAWEB_PGM_LIMIT = 8;
+export const VIAWEB_PARTITION_LIMIT = 8;
 export const compatecZoneConfigurationChangeSchema = z.object({
   zoneNumber: z.number().int().min(1).max(COMPATEC_PHYSICAL_ZONE_LIMIT),
   armState: z.enum(["armed", "disarmed"]).optional(),
@@ -112,6 +117,90 @@ export const jflPgmCommandInputSchema = z.object({
 });
 
 export type JflAuxiliaryCommandType = "isolate_zone" | "restore_zone" | "activate_pgm" | "deactivate_pgm";
+
+export const viawebPhysicalCommandInputSchema = z.object({
+  alarmSystemId: z.number(),
+  incidentId: z.number().optional(),
+  commandType: z.enum(["arm", "arm_stay", "disarm"]),
+  reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
+  partition: z.number().int().min(1).max(VIAWEB_PARTITION_LIMIT).default(1),
+  inhibitZones: z.array(z.number().int().min(1).max(VIAWEB_ZONE_LIMIT)).max(VIAWEB_ZONE_LIMIT).default([]),
+}).superRefine((input, ctx) => {
+  const seen = new Set<number>();
+  input.inhibitZones.forEach((zoneNumber, index) => {
+    if (seen.has(zoneNumber)) {
+      ctx.addIssue({ code: "custom", path: ["inhibitZones", index], message: "Cada setor pode aparecer uma única vez" });
+    }
+    seen.add(zoneNumber);
+  });
+  if (input.commandType === "disarm" && input.inhibitZones.length > 0) {
+    ctx.addIssue({ code: "custom", path: ["inhibitZones"], message: "O Desarme não recebe setores inibidos" });
+  }
+});
+
+export type ViawebPhysicalCommandType = "arm" | "arm_stay" | "disarm";
+
+export const viawebPgmCommandInputSchema = z.object({
+  alarmSystemId: z.number(),
+  incidentId: z.number().optional(),
+  commandType: z.enum(["activate_pgm", "deactivate_pgm"]),
+  pgmNumber: z.number().int().min(1, "A PGM da ViaWeb deve estar entre 1 e 8").max(VIAWEB_PGM_LIMIT, "A PGM da ViaWeb deve estar entre 1 e 8"),
+  reason: z.string().trim().min(5, "Informe o motivo operacional do comando físico").max(2000),
+});
+
+export function validateViawebPhysicalTarget(input: {
+  commandType: ViawebPhysicalCommandType;
+  partition?: number | null;
+  inhibitZones?: number[];
+}) {
+  if (input.commandType !== "arm" && input.commandType !== "arm_stay" && input.commandType !== "disarm") {
+    return "A ViaWeb aceita Arme Total, Arme Stay ou Desarme físico";
+  }
+  if (input.partition !== undefined && input.partition !== null && (input.partition < 1 || input.partition > VIAWEB_PARTITION_LIMIT)) {
+    return `A partição da ViaWeb deve estar entre 1 e ${VIAWEB_PARTITION_LIMIT}`;
+  }
+  const zones = input.inhibitZones || [];
+  if (zones.some((zoneNumber) => !Number.isInteger(zoneNumber) || zoneNumber < 1 || zoneNumber > VIAWEB_ZONE_LIMIT)) {
+    return `Os setores inibidos da ViaWeb devem estar entre 1 e ${VIAWEB_ZONE_LIMIT}`;
+  }
+  if (input.commandType === "disarm" && zones.length > 0) {
+    return "O Desarme ViaWeb não recebe setores inibidos";
+  }
+  return undefined;
+}
+
+export function validateViawebPgmTarget(input: {
+  commandType: "activate_pgm" | "deactivate_pgm";
+  pgmNumber: number;
+}) {
+  if (input.commandType !== "activate_pgm" && input.commandType !== "deactivate_pgm") {
+    return "A ViaWeb aceita somente Acionar ou Desacionar PGM nesta etapa";
+  }
+  if (!Number.isInteger(input.pgmNumber) || input.pgmNumber < 1 || input.pgmNumber > VIAWEB_PGM_LIMIT) {
+    return `A PGM da ViaWeb deve estar entre 1 e ${VIAWEB_PGM_LIMIT}`;
+  }
+  return undefined;
+}
+
+export function isKnownViawebBenchSystem(system: {
+  brand?: string | null;
+  account?: string | null;
+  isepId?: string | null;
+}) {
+  const account = String(system.account || "").replace(/\D/g, "").replace(/^0+/, "");
+  return system.brand?.trim().toUpperCase() === "VIAWEB"
+    && account === VIAWEB_BENCH_ACCOUNT.replace(/^0+/, "")
+    && String(system.isepId || "").trim().toUpperCase() === VIAWEB_BENCH_ISEP;
+}
+
+export function isConfirmedViawebBenchSystem(system: {
+  brand?: string | null;
+  account?: string | null;
+  isepId?: string | null;
+  remoteCommandLabEnabled?: boolean | null;
+}) {
+  return Boolean(system.remoteCommandLabEnabled) && isKnownViawebBenchSystem(system);
+}
 
 export function validateJflZoneBypassTarget(input: {
   commandType: "isolate_zone" | "restore_zone";
@@ -294,11 +383,12 @@ export function isKnownIntelbrasBenchSystem(system: { brand?: string | null; mod
 }
 
 /** O modo de bancada só se aplica a Compatec/Vetti homologadas ou AMT-8000 identificada. */
-export function isKnownRemoteCommandBenchSystem(system: { brand?: string | null; model?: string | null; macAddress?: string | null; isActive?: boolean | null }) {
+export function isKnownRemoteCommandBenchSystem(system: { brand?: string | null; model?: string | null; macAddress?: string | null; isActive?: boolean | null; account?: string | null; isepId?: string | null }) {
   return isKnownCompatecBenchSystem(system)
     || isKnownVettiBenchSystem(system)
     || isKnownIntelbrasBenchSystem(system)
-    || isKnownJflBenchSystem(system);
+    || isKnownJflBenchSystem(system)
+    || isKnownViawebBenchSystem(system);
 }
 
 export function buildCompatecSimulationPayload(input: {

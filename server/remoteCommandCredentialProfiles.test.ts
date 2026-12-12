@@ -18,6 +18,13 @@ describe("perfis de credencial técnica por fabricante", () => {
     expect(intelbrasAccess?.label).toContain("Configuração");
     expect(intelbrasAccess?.help).toContain("Não usar como Senha Master");
     expect(intelbrasAccess?.supportsRemoteCommand).toBeFalsy();
+    expect(getRemoteCommandCredentialProfiles("VIAWEB").map((item) => item.kind)).toEqual(["viaweb_master", "viaweb_installer"]);
+    const viawebMaster = getRemoteCommandCredentialProfiles("VIAWEB").find((item) => item.kind === "viaweb_master");
+    expect(viawebMaster?.label).toContain("Master");
+    expect(viawebMaster?.help).toContain("Arme Stay");
+    expect(viawebMaster?.supportsRemoteCommand).toBe(true);
+    const viawebInstaller = getRemoteCommandCredentialProfiles("VIAWEB").find((item) => item.kind === "viaweb_installer");
+    expect(viawebInstaller?.help).toContain("não é enviada");
   });
 
   it("deriva o usuário Vetti a partir dos dois primeiros dígitos da senha de comando", () => {

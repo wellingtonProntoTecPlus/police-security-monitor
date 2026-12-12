@@ -115,7 +115,7 @@ export function isAcknowledgableUnassociatedInternalViawebEvent(operation: unkno
     && (internalEventType === 1 || internalEventType === 2);
 }
 
-function extractJsonMessages(buffer: string) {
+export function extractJsonMessages(buffer: string) {
   const messages: string[] = [];
   let depth = 0;
   let start = -1;
@@ -165,6 +165,15 @@ function getIntegrationHost() {
 function getIntegrationPort() {
   const parsed = Number(process.env.VIAWEB_INTEGRATION_PORT || VIAWEB_INTEGRATION_PORT);
   return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : VIAWEB_INTEGRATION_PORT;
+}
+
+/** Endpoint local compartilhado pelos eventos e pelos comandos ViaWeb. */
+export function getViawebIntegrationEndpoint() {
+  return {
+    host: getIntegrationHost(),
+    port: getIntegrationPort(),
+    allowed: canUsePlaintextLocalIntegration(),
+  };
 }
 
 export function readPreauthorizedIseps(value = process.env.VIAWEB_PREAUTHORIZED_ISEPS || "") {

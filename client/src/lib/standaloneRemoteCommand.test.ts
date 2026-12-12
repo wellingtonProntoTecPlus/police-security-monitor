@@ -27,8 +27,16 @@ describe("comando físico avulso nas listas de Armados e Desarmados", () => {
     expect(isStandalonePhysicalCommandSupported("INTELBRAS", "AMT-8000", "AABBCC", null)).toBe(false);
   });
 
+  it("libera a ViaWeb somente para a conta 0337 / ISEP F301 com bancada ativa", () => {
+    expect(isStandalonePhysicalCommandSupported("VIAWEB", "Vw Wifi", null, true, "0337", "F301")).toBe(true);
+    expect(isStandalonePhysicalCommandSupported("viaweb", "Vw Wifi", null, 1, "337", "f301")).toBe(true);
+    expect(isStandalonePhysicalCommandSupported("VIAWEB", "Vw Wifi", null, false, "0337", "F301")).toBe(false);
+    expect(isStandalonePhysicalCommandSupported("VIAWEB", "Vw Wifi", null, true, "0066", "F301")).toBe(false);
+    expect(isStandalonePhysicalCommandSupported("VIAWEB", "Vw Wifi", null, true, "0337", "648F")).toBe(false);
+  });
+
   it("mantém bloqueadas as demais marcas", () => {
-    for (const brand of ["VETTI", "VIAWEB", "RADIOENGE", "Outra"]) {
+    for (const brand of ["VETTI", "RADIOENGE", "Outra"]) {
       expect(isStandalonePhysicalCommandSupported(brand, "X", "AABBCC", true)).toBe(false);
     }
   });

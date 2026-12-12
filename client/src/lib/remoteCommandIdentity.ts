@@ -1,4 +1,4 @@
-export type RemoteCommandBrand = "COMPATEC" | "VETTI" | "INTELBRAS" | "JFL" | "";
+export type RemoteCommandBrand = "COMPATEC" | "VETTI" | "INTELBRAS" | "JFL" | "VIAWEB" | "";
 
 type RemoteCommandEvent = {
   brand?: string | null;
@@ -13,7 +13,7 @@ type RemoteCommandSystem = {
 
 function normalizeBrand(value?: string | null): RemoteCommandBrand {
   const normalized = String(value || "").trim().toUpperCase();
-  return normalized === "COMPATEC" || normalized === "VETTI" || normalized === "INTELBRAS" || normalized === "JFL" ? normalized : "";
+  return normalized === "COMPATEC" || normalized === "VETTI" || normalized === "INTELBRAS" || normalized === "JFL" || normalized === "VIAWEB" ? normalized : "";
 }
 
 function validId(value?: number | null) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCompatecSimulationFrames, buildCompatecSimulationPayload, buildCompatecZoneConfigurationFrames, buildCompatecZoneConfigurationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, isConfirmedCompatecBenchSystem, isConfirmedJflBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, jflPhysicalCommandInputSchema, remoteCommandSimulationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateJflPhysicalTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
+import { buildCompatecSimulationFrames, buildCompatecSimulationPayload, buildCompatecZoneConfigurationFrames, buildCompatecZoneConfigurationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, isConfirmedCompatecBenchSystem, isConfirmedJflBenchSystem, isConfirmedVettiBenchSystem, isConfirmedViawebBenchSystem, isKnownRemoteCommandBenchSystem, isKnownViawebBenchSystem, isPhysicalIntelbrasSystem, jflPhysicalCommandInputSchema, remoteCommandSimulationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateJflPhysicalTarget, validateRemoteCommandTarget, validateViawebPgmTarget, validateViawebPhysicalTarget, viawebPgmCommandInputSchema, viawebPhysicalCommandInputSchema } from "./remoteCommandContract";
 
 describe("contrato de comandos remotos Compatec", () => {
   it("libera a consulta física inicial somente para o MAC da bancada habilitada", () => {
@@ -151,6 +151,27 @@ describe("contrato de comandos remotos Compatec", () => {
     expect(validateJflPhysicalTarget({ commandType: "arm", partition: 0 })).toContain("entre 1 e 2");
     expect(jflPhysicalCommandInputSchema.parse({ alarmSystemId: 118, commandType: "arm", reason: "Teste físico controlado" })).toMatchObject({ commandType: "arm", partition: 1 });
     expect(() => jflPhysicalCommandInputSchema.parse({ alarmSystemId: 118, commandType: "arm_stay", reason: "Teste físico controlado", partition: 3 })).toThrow();
+  });
+
+  it("reserva a ViaWeb à conta 0337 / ISEP F301 e aceita Arme, Arme Stay, Desarme e inibição", () => {
+    expect(isKnownViawebBenchSystem({ brand: "VIAWEB", account: "0337", isepId: "F301" })).toBe(true);
+    expect(isKnownViawebBenchSystem({ brand: "VIAWEB", account: "337", isepId: "f301" })).toBe(true);
+    expect(isKnownViawebBenchSystem({ brand: "VIAWEB", account: "0066", isepId: "648F" })).toBe(false);
+    expect(isConfirmedViawebBenchSystem({ brand: "VIAWEB", account: "0337", isepId: "F301" })).toBe(false);
+    expect(isConfirmedViawebBenchSystem({ brand: "VIAWEB", account: "0337", isepId: "F301", remoteCommandLabEnabled: true })).toBe(true);
+    expect(validateViawebPhysicalTarget({ commandType: "arm", partition: 1, inhibitZones: [1, 2] })).toBeUndefined();
+    expect(validateViawebPhysicalTarget({ commandType: "arm_stay", partition: 1 })).toBeUndefined();
+    expect(validateViawebPhysicalTarget({ commandType: "disarm", partition: 1, inhibitZones: [1] })).toContain("não recebe");
+    expect(validateViawebPhysicalTarget({ commandType: "arm", partition: 9 })).toContain("partição");
+    expect(validateViawebPhysicalTarget({ commandType: "arm", partition: 1, inhibitZones: [105] })).toContain("setores");
+    expect(viawebPhysicalCommandInputSchema.parse({ alarmSystemId: 337, commandType: "arm", reason: "Teste físico controlado", inhibitZones: [1] })).toMatchObject({ partition: 1, inhibitZones: [1] });
+    expect(() => viawebPhysicalCommandInputSchema.parse({ alarmSystemId: 337, commandType: "disarm", reason: "Teste físico controlado", inhibitZones: [1] })).toThrow();
+    expect(() => viawebPhysicalCommandInputSchema.parse({ alarmSystemId: 337, commandType: "arm", reason: "Teste físico controlado", inhibitZones: [1, 1] })).toThrow();
+    expect(validateViawebPgmTarget({ commandType: "activate_pgm", pgmNumber: 1 })).toBeUndefined();
+    expect(validateViawebPgmTarget({ commandType: "deactivate_pgm", pgmNumber: 8 })).toBeUndefined();
+    expect(validateViawebPgmTarget({ commandType: "activate_pgm", pgmNumber: 9 })).toContain("1 e 8");
+    expect(viawebPgmCommandInputSchema.parse({ alarmSystemId: 337, commandType: "activate_pgm", pgmNumber: 1, reason: "Teste físico controlado" })).toMatchObject({ pgmNumber: 1 });
+    expect(() => viawebPgmCommandInputSchema.parse({ alarmSystemId: 337, commandType: "activate_pgm", pgmNumber: 9, reason: "Teste físico controlado" })).toThrow();
   });
 
   it("aceita o 45AF somente com PGM de 1 a 16 e motivo operacional", () => {

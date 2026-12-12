@@ -15,11 +15,17 @@ export function isStandalonePhysicalCommandSupported(
   model?: string | null,
   macAddress?: string | null,
   labEnabled?: boolean | number | null,
+  account?: string | null,
+  isepId?: string | null,
 ) {
   const normalizedBrand = String(brand || "").trim().toUpperCase();
   if (normalizedBrand === "COMPATEC") return true;
   if (!labEnabled) return false;
   if (normalizedBrand === "JFL") return normalize(macAddress).endsWith("4D3EAD");
   if (normalizedBrand === "INTELBRAS") return normalize(model).includes("AMT8000");
+  if (normalizedBrand === "VIAWEB") {
+    const normalizedAccount = String(account || "").replace(/\D/g, "").replace(/^0+/, "");
+    return normalizedAccount === "337" && normalize(isepId) === "F301";
+  }
   return false;
 }

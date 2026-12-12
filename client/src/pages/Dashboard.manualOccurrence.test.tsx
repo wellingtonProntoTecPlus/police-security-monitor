@@ -954,7 +954,7 @@ describe("Dashboard — Ocorrência Manual", () => {
     expect(source).not.toContain("Ação remota registrada");
     expect(source).not.toContain("selectedRemoteCommandNotes.map");
   });
-  it("bloqueia os controles imediatamente quando a renovação do painel falha", async () => {
+  it("bloqueia os controles quando a renovação e a retomada automática falham", async () => {
     const heartbeat: Array<() => Promise<void>> = [];
     const originalInterval = window.setInterval.bind(window);
     vi.spyOn(window, "setInterval").mockImplementation(((callback: any, delay: number, ...args: any[]) => {
@@ -966,12 +966,32 @@ describe("Dashboard — Ocorrência Manual", () => {
     render(<Dashboard />);
     await user.click(await screen.findByText("Disparo de alarme"));
     await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
+    openPanelMutation.mutateAsync.mockRejectedValueOnce(new Error("Reserva indisponível"));
     await act(async () => { await heartbeat.at(-1)!(); });
     expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Colocar em observação" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getAllByRole("alert").some(element => element.textContent?.includes("renovação do painel falhou"))).toBe(true);
+    expect(screen.getAllByRole("alert").some(element => element.textContent?.includes("A reserva deste atendimento expirou"))).toBe(true);
     await user.click(screen.getByRole("button", { name: "Finalizar atendimento" }));
     expect(standardMutation.mutate).not.toHaveBeenCalled();
+  });
+
+  it("retoma o atendimento automaticamente quando apenas a renovação da reserva falha", async () => {
+    const heartbeat: Array<() => Promise<void>> = [];
+    const originalInterval = window.setInterval.bind(window);
+    vi.spyOn(window, "setInterval").mockImplementation(((callback: any, delay: number, ...args: any[]) => {
+      if (delay === 15000) heartbeat.push(callback);
+      return originalInterval(callback, delay, ...args);
+    }) as any);
+    renewPanelMutation.mutateAsync.mockRejectedValueOnce(new Error("Rede oscilou"));
+    const user = userEvent.setup();
+    render(<Dashboard />);
+    await user.click(await screen.findByText("Disparo de alarme"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false));
+    const openCallsBefore = openPanelMutation.mutateAsync.mock.calls.length;
+    await act(async () => { await heartbeat.at(-1)!(); });
+    await waitFor(() => expect(openPanelMutation.mutateAsync).toHaveBeenCalledTimes(openCallsBefore + 1));
+    expect(toast.success).toHaveBeenCalledWith("Atendimento retomado automaticamente.");
+    expect(screen.getByRole("button", { name: "Finalizar atendimento" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("ignora renovação atrasada depois da pausa confirmada sem ressuscitar o painel", async () => {

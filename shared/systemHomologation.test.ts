@@ -24,8 +24,17 @@ describe("homologação de sistemas de alarme", () => {
     expect(homologation.detail).toContain("setores Stay programados");
   });
 
+  it("marca a ViaWeb como comando remoto homologado na bancada 0337 / ISEP F301", () => {
+    const homologation = getSystemHomologation("VIAWEB", "Central VW WIFI");
+    expect(homologation.level).toBe("remote_command");
+    expect(homologation.label).toBe("Comando remoto homologado");
+    expect(homologation.remoteCommand).toBe(true);
+    expect(homologation.detail).toContain("0337");
+    expect(homologation.detail).toContain("arma forçado");
+  });
+
   it("classifica as demais marcas conhecidas como recepção homologada", () => {
-    for (const brand of ["VETTI", "RADIOENGE", "VIAWEB", "intelbras"]) {
+    for (const brand of ["VETTI", "RADIOENGE", "intelbras"]) {
       const homologation = getSystemHomologation(brand, null);
       expect(homologation.level).toBe("reception");
       expect(homologation.remoteCommand).toBe(false);

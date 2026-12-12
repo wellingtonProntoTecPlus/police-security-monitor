@@ -9,7 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { AUTH_SESSION_LIFETIME_MS, createAuthSessionToken, hashAuthSessionToken } from "./_core/localSession";
 import { notifyAuthSessionsRevoked } from "./_core/authSessionRuntime";
 import { INTELBRAS_PHYSICAL_COMMAND_DISABLED_MESSAGE, INTELBRAS_PHYSICAL_COMMAND_ENABLED, remoteCommandCredentialKinds } from "@shared/remoteCommandCredentialProfiles";
-import { buildCompatecSimulationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, intelbrasZoneBypassInputSchema, isConfirmedCompatecBenchSystem, isConfirmedJflBenchSystem, isConfirmedVettiBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, jflPgmCommandInputSchema, jflPhysicalCommandInputSchema, jflZoneBypassInputSchema, remoteCommandSimulationInputSchema, remoteCommandTypes, standaloneCompatecZoneConfigurationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateIntelbrasZoneBypassTarget, validateJflPgmTarget, validateJflPhysicalTarget, validateJflZoneBypassTarget, validateRemoteCommandTarget } from "./remoteCommandContract";
+import { buildCompatecSimulationPayload, compatecZoneConfigurationInputSchema, intelbrasPgmCommandInputSchema, intelbrasPhysicalCommandInputSchema, intelbrasZoneBypassInputSchema, isConfirmedCompatecBenchSystem, isConfirmedJflBenchSystem, isConfirmedVettiBenchSystem, isConfirmedViawebBenchSystem, isKnownRemoteCommandBenchSystem, isPhysicalIntelbrasSystem, jflPgmCommandInputSchema, jflPhysicalCommandInputSchema, jflZoneBypassInputSchema, remoteCommandSimulationInputSchema, remoteCommandTypes, standaloneCompatecZoneConfigurationInputSchema, validateIntelbrasPgmTarget, validateIntelbrasPhysicalTarget, validateIntelbrasZoneBypassTarget, validateJflPgmTarget, validateJflPhysicalTarget, validateJflZoneBypassTarget, validateRemoteCommandTarget, validateViawebPhysicalTarget, validateViawebPgmTarget, viawebPhysicalCommandInputSchema, viawebPgmCommandInputSchema } from "./remoteCommandContract";
 import { buildVettiSimulationPayload, validateVettiSimulationTarget } from "./vettiCommandSimulation";
 import { canRestoreVettiZone } from "@shared/vettiZoneRules";
 import { isIntelbrasSessionActive, isJflSessionActive, sendCompatecMw1PhysicalCommand, sendCompatecMw1StatusQuery, sendIntelbrasPhysicalCommand, sendJflPhysicalCommand } from "./receiver";
@@ -18,6 +18,7 @@ import { uploadUserAvatar } from "./userAvatar";
 import { buildIntelbrasSimulationPayload, validateIntelbrasSimulationTarget } from "./intelbrasCommandSimulation";
 import { buildIntelbrasAmt8000BypassPayload, buildIntelbrasAmt8000CommandPayload, buildIntelbrasAmt8000PgmPayload, INTELBRAS_AMT8000_TRANSPORT_MODE } from "./receiver/intelbrasAmt8000Protocol";
 import { buildJflArmDisarmFrame, buildJflPgmFrame, buildJflZoneBypassFrame, JFL_ACTIVE8W_TRANSPORT_MODE } from "./receiver/jflActive8wProtocol";
+import { buildViawebCommand, sanitizeViawebCommand, sendViawebCommand, VIAWEB_RECEIVER_TRANSPORT_MODE } from "./receiver/viawebCommandClient";
 import { buildRemoteCommandRequestNote } from "./remoteCommandEventCorrelation";
 import { emitIncidentStateChanged } from "./_core/socketEvents";
 import { emitOperatorShiftNotice, isOperatorSessionSocketConnected } from "./_core/operatorShiftRuntime";
@@ -1837,6 +1838,140 @@ export const appRouter = router({
         return { id: reservation.id, status: "failed" as const, message: delivery.message };
       }
       return { id: reservation.id, status: "sent" as const, message: delivery.message };
+    }),
+    sendViawebPhysical: operatorProcedure.input(viawebPhysicalCommandInputSchema).mutation(async ({ input, ctx }): Promise<{ id: number; status: "sent" | "failed"; message: string }> => {
+      await assertPartnerSystemScope(ctx, input.alarmSystemId);
+      const system = await db.getOperationalAlarmSystem(input.alarmSystemId);
+      if (!system) throw new TRPCError({ code: "NOT_FOUND", message: "Sistema de alarme não encontrado" });
+      if (!isConfirmedViawebBenchSystem(system)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Comando ViaWeb disponível somente para a central 0337 / ISEP F301 com o modo de bancada ativo." });
+      }
+      const targetError = validateViawebPhysicalTarget(input);
+      if (targetError) throw new TRPCError({ code: "BAD_REQUEST", message: targetError });
+      const password = await db.getAlarmRemoteCredentialForTransport(system.id, "viaweb_master");
+      if (!password) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Cadastre a Senha Master ViaWeb no cadastro da central antes de enviar comandos." });
+      }
+
+      const command = buildViawebCommand({
+        commandType: input.commandType,
+        password,
+        partition: input.partition,
+        inhibitZones: input.inhibitZones,
+      });
+      const safeCommand = sanitizeViawebCommand(command);
+      const commandPayload = JSON.stringify({
+        protocol: "ViaWeb ISEP",
+        mode: "physical",
+        commandType: input.commandType,
+        partition: input.partition,
+        inhibitZones: input.inhibitZones,
+        frames: [JSON.stringify(safeCommand)],
+        note: "Comando enviado ao Receiver ViaWeb (porta 9111) pela integração local 2700. A senha master não é gravada.",
+      });
+      const reservation = await db.createExclusiveViawebPhysicalCommand({
+        alarmSystemId: system.id,
+        incidentId: input.incidentId ?? null,
+        operatorId: ctx.user.id,
+        brand: "VIAWEB",
+        commandType: input.commandType,
+        transportMode: VIAWEB_RECEIVER_TRANSPORT_MODE,
+        status: "queued",
+        partition: input.partition,
+        zoneNumber: input.inhibitZones.length === 1 ? input.inhibitZones[0] : null,
+        pgmNumber: null,
+        reason: input.reason,
+        commandPayload,
+        responsePayload: "Comando ViaWeb autorizado; aguardando a janela on-line da central.",
+        executedAt: null,
+      });
+      if (!reservation.created) {
+        throw new TRPCError({ code: "CONFLICT", message: `Já existe uma ação ViaWeb em andamento (comando ${reservation.activeCommandId}, status ${reservation.activeStatus}). Aguarde a resposta ou a falha auditada antes de solicitar outra.` });
+      }
+
+      await db.updateAlarmRemoteCommandDelivery(reservation.id, {
+        status: "sent",
+        responsePayload: "Comando ViaWeb em transmissão; a central alterna on-line/off-line e o envio é repetido por até 90 segundos.",
+      });
+      const delivery = await sendViawebCommand({
+        isep: system.isepId || "",
+        command,
+        commandId: `viaweb-${reservation.id}-${Date.now()}`,
+      });
+      await db.updateAlarmRemoteCommandDelivery(reservation.id, {
+        status: delivery.sent ? "responded" : "failed",
+        responsePayload: delivery.message,
+        executedAt: new Date(),
+      });
+      return {
+        id: reservation.id,
+        status: delivery.sent ? "sent" as const : "failed" as const,
+        message: delivery.message,
+      };
+    }),
+    sendViawebPgm: operatorProcedure.input(viawebPgmCommandInputSchema).mutation(async ({ input, ctx }): Promise<{ id: number; status: "sent" | "failed"; message: string }> => {
+      await assertPartnerSystemScope(ctx, input.alarmSystemId);
+      const system = await db.getOperationalAlarmSystem(input.alarmSystemId);
+      if (!system) throw new TRPCError({ code: "NOT_FOUND", message: "Sistema de alarme não encontrado" });
+      if (!isConfirmedViawebBenchSystem(system)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Comando ViaWeb disponível somente para a central 0337 / ISEP F301 com o modo de bancada ativo." });
+      }
+      const targetError = validateViawebPgmTarget(input);
+      if (targetError) throw new TRPCError({ code: "BAD_REQUEST", message: targetError });
+
+      const command = buildViawebCommand({
+        commandType: input.commandType,
+        pgmNumber: input.pgmNumber,
+        pgmTimeSeconds: 3,
+      });
+      const safeCommand = sanitizeViawebCommand(command);
+      const commandPayload = JSON.stringify({
+        protocol: "ViaWeb ISEP",
+        mode: "physical",
+        commandType: input.commandType,
+        pgmNumber: input.pgmNumber,
+        frames: [JSON.stringify(safeCommand)],
+        note: "Comando de PGM enviado ao Receiver ViaWeb pela integração local 2700. A PGM ViaWeb funciona armada ou desarmada e não usa senha no comando.",
+      });
+      const reservation = await db.createExclusiveViawebPhysicalCommand({
+        alarmSystemId: system.id,
+        incidentId: input.incidentId ?? null,
+        operatorId: ctx.user.id,
+        brand: "VIAWEB",
+        commandType: input.commandType,
+        transportMode: VIAWEB_RECEIVER_TRANSPORT_MODE,
+        status: "queued",
+        partition: null,
+        zoneNumber: null,
+        pgmNumber: input.pgmNumber,
+        reason: input.reason,
+        commandPayload,
+        responsePayload: "Comando de PGM ViaWeb autorizado; aguardando a janela on-line da central.",
+        executedAt: null,
+      });
+      if (!reservation.created) {
+        throw new TRPCError({ code: "CONFLICT", message: `Já existe uma ação ViaWeb em andamento (comando ${reservation.activeCommandId}, status ${reservation.activeStatus}). Aguarde a resposta ou a falha auditada antes de solicitar outra.` });
+      }
+
+      await db.updateAlarmRemoteCommandDelivery(reservation.id, {
+        status: "sent",
+        responsePayload: "Comando de PGM ViaWeb em transmissão; a central alterna on-line/off-line e o envio é repetido por até 90 segundos.",
+      });
+      const delivery = await sendViawebCommand({
+        isep: system.isepId || "",
+        command,
+        commandId: `viaweb-pgm-${reservation.id}-${Date.now()}`,
+      });
+      await db.updateAlarmRemoteCommandDelivery(reservation.id, {
+        status: delivery.sent ? "responded" : "failed",
+        responsePayload: delivery.message,
+        executedAt: new Date(),
+      });
+      return {
+        id: reservation.id,
+        status: delivery.sent ? "sent" as const : "failed" as const,
+        message: delivery.message,
+      };
     }),
     sendIntelbrasZoneBypass: operatorProcedure.input(intelbrasZoneBypassInputSchema).mutation(async ({ input, ctx }): Promise<{ id: number; status: "sent" | "failed"; message: string }> => {
       if (!INTELBRAS_PHYSICAL_COMMAND_ENABLED) {
